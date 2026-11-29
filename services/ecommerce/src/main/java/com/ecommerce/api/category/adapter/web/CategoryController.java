@@ -68,8 +68,11 @@ public class CategoryController {
             @RequestParam(required = false) String visibility,
             @RequestParam(required = false) UUID parentId,
             @RequestParam(defaultValue = "false") boolean rootsOnly,
-            @RequestParam(required = false) UUID rootId) {
-        var result = service.list(new Query(page, size, q, status, visibility, parentId, rootsOnly, rootId));
+            @RequestParam(required = false) UUID rootId,
+            @RequestParam(defaultValue = "createdAt") String sortBy,
+            @RequestParam(defaultValue = "desc") String sortDirection) {
+        var result = service.list(
+                new Query(page, size, q, status, visibility, parentId, rootsOnly, rootId, sortBy, sortDirection));
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(new CategoryPage(

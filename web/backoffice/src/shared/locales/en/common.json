@@ -9,12 +9,17 @@
   "navigation": {
     "label": "Primary navigation",
     "dashboard": "Dashboard",
+    "categories": "Categories",
+    "categoryList": "List",
+    "categoryStructure": "Category structure",
     "signIn": "Sign in",
     "language": "Language",
     "english": "English",
     "vietnamese": "Vietnamese",
     "open": "Open navigation",
-    "close": "Close navigation"
+    "close": "Close navigation",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar"
   },
   "notFound": {
     "title": "We could not find that page.",

@@ -127,6 +127,52 @@ public class ClientRegistrationService implements ClientRegistration {
         return true;
     }
 
+    @Transactional
+    public boolean addBffPostLogoutUri(String clientId) {
+        String registeredClientId = jdbc.query(
+                "SELECT id FROM oauth2_registered_client WHERE client_id = ? FOR UPDATE",
+                result -> result.next() ? result.getString("id") : null,
+                clientId);
+        if (registeredClientId == null) {
+            throw new IllegalArgumentException("The named OAuth client does not exist.");
+        }
+        RegisteredClient client = clients.findByClientId(clientId);
+        if (client == null
+                || !client.getClientAuthenticationMethods().contains(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+                || !client.getAuthorizationGrantTypes().contains(AuthorizationGrantType.AUTHORIZATION_CODE)) {
+            throw new IllegalArgumentException(
+                    "The named client must be an existing confidential authorization-code client.");
+        }
+        String callback = configuredBffLogoutCallback();
+        if (client.getPostLogoutRedirectUris().contains(callback)) return false;
+        jdbc.update(
+                "UPDATE oauth2_registered_client SET post_logout_redirect_uris = ? WHERE id = ?",
+                appendCsv(client.getPostLogoutRedirectUris(), callback),
+                registeredClientId);
+        administrators.auditClientPostLogoutUriChange(clientId);
+        return true;
+    }
+
+    public String configuredBffLogoutCallback() {
+        URI origin = URI.create(properties.getBackofficeUrl());
+        boolean localhost = "localhost".equalsIgnoreCase(origin.getHost()) || "127.0.0.1".equals(origin.getHost());
+        if (!origin.isAbsolute()
+                || origin.getUserInfo() != null
+                || origin.getQuery() != null
+                || origin.getFragment() != null
+                || !("https".equalsIgnoreCase(origin.getScheme())
+                        || (localhost && "http".equalsIgnoreCase(origin.getScheme())))) {
+            throw new IllegalStateException("IDENTITY_BACKOFFICE_URL must be a trusted HTTPS origin.");
+        }
+        return origin.toString().replaceAll("/+$", "") + "/bff/logout/callback";
+    }
+
+    private static String appendCsv(Set<String> current, String value) {
+        java.util.TreeSet<String> values = new java.util.TreeSet<>(current);
+        values.add(value);
+        return String.join(",", values);
+    }
+
     private boolean matches(
             RegisteredClient existing, char[] rawSecret, Set<AuthorizationGrantType> expectedGrantTypes) {
         IdentityProperties.Client configured = properties.getClient();

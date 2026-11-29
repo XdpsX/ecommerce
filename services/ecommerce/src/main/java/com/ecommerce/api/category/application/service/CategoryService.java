@@ -89,6 +89,10 @@ public class CategoryService {
         if (query.status() != null && !Set.of("ACTIVE", "INACTIVE").contains(query.status())) throw invalid("status");
         if (query.visibility() != null && !Set.of("PUBLIC", "PRIVATE").contains(query.visibility()))
             throw invalid("visibility");
+        String sortBy = query.sortBy() == null ? "createdAt" : query.sortBy();
+        String sortDirection = query.sortDirection() == null ? "desc" : query.sortDirection();
+        if (!Set.of("createdAt", "updatedAt", "name").contains(sortBy)) throw invalid("sortBy");
+        if (!Set.of("asc", "desc").contains(sortDirection)) throw invalid("sortDirection");
         if ((query.rootId() != null && (query.parentId() != null || query.rootsOnly()))
                 || (query.parentId() != null && query.rootsOnly())) throw invalid("rootId/parentId");
         String term = query.q() == null ? null : query.q().trim().toLowerCase(java.util.Locale.ROOT);
@@ -96,7 +100,14 @@ public class CategoryService {
         verifyConfiguredDepth();
         CategoryPageData result = categories.findPage(
                 new CategoryFilter(
-                        term, query.status(), query.visibility(), query.parentId(), query.rootsOnly(), query.rootId()),
+                        term,
+                        query.status(),
+                        query.visibility(),
+                        query.parentId(),
+                        query.rootsOnly(),
+                        query.rootId(),
+                        sortBy,
+                        sortDirection),
                 query.page(),
                 query.size());
         Map<UUID, Boolean> effectiveVisibility = categories.effectiveVisibilityFor(
@@ -163,7 +174,7 @@ public class CategoryService {
         long revision = currentRevision();
         List<TreeNode> nodes = new ArrayList<>();
         appendTree(all, null, nodes, revision);
-        return new Snapshot(revision, nodes);
+        return new Snapshot(revision, nodes, limits.maxDepth());
     }
 
     @Transactional
@@ -278,11 +289,6 @@ public class CategoryService {
             for (CategoryData c : all) if (ids.contains(c.parentId())) changed |= ids.add(c.id());
         } while (changed);
         return ids;
-    }
-
-    private Set<UUID> subtreeIds(List<CategoryData> all, UUID root) {
-        require(all, root);
-        return descendants(all, root);
     }
 
     private int depthOf(List<CategoryData> all, CategoryData c) {
@@ -469,9 +475,11 @@ public class CategoryService {
             String visibility,
             UUID parentId,
             boolean rootsOnly,
-            UUID rootId) {}
+            UUID rootId,
+            String sortBy,
+            String sortDirection) {}
 
-    public record Snapshot(long structureRevision, List<TreeNode> categories) {}
+    public record Snapshot(long structureRevision, List<TreeNode> categories, int maxDepth) {}
 
     public record TreeNode(CategoryView category, int depth, boolean effectivelyVisible) {}
 

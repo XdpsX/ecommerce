@@ -20,6 +20,8 @@ paths:
         - { name: parentId, in: query, schema: { type: string, format: uuid } }
         - { name: rootsOnly, in: query, schema: { type: boolean, default: false } }
         - { name: rootId, in: query, schema: { type: string, format: uuid } }
+        - { name: sortBy, in: query, schema: { type: string, enum: [createdAt, updatedAt, name], default: createdAt } }
+        - { name: sortDirection, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
       responses:
         '200':
           description: Paged categories.
@@ -261,9 +263,10 @@ components:
         size: { type: integer }
     Structure:
       type: object
-      required: [structureRevision, categories]
+      required: [structureRevision, categories, maxDepth]
       properties:
         structureRevision: { type: integer }
+        maxDepth: { type: integer, minimum: 1 }
         categories:
           type: array
           items: { $ref: '#/components/schemas/TreeNode' }

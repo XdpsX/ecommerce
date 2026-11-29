@@ -6,9 +6,9 @@
 
 ## Context and boundaries
 
-Identity and Ecommerce now implement the authentication producer and resource-server consumer described here. The Backoffice BFF remains a placeholder and is outside Issue #11. This document describes approved behavior; source and service READMEs record implementation and operating details.
+Identity and Ecommerce implement the authentication producer and resource-server consumer described here. The Backoffice BFF browser boundary is implemented separately under Issue #14 and uses Identity through OIDC. This document describes approved Identity behavior; source and service READMEs record implementation and operating details.
 
-Identity is the OAuth2/OIDC authorization server and the authority for administrator accounts and security entitlements. The future Backoffice BFF is the confidential OAuth2/OIDC client, using Authorization Code flow (with PKCE where supported), server-side Redis sessions and token relay, as established by ADR-0001. Ecommerce is an independent OAuth2 Resource Server: it must never trust the BFF alone for access control. Browser cookies, CSRF, routing, and session management belong to the separate BFF implementation.
+Identity is the OAuth2/OIDC authorization server and the authority for administrator accounts and security entitlements. The Backoffice BFF is the confidential OAuth2/OIDC client, using Authorization Code flow with PKCE, server-side Redis sessions and token relay, as established by ADR-0001. Its RP-initiated logout ends the current browser's Identity SSO session; it does not revoke previously issued access JWTs. Ecommerce is an independent OAuth2 Resource Server: it must never trust the BFF alone for access control. Browser cookies, CSRF, routing and session management belong to the separate BFF implementation.
 
 Customer-facing authentication, marketplace sellers/roles, Storefront BFF, and BFF implementation are outside Issue #11.
 
@@ -54,6 +54,8 @@ JWT example (illustrative; not a live token):
 
 `scope` expresses OAuth2 client/delegation scope; `permissions` expresses administrator authorization. They must not be conflated. Identity resolves effective permissions from assigned roles when issuing a token. Ecommerce validates signature via JWKS, issuer, audience, expiry and relevant token constraints, then maps `permissions` to authorities and checks permissions on protected operations. Unrecognized or missing required permissions fail closed. Unauthenticated requests receive 401; authenticated requests lacking authorization receive 403.
 
+The `profile` OIDC scope exposes the administrator's trimmed display name as standard `name` and the immutable login as `preferred_username` in the ID token and UserInfo. These are profile claims, not access-token authorization claims; UUID `sub` and access-token permissions/audiences are unchanged. The BFF exposes verified profile values as optional `displayName` and `username` fields in its browser session, so older sessions without them remain usable. Admin API requests may omit `displayName`; the normalized username supplies its fallback, truncated to 100 Unicode code points if needed, while the username retains its 190-character limit.
+
 Access tokens use `ecommerce-api` and `identity-api` audiences, RS256 signatures, a five-minute lifetime, and permissions filtered to the audiences requested by the client. Refresh tokens rotate, have an eight-hour sliding lifetime, and are tracked by Identity-owned token families for replay detection. Ecommerce allows at most 30 seconds of clock skew. Keys are supplied as an external JWK set with an explicit active `kid`; rotation and backup requirements are documented in the Identity README. JWT permissions are snapshots: changes to roles do not automatically invalidate already-issued tokens.
 
 ## Authorization model
@@ -70,7 +72,7 @@ Use role-based access control (RBAC) with roles grouping fine-grained permission
 Production bootstrap is an explicit, one-time administrative CLI/command, not an automatically re-run startup seed.
 
 1. An operator invokes the bootstrap command with securely provided credentials (interactive prompt or approved secret input; never committed or printed).
-2. The command checks whether the initial administrator has already been provisioned, validates inputs, hashes the password with an appropriate adaptive password hashing algorithm, and creates an enabled administrator with `SUPER_ADMIN`.
+2. The command checks whether the initial administrator has already been provisioned, validates username, 1–100 Unicode-character display name and password, hashes the password with an appropriate adaptive password hashing algorithm, and creates an enabled administrator with `SUPER_ADMIN`. Display name is presentation metadata; login remains keyed by immutable username and UUID subject.
 3. Repeated invocation must be safe: do not overwrite passwords or silently elevate an existing account. Fail with a clear non-sensitive result when bootstrap is already complete.
 4. Restrict invocation to trusted operators and record a non-sensitive audit event.
 

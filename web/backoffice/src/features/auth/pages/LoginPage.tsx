@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 
 export function LoginPage() {
   const { t, i18n } = useTranslation('auth')
-  const { returnTo, error } = useSearch({ from: '/login' })
+  const { returnTo, error, logout } = useSearch({ from: '/login' })
   const locale = i18n.resolvedLanguage?.toLowerCase().startsWith('vi')
     ? 'vi'
     : 'en'
@@ -17,15 +17,35 @@ export function LoginPage() {
     authorizationParameters.set('returnTo', safeReturnTo)
 
   return (
-    <section className="login-panel" aria-labelledby="login-title">
-      <div className="login-icon">
+    <section
+      className="mx-auto flex min-h-[25rem] w-[min(100%,29.375rem)] flex-col items-start justify-center rounded-2xl border border-border bg-card p-10 max-[47.999rem]:min-h-[23.75rem] max-[47.999rem]:px-6 max-[47.999rem]:py-[1.875rem]"
+      aria-labelledby="login-title"
+    >
+      <div className="mb-6 grid size-12 place-items-center rounded-lg bg-accent text-primary">
         <LockKeyhole aria-hidden="true" size={22} />
       </div>
-      <h1 id="login-title">{t('login.title')}</h1>
-      <p>{t('login.description')}</p>
+      <h1
+        id="login-title"
+        className="mb-3.5 text-[1.875rem] leading-[1.2] font-medium tracking-[-0.03em]"
+      >
+        {t('login.title')}
+      </h1>
+      <p className="mb-6 max-w-[26.25rem] text-sm leading-[1.7] text-muted-foreground">
+        {t('login.description')}
+      </p>
       {error && (
         <Alert variant="destructive" className="mb-5">
           <AlertDescription>{t('login.failed')}</AlertDescription>
+        </Alert>
+      )}
+      {logout === 'unconfirmed' && (
+        <Alert variant="destructive" className="mb-5">
+          <AlertDescription>{t('login.logoutUnconfirmed')}</AlertDescription>
+        </Alert>
+      )}
+      {logout === 'complete' && (
+        <Alert className="mb-5">
+          <AlertDescription>{t('login.logoutComplete')}</AlertDescription>
         </Alert>
       )}
       <a
@@ -35,7 +55,9 @@ export function LoginPage() {
       >
         {t('login.action')}
       </a>
-      <p>{t('login.sso')}</p>
+      <p className="mt-5 self-center text-xs font-semibold text-secondary-foreground">
+        {t('login.sso')}
+      </p>
     </section>
   )
 }

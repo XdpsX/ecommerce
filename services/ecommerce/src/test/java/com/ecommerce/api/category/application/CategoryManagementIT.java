@@ -57,6 +57,7 @@ class CategoryManagementIT {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
+        registry.add("category.max-depth", () -> "11");
     }
 
     @AfterEach
@@ -100,7 +101,7 @@ class CategoryManagementIT {
         var child = create("Public child", privateRoot.id(), actor, "ACTIVE", "PUBLIC");
 
         assertThat(service.get(child.id()).effectivelyVisible()).isFalse();
-        var page = service.list(new CategoryService.Query(0, 20, null, null, null, null, false, null));
+        var page = service.list(new CategoryService.Query(0, 20, null, null, null, null, false, null, null, null));
         var childFromList = page.getContent().stream()
                 .filter(category -> category.id().equals(child.id()))
                 .findFirst()
@@ -141,25 +142,26 @@ class CategoryManagementIT {
     }
 
     @Test
-    void acceptsDepthEightAndRejectsDepthNineWithoutChangingTreeOrRevision() {
+    void snapshotExposesConfiguredDepthAndCreateRejectsBeyondItWithoutChangingTreeOrRevision() {
         UUID actor = UUID.randomUUID();
         CategoryData parent = null;
-        for (int depth = 1; depth <= 8; depth++) {
+        for (int depth = 1; depth <= 11; depth++) {
             parent = create("Depth " + depth, parent == null ? null : parent.id(), actor);
         }
-        CategoryData depthEight = parent;
+        CategoryData maximumDepth = parent;
         long beforeRevision = revision();
+        assertThat(service.snapshot().maxDepth()).isEqualTo(11);
 
         assertThatThrownBy(() -> service.create(
-                        new CategoryService.Create("Depth 9", null, null, null, depthEight.id(), null, null), actor))
+                        new CategoryService.Create("Depth 12", null, null, null, maximumDepth.id(), null, null), actor))
                 .isInstanceOfSatisfying(
                         CategoryException.class,
                         exception -> assertThat(exception.code()).isEqualTo("CATEGORY_DEPTH_EXCEEDED"));
 
-        assertThat(service.snapshot().categories()).hasSize(8);
+        assertThat(service.snapshot().categories()).hasSize(11);
         assertThat(revision()).isEqualTo(beforeRevision);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM categories", Integer.class))
-                .isEqualTo(8);
+                .isEqualTo(11);
     }
 
     @Test
@@ -169,7 +171,7 @@ class CategoryManagementIT {
         var moving = create("Moving subtree", source.id(), actor);
         var descendant = create("Subtree descendant", moving.id(), actor);
         CategoryData destination = null;
-        for (int depth = 1; depth <= 7; depth++) {
+        for (int depth = 1; depth <= 10; depth++) {
             destination = create("Destination depth " + depth, destination == null ? null : destination.id(), actor);
         }
         CategoryData deepestDestination = destination;
@@ -188,6 +190,31 @@ class CategoryManagementIT {
         assertThat(revision()).isEqualTo(beforeRevision);
         assertThat(service.get(moving.id()).parentId()).isEqualTo(source.id());
         assertThat(service.get(descendant.id()).parentId()).isEqualTo(moving.id());
+    }
+
+    @Test
+    void listSortsBeforePaginationAndRejectsUnsupportedSortValues() {
+        UUID actor = UUID.randomUUID();
+        create("Cedar", null, actor);
+        create("Apple", null, actor);
+        create("Birch", null, actor);
+
+        var firstPage =
+                service.list(new CategoryService.Query(0, 2, null, null, null, null, false, null, "name", "asc"));
+        var secondPage =
+                service.list(new CategoryService.Query(1, 2, null, null, null, null, false, null, "name", "asc"));
+
+        assertThat(firstPage.getContent())
+                .extracting(category -> category.name())
+                .containsExactly("Apple", "Birch");
+        assertThat(secondPage.getContent())
+                .extracting(category -> category.name())
+                .containsExactly("Cedar");
+        assertThatThrownBy(() -> service.list(
+                        new CategoryService.Query(0, 20, null, null, null, null, false, null, "createdAt;drop", "asc")))
+                .isInstanceOfSatisfying(
+                        CategoryException.class,
+                        exception -> assertThat(exception.code()).isEqualTo("BAD_REQUEST"));
     }
 
     @Test

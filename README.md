@@ -23,7 +23,7 @@ Backend baseline: Java 25 and Spring Boot 4.1.x (see service POMs for exact vers
 
 ## Getting started
 
-See [bootstrap and verification](docs/06-development/bootstrap.md) for application-specific commands. For the Windows multi-service Maven runner, see [tooling/scripts](tooling/scripts/README.md).
+See [local Backoffice demo setup](docs/06-development/local-demo-setup.md) for a fresh named-admin login and optional Category fixtures. [Bootstrap and verification](docs/06-development/bootstrap.md) covers application-specific commands. For the Windows multi-service Maven runner, see [tooling/scripts](tooling/scripts/README.md).
 
 ## Local infrastructure
 
@@ -50,9 +50,40 @@ On Bash, use `./services/identity/mvnw -f services/identity/pom.xml -Dspring-boo
 
 Start PostgreSQL first. A fresh Compose volume creates the Identity database owned by `POSTGRES_USER`; for an existing volume, run the bootstrap described in [Identity database setup](infra/README.md#identity-database). Set `IDENTITY_DB_USERNAME` and `IDENTITY_DB_PASSWORD` to the same values as `POSTGRES_USER` and `POSTGRES_PASSWORD` in `.env`. The example `IDENTITY_JWK_SET_PATH=../../secrets/identity/signing-keys.jwks` is relative to the Identity module working directory and resolves to the root `secrets/` directory; use a valid private RSA RS256 JWK set with key ID `identity-local-dev`. Keep the key local; the `secrets/` directory is ignored by Git. Change the callback URI variables only when configuring the actual BFF client. Stop the service with Ctrl+C.
 
+### Bootstrap the initial administrator
+
+Flyway seeds the role/permission catalog, not administrator credentials. With PostgreSQL running, check that `IDENTITY_DB_URL` points to the separate `identity` database. Build Identity from the repository root:
+
+```powershell
+.\services\identity\mvnw.cmd -f services\identity\pom.xml -DskipTests package
+```
+
+Then run the bootstrap command in an interactive terminal from the Identity module directory, so the `local` profile loads the root `.env`:
+
+```powershell
+Set-Location services/identity
+java "-Duser.timezone=UTC" -jar target/identity-0.0.1-SNAPSHOT.jar --spring.profiles.active=local --identity.command=bootstrap-admin
+```
+
+Enter the initial username, display name, password and password confirmation when prompted. The password must contain at least 12 characters and at most 72 UTF-8 bytes. Do not pass it as a command-line argument. The command creates a `SUPER_ADMIN`, stores a password hash and exits without starting HTTP services. Running it again after successful bootstrap makes no changes; it is not a password-reset command. Use a real terminal rather than an IDE output console or redirected input.
+
+Return to the repository root with `Set-Location ../..` before running the root-level commands below. Administrator bootstrap and OAuth client registration are separate steps; follow the [Identity client registration guide](services/identity/README.md#signing-key-and-confidential-client) before signing in through Backoffice.
+
+## Run Ecommerce from the repository root
+
+Start PostgreSQL and configure `ECOMMERCE_DB_URL`, `ECOMMERCE_DB_USERNAME` and `ECOMMERCE_DB_PASSWORD` in the root `.env`. A fresh Compose volume creates the `ecommerce` database; see [infrastructure operations](infra/README.md) for existing volumes. From the repository root, run in a separate terminal:
+
+```powershell
+.\services\ecommerce\mvnw.cmd -f services\ecommerce\pom.xml "-Dspring-boot.run.profiles=local" "-Dspring-boot.run.jvmArguments=-Duser.timezone=UTC" spring-boot:run
+```
+
+The `local` profile imports the root `.env` using the module working directory, matching the Identity setup above. Ecommerce runs on port 8080 by default; Flyway applies database migrations at startup. UTC avoids the PostgreSQL connection issue with the JVM timezone `Asia/Saigon`.
+
+Start Identity to obtain tokens for protected Category APIs. Backoffice accesses Ecommerce through `BFF_ECOMMERCE_URI=http://localhost:8080`; tokens require `ecommerce.api` scope and the relevant Category permissions. Media is optional for Category metadata operations. See the [Ecommerce guide](services/ecommerce/README.md) for API permissions and verification, and the [environment variable guide](docs/06-development/environment-variables.md) for local configuration.
+
 ## Run Backoffice BFF and frontend
 
-For local login, start PostgreSQL and Redis, then Identity, then the BFF and frontend in separate terminals. First provision an administrator and register the `backoffice-bff` confidential client using the [Identity setup guide](services/identity/README.md). Set its callback to `http://localhost:3000/login/oauth2/code/identity` and use the same secret as `BFF_CLIENT_SECRET` in `.env`.
+For local login, start PostgreSQL and Redis, then Identity, then the BFF and frontend in separate terminals. First provision an administrator and register the `backoffice-bff` confidential client using the [Identity setup guide](services/identity/README.md). Set its login callback to `http://localhost:3000/login/oauth2/code/identity`, its post-logout callback to `http://localhost:3000/bff/logout/callback`, and use the same secret as `BFF_CLIENT_SECRET` in `.env`. Existing clients need the audited `add-bff-post-logout-uri` operator command; editing `.env` alone does not mutate a stored client.
 
 From the repository root, start the BFF on port 8081:
 

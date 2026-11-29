@@ -89,22 +89,24 @@ This target replaces the earlier root `adapter/web` placement for service-wide c
 
 Organize React applications by feature, with a small application composition layer and explicitly shared foundations. This is a pragmatic feature-based structure, not a requirement to adopt a full Feature-Sliced Design framework or backend-style domain/application layers.
 
-The current [Backoffice](../../web/backoffice/README.md) is a React/TypeScript/Vite application with a protected temporary dashboard, authentication/session flows, registered routing, and an Orval-generated client for the checked-in BFF OpenAPI contract. Its shared API transport handles same-origin requests, CSRF and common error normalization. Business metrics and domain screens are not implemented. The following tree is a convention for extending the application, not a description of every existing folder or authorization to add dependencies.
+The current [Backoffice](../../web/backoffice/README.md) is a React/TypeScript/Vite application with an authenticated shell, session flows, registered routes and Category management screens. Its Orval-generated client follows the checked-in BFF OpenAPI contract, while the shared API transport handles same-origin requests, CSRF and common error normalization. The following tree describes the current organization and a convention for extending it; it does not authorize unrelated dependency additions.
 
 ```text
 src/
 ├── main.tsx
 ├── app/                       # Providers, router setup, application shell
-├── routes/                    # Route definitions and route-level adapters
+│   └── router/                # Route registration and route-level adapters
 ├── features/
 │   └── categories/
 │       ├── pages/             # Screen composition
-│       ├── components/        # Feature UI
+│       ├── components/        # Feature UI and feature-specific wrappers
 │       ├── api/               # Requests, query keys/options and mutations
 │       ├── hooks/             # React workflows with a coherent responsibility
 │       └── model/             # Feature types, schemas, pure transformations
 ├── shared/
-│   ├── ui/                    # Business-independent UI primitives
+│   ├── components/
+│   │   ├── ui/                # shadcn/Base UI primitives
+│   │   └── forms/             # Reusable labels, help and search/select UI
 │   ├── api/                   # HTTP transport, common errors, generated client
 │   └── lib/                   # Small, genuinely shared technical helpers
 └── test/                      # Shared test setup, fixtures and MSW support
@@ -114,10 +116,10 @@ Create only the folders needed. A small feature may begin with a page and an API
 
 ### Responsibilities and imports
 
-- `app` owns provider composition, application layout, router initialization and application-wide workflows. `routes` owns route registration, search/parameter validation, loaders and navigation/access adapters. Keep route files small by delegating screen behavior to features. Router-required filenames and generated route trees follow the selected router's conventions.
+- `app` owns provider composition, application layout, router initialization and application-wide workflows. `app/router` owns route registration, search/parameter validation, loaders and navigation/access adapters. Keep route files small by delegating screen behavior to features. Router-required filenames and generated route trees follow the selected router's conventions.
 - Feature pages compose data, interactions and UI. Components may use feature hooks when they own that interaction; a universal split into container and presentational components is not required. Keep transport details and unrelated workflows out of rendering code.
 - `api` owns the feature's server-data access, query keys and cache update/invalidation policy. `hooks` owns React-dependent interaction or workflow logic. `model` owns types, validation and transformations that can run without React or browser APIs. A simple page can call a query directly; extract a hook when it provides meaningful reuse or a coherent workflow, not merely to rename a library call.
-- Shared UI and helpers must not import features, application composition or route definitions. A component containing category, order or permission-specific business decisions belongs to the owning feature, even if several of its screens use it.
+- Shared components under `shared/components/ui` and `shared/components/forms` own business-independent presentation and interaction only. They must not import features, application composition, route definitions, generated feature types or feature-specific locale keys. A component containing category, order or permission-specific business decisions belongs to the owning feature, even if several of its screens use it.
 - Features may use `shared` and their own files. Composition code may combine features. When one feature needs another, expose a small intentional entry point, such as exported query options, a lookup component or a model type; avoid deep imports into its private implementation and keep dependencies acyclic. Public entry files are useful at these boundaries, not mandatory barrel files in every folder.
 - Keep router coupling at the page/route boundary. Prefer passing validated search values and navigation callbacks into reusable components. Framework-required typed route references may remain in route adapters; they must not spread into shared UI or pure models.
 - Put cross-feature cache coordination in a composition workflow or use the owning feature's exported query keys/invalidation function. Do not reproduce another feature's private query-key arrays or mutation rules.
