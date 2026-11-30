@@ -15,7 +15,7 @@ Ecommerce monorepo in the **platform foundation / bootstrap** stage. Application
 | `web/backoffice/` | React admin application | Protected temporary dashboard, session guards and English/Vietnamese UI |
 | `web/storefront/` | Storefront | Placeholder |
 | `contracts/` | API and event contracts | Checked-in OpenAPI contracts; event schemas remain reserved |
-| `infra/compose/` | Local infrastructure configuration | PostgreSQL and Redis Compose configuration |
+| `infra/compose/` | Local infrastructure configuration | PostgreSQL, Redis and optional containerized development dependencies |
 | `.agents/skills/` | Agent workflows and optional UI tooling | Skills and references |
 | `docs/` | Durable project documentation | Development and architecture guides |
 
@@ -35,7 +35,7 @@ docker compose --env-file .env -f infra/compose/compose.yml up -d
 docker compose --env-file .env -f infra/compose/compose.yml ps
 ```
 
-The stack provisions PostgreSQL 18.6 and password-protected Redis 8.6.8. Both ports bind to loopback. For the future containerized application stack, use `docker compose --env-file .env -f infra/compose/compose.local.yml up -d` (which includes the base infrastructure). See [infrastructure operations](infra/README.md) for connection, security, and cleanup instructions.
+The stack provisions PostgreSQL 18.6 and password-protected Redis 8.6.8. Both ports bind to loopback. When editing Ecommerce and Backoffice, start their dependencies with `.\tooling\scripts\dev-deps.ps1 up`: PostgreSQL, Redis, Identity and Backoffice BFF run in Docker, while Ecommerce and Vite stay in your IDE/terminal. Add `-WithMedia` for image operations. The equivalent Compose command is `docker compose --env-file .env -f infra/compose/compose.local.yml up -d --build --wait`. See [infrastructure operations](infra/README.md#local--containerized-dependencies) for setup, ports, existing data and cleanup.
 
 ## Run Identity from the repository root
 

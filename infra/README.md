@@ -12,14 +12,33 @@ docker compose --env-file .env -f infra/compose/compose.yml up -d
 docker compose --env-file .env -f infra/compose/compose.yml ps
 ```
 
-## Local — containerized applications
+## Local — containerized dependencies
 
-`compose.local.yml` includes `compose.yml`. It currently starts the same infrastructure; application services will be added when images are ready.
+When editing Ecommerce and Backoffice, keep those two applications on the host and run Identity, Backoffice BFF, PostgreSQL and Redis in Docker. Media is optional under the `media` profile. `compose.local.yml` includes the base infrastructure and explicitly uses the same `ecommerce` project name, network and volumes. Existing users, OAuth clients and application data are reused.
 
 ```bash
 docker compose --env-file .env -f infra/compose/compose.local.yml config
-docker compose --env-file .env -f infra/compose/compose.local.yml up -d
+docker compose --env-file .env -f infra/compose/compose.local.yml up -d --build --wait
 ```
+
+On Windows, run the short command from the repository root (the script resolves its resources from its own location):
+
+```powershell
+.\tooling\scripts\dev-deps.ps1 up
+# Include Media when working on category images:
+.\tooling\scripts\dev-deps.ps1 up -WithMedia
+.\tooling\scripts\dev-deps.ps1 status
+.\tooling\scripts\dev-deps.ps1 logs
+.\tooling\scripts\dev-deps.ps1 stop
+```
+
+The first start builds Java 25 images using each service's Maven wrapper; later builds reuse Docker/Maven caches. The image build does not run tests. Stop any host processes using ports 9000, 8081 or 9001 before switching. This local stack fixes those service ports; the browser continues to use `http://localhost:3000`, and Ecommerce runs on host port 8080. Keep Vite's existing BFF proxy at `http://localhost:8081`. BFF routes Ecommerce requests to `host.docker.internal:8080`; on native Linux, Ecommerce must listen on an interface reachable from the Docker bridge.
+
+Supply the existing Identity signing key at `secrets/identity/signing-keys.jwks`; it is mounted read-only, never copied into the image. On Linux, ensure container user 10001 can read it. The stack does not generate keys, bootstrap administrators or register/update OAuth clients automatically. A fresh environment still follows the [demo setup guide](../docs/06-development/local-demo-setup.md); existing initialized databases need no new registration. Identity's public issuer remains `http://localhost:9000`. The BFF `local-container` profile keeps that issuer, login redirect, PKCE and logout URL, while token/JWKS/userinfo calls use `http://identity:9000` on the private network.
+
+Without Media, category metadata and login remain available; image operations need `up -WithMedia` and valid Cloudinary credentials. The Media container receives the direct-upload and cleanup switches from root `.env`; webhook tests still need the configured public HTTPS receiver. Optional Media tuning not listed in `compose.local.yml` uses the service defaults; add an explicit mapping when testing a nondefault tuning value.
+
+Use `stop` to stop the stack while preserving containers and data. To remove containers, use the `down` command below without `-v`. Health checks establish basic startup readiness, not a full authenticated application flow. To rebuild only one dependency after editing it, use `docker compose --env-file .env -f infra/compose/compose.local.yml up -d --build backoffice-bff` (substitute the service name; include `--profile media` for Media).
 
 Use only **one** `-f` file for either mode. Both use Compose project name `ecommerce`, sharing infrastructure containers and named volumes. The `include` feature requires Docker Compose v2.20.0+.
 

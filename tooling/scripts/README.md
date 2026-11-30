@@ -1,5 +1,7 @@
 # Backend Maven runner (Windows PowerShell)
 
+For daily development of Ecommerce and Backoffice, `dev-deps.ps1 up` builds and starts PostgreSQL, Redis, Identity and Backoffice BFF in Docker. Add `-WithMedia` for category image operations. `status`, `logs` and `stop` inspect, follow or stop these dependencies; no command removes volumes. Run Ecommerce and Backoffice locally as usual. Paths resolve from the script location; Docker Desktop, root `.env` and the existing Identity key are required. See [container setup](../../infra/README.md#local--containerized-dependencies).
+
 `seed-demo-categories.ps1` is a separate explicit local operator fixture. It accepts only the local `ecommerce` database, requires an administrator UUID and typed confirmation, and does not reset or truncate data. See the [local demo guide](../../docs/06-development/local-demo-setup.md#4-optionally-seed-local-category-examples).
 
 From the repository root:
