@@ -32,7 +32,7 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.sun.net.httpserver.HttpServer;
 
 @Testcontainers
-class BffFlowIT {
+public class BffFlowIT {
     @Container
     static final GenericContainer<?> REDIS = new GenericContainer<>("redis:8.6.8");
 
@@ -51,7 +51,10 @@ class BffFlowIT {
     static Path keys, identityLog;
     static final String SECRET = "bff-integration-test-client-secret-123";
     static final String USER = "bff.test", PASSWORD = "Bff-password-test-123!";
+    static final String USER_B = "bff.second", PASSWORD_B = "Bff-second-password-123!";
     static java.util.concurrent.atomic.AtomicReference<Map<String, String>> received =
+            new java.util.concurrent.atomic.AtomicReference<>();
+    static java.util.concurrent.atomic.AtomicReference<String> receivedPath =
             new java.util.concurrent.atomic.AtomicReference<>();
     static HttpClient browser;
     static CookieManager cookies;
@@ -131,21 +134,32 @@ class BffFlowIT {
         var ds = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
         try (var connection = ds.getConnection();
                 var statement = connection.prepareStatement(
-                        "INSERT INTO administrators(id,username,password_hash,enabled) VALUES (?,?,?,true)")) {
+                        "INSERT INTO administrators(id,username,display_name,password_hash,enabled) VALUES (?,?,?,?,true)")) {
             statement.setObject(1, UUID.randomUUID());
             statement.setString(2, USER);
+            statement.setString(3, "Backoffice User");
             statement.setString(
-                    3,
+                    4,
                     PasswordEncoderFactories.createDelegatingPasswordEncoder().encode(PASSWORD));
+            statement.executeUpdate();
+            statement.setObject(1, UUID.randomUUID());
+            statement.setString(2, USER_B);
+            statement.setString(3, "Backoffice User B");
+            statement.setString(
+                    4,
+                    PasswordEncoderFactories.createDelegatingPasswordEncoder().encode(PASSWORD_B));
             statement.executeUpdate();
         }
         var jdbc = new org.springframework.jdbc.core.JdbcTemplate(ds);
         UUID administrator = jdbc.queryForObject("SELECT id FROM administrators WHERE username = ?", UUID.class, USER);
+        UUID administratorB =
+                jdbc.queryForObject("SELECT id FROM administrators WHERE username = ?", UUID.class, USER_B);
         UUID role = jdbc.queryForObject("SELECT id FROM roles WHERE code = 'SUPER_ADMIN'", UUID.class);
         UUID permission = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO permissions(id,code,audience) VALUES (?, 'bff-test:read', 'ecommerce-api')", permission);
         jdbc.update("INSERT INTO administrator_roles(administrator_id,role_id) VALUES (?,?)", administrator, role);
+        jdbc.update("INSERT INTO administrator_roles(administrator_id,role_id) VALUES (?,?)", administratorB, role);
         jdbc.update("INSERT INTO role_permissions(role_id,permission_id) VALUES (?,?)", role, permission);
         new JdbcRegisteredClientRepository(new org.springframework.jdbc.core.JdbcTemplate(ds))
                 .save(RegisteredClient.withId(UUID.randomUUID().toString())
@@ -154,16 +168,21 @@ class BffFlowIT {
                                 .encode(SECRET))
                         .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                         .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                        .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
                         .redirectUri("http://localhost:3000/login/oauth2/code/identity")
+                        .postLogoutRedirectUri("http://localhost:3000/bff/logout/callback")
                         .scope("openid")
                         .scope("profile")
                         .scope("ecommerce.api")
+                        .scope("media.api")
                         .clientSettings(ClientSettings.builder()
                                 .requireProofKey(true)
                                 .requireAuthorizationConsent(false)
                                 .build())
                         .tokenSettings(TokenSettings.builder()
                                 .accessTokenTimeToLive(Duration.ofMinutes(5))
+                                .refreshTokenTimeToLive(Duration.ofHours(8))
+                                .reuseRefreshTokens(false)
                                 .build())
                         .build());
         downstream = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
@@ -196,6 +215,41 @@ class BffFlowIT {
             exchange.getResponseBody().write(body);
             exchange.close();
         });
+        var mediaDecoder =
+                NimbusJwtDecoder.withJwkSetUri(issuer + "/oauth2/jwks").build();
+        mediaDecoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(issuer),
+                jwt -> jwt.getAudience().contains("media-api")
+                        ? OAuth2TokenValidatorResult.success()
+                        : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"))));
+        downstream.createContext("/api/admin/media/", exchange -> {
+            Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            exchange.getRequestHeaders().forEach((name, values) -> headers.put(name, String.join(",", values)));
+            received.set(headers);
+            receivedPath.set(exchange.getRequestURI().getPath());
+            int status;
+            String response;
+            try {
+                var jwt = mediaDecoder.decode(headers.get("Authorization").substring(7));
+                String mediaPermission =
+                        exchange.getRequestURI().getPath().endsWith("download-link") ? "media:read" : "media:upload";
+                status = jwt.getClaimAsStringList("permissions").contains(mediaPermission) ? 201 : 403;
+                response = status == 201
+                        ? "{\"accepted\":true}"
+                        : "{\"type\":\"urn:ecommerce:problem:forbidden\",\"title\":\"Forbidden\",\"status\":403,\"detail\":\"Denied\",\"code\":\"FORBIDDEN\"}";
+            } catch (Exception error) {
+                status = 401;
+                response =
+                        "{\"type\":\"urn:ecommerce:problem:unauthorized\",\"title\":\"Unauthorized\",\"status\":401,\"detail\":\"Denied\",\"code\":\"UNAUTHENTICATED\"}";
+            }
+            byte[] body = response.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders()
+                    .add("Content-Type", status == 201 ? "application/json" : "application/problem+json");
+            exchange.getResponseHeaders().add("Set-Cookie", "media-downstream=must-not-relay");
+            exchange.sendResponseHeaders(status, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
         downstream.start();
         settings = new String[] {
             "--server.port=" + bffPort,
@@ -209,9 +263,11 @@ class BffFlowIT {
             "--spring.security.oauth2.client.provider.identity.issuer-uri=" + issuer,
             "--spring.security.oauth2.client.registration.identity.client-secret=" + SECRET,
             "--spring.security.oauth2.client.registration.identity.redirect-uri=http://localhost:3000/login/oauth2/code/identity",
+            "--spring.security.oauth2.client.registration.identity.scope=openid,profile,ecommerce.api,media.api",
             "--bff.public-origin=http://localhost:3000",
             "--bff.secure-cookie=false",
-            "--bff.ecommerce-uri=http://localhost:" + downstream.getAddress().getPort()
+            "--bff.ecommerce-uri=http://localhost:" + downstream.getAddress().getPort(),
+            "--bff.media-uri=http://localhost:" + downstream.getAddress().getPort()
         };
         restart();
         cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
@@ -227,6 +283,20 @@ class BffFlowIT {
         bff = new SpringApplicationBuilder(BackofficeBffApplication.class, TimeFixture.class).run(settings);
     }
 
+    static org.springframework.security.oauth2.client.OAuth2AuthorizedClient storedAuthorizedClient(
+            org.springframework.session.Session session) {
+        for (String attributeName : session.getAttributeNames()) {
+            Object attribute = session.getAttribute(attributeName);
+            if (attribute instanceof Map<?, ?> values) {
+                for (Object value : values.values()) {
+                    if (value instanceof org.springframework.security.oauth2.client.OAuth2AuthorizedClient client)
+                        return client;
+                }
+            }
+        }
+        throw new AssertionError("Authorized client was not persisted in the WebSession.");
+    }
+
     @AfterAll
     static void stop() throws Exception {
         if (bff != null) bff.close();
@@ -240,7 +310,78 @@ class BffFlowIT {
     }
 
     @Test
+    void anonymousLogoutReturnsToThePublicUnconfirmedRecoveryPage() throws Exception {
+        cookies.getCookieStore().removeAll();
+        HttpClient anonymousBrowser = HttpClient.newHttpClient();
+        var csrf = anonymousBrowser.send(
+                HttpRequest.newBuilder(URI.create(base + "/bff/csrf")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(csrf.statusCode()).isEqualTo(200);
+        String csrfToken = field(csrf.body(), "token");
+        String sessionCookie = cookiePair(csrf);
+
+        var logout = anonymousBrowser.send(
+                HttpRequest.newBuilder(URI.create(base + "/bff/logout"))
+                        .header("Cookie", sessionCookie)
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(HttpRequest.BodyPublishers.ofString("_csrf=" + encode(csrfToken)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(logout.statusCode()).isEqualTo(302);
+        assertThat(logout.headers().firstValue("Location")).contains("http://localhost:3000/login?logout=unconfirmed");
+        assertThat(logout.headers().firstValue("Cache-Control")).contains("no-store");
+        var session = anonymousBrowser.send(
+                HttpRequest.newBuilder(URI.create(base + "/bff/session"))
+                        .header("Cookie", sessionCookie)
+                        .GET()
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(session.statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void staleMultiTabSessionCanUseFreshCsrfAndReachTheUnconfirmedRecoveryPage() throws Exception {
+        cookies.getCookieStore().removeAll();
+        login("/");
+        String staleCookie = "BACKOFFICE_SESSION="
+                + cookies.getCookieStore().getCookies().stream()
+                        .filter(cookie -> cookie.getName().equals("BACKOFFICE_SESSION"))
+                        .findFirst()
+                        .orElseThrow()
+                        .getValue();
+        String csrfToken = field(get("/bff/csrf").body(), "token");
+        assertThat(postForm("/bff/logout", "_csrf=" + encode(csrfToken)).statusCode())
+                .isEqualTo(303);
+
+        HttpClient staleTab = HttpClient.newHttpClient();
+        var refreshedCsrf = staleTab.send(
+                HttpRequest.newBuilder(URI.create(base + "/bff/csrf"))
+                        .header("Cookie", staleCookie)
+                        .GET()
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(refreshedCsrf.statusCode()).isEqualTo(200);
+        String freshCookie = cookiePair(refreshedCsrf);
+        assertThat(freshCookie).isNotEqualTo(staleCookie);
+
+        var recovery = staleTab.send(
+                HttpRequest.newBuilder(URI.create(base + "/bff/logout"))
+                        .header("Cookie", freshCookie)
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(HttpRequest.BodyPublishers.ofString(
+                                "_csrf=" + encode(field(refreshedCsrf.body(), "token"))))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(recovery.statusCode()).isEqualTo(302);
+        assertThat(recovery.headers().firstValue("Location"))
+                .contains("http://localhost:3000/login?logout=unconfirmed");
+    }
+
+    @Test
     void realLoginRedisRestartRelayLogoutAndExpiry() throws Exception {
+        cookies.getCookieStore().removeAll();
         assertThat(get("/bff/session").statusCode()).isEqualTo(401);
         assertThat(post("/bff/logout", null).statusCode()).isEqualTo(403);
         login("/a/..//evil.example");
@@ -249,6 +390,8 @@ class BffFlowIT {
         var session = get("/bff/session");
         assertThat(session.statusCode()).isEqualTo(200);
         assertThat(session.body()).contains("subject").doesNotContain("access_token", "refresh_token", SECRET);
+        assertThat(session.body()).contains("\"username\":\"bff.test\"");
+        assertThat(session.body()).contains("\"displayName\":\"Backoffice User\"");
         assertThat(session.headers().firstValue("Cache-Control")).contains("no-store");
         String sessionId = cookies.getCookieStore().getCookies().stream()
                 .filter(c -> c.getName().equals("BACKOFFICE_SESSION"))
@@ -272,9 +415,33 @@ class BffFlowIT {
         restart();
         assertThat(get("/bff/session").statusCode()).isEqualTo(200);
         assertThat(get("/api/ecommerce/probe").statusCode()).isEqualTo(200);
-        assertThat(post("/bff/logout", "invalid").statusCode()).isEqualTo(403);
         String csrf = field(get("/bff/csrf").body(), "token");
-        assertThat(post("/bff/logout", csrf).statusCode()).isEqualTo(204);
+        assertThat(postForm("/bff/logout", "_csrf=invalid").statusCode()).isEqualTo(403);
+        var logout = postForm("/bff/logout", "_csrf=" + encode(csrf));
+        assertThat(logout.statusCode()).isEqualTo(303);
+        URI endSession = URI.create(logout.headers().firstValue("Location").orElseThrow());
+        Map<String, String> endSessionParameters = query(endSession.getRawQuery());
+        assertThat(endSessionParameters).containsKeys("id_token_hint", "post_logout_redirect_uri", "state");
+        String idTokenSessionId = com.nimbusds.jwt.SignedJWT.parse(endSessionParameters.get("id_token_hint"))
+                .getJWTClaimsSet()
+                .getStringClaim("sid");
+        assertThat(idTokenSessionId).isNotBlank();
+        var identityLogout = send(HttpRequest.newBuilder(endSession).GET().build());
+        assertThat(identityLogout.statusCode())
+                .withFailMessage(
+                        "Identity logout response was %s: %s", identityLogout.statusCode(), identityLogout.body())
+                .isIn(302, 303);
+        URI callback =
+                URI.create(identityLogout.headers().firstValue("Location").orElseThrow());
+        assertThat(callback.getRawPath()).isEqualTo("/bff/logout/callback");
+        assertThat(query(callback.getRawQuery()).get("state"))
+                .isEqualTo(query(endSession.getRawQuery()).get("state"));
+        var completed =
+                send(HttpRequest.newBuilder(URI.create(callback.toString().replace("http://localhost:3000", base)))
+                        .GET()
+                        .build());
+        assertThat(completed.statusCode()).isEqualTo(303);
+        assertThat(completed.headers().firstValue("Location")).contains("http://localhost:3000/login?logout=complete");
         assertThat(get("/bff/session").statusCode()).isEqualTo(401);
         // Replay the actual pre-logout cookie independently of the browser's cookie deletion.
         var replay = HttpClient.newHttpClient()
@@ -285,6 +452,11 @@ class BffFlowIT {
                                 .build(),
                         HttpResponse.BodyHandlers.ofString());
         assertThat(replay.statusCode()).isEqualTo(401);
+        URI freshAuthorization = authorizationLocation("/", null);
+        var freshChallenge =
+                send(HttpRequest.newBuilder(freshAuthorization).GET().build());
+        assertThat(freshChallenge.headers().firstValue("Location").orElseThrow())
+                .contains("/login");
         login("/");
         login("/orders?state=pending%20review#section%201", "/orders?state=pending%20review#section%201");
         assertThat(get("/api/ecommerce/probe").statusCode()).isEqualTo(200);
@@ -314,16 +486,61 @@ class BffFlowIT {
             }
         }
         assertThat(storedClient).isNotNull();
-        assertThat(storedClient.getRefreshToken()).isNull();
+        assertThat(storedClient.getRefreshToken()).isNotNull();
+        String previousAccessToken = storedClient.getAccessToken().getTokenValue();
         // Both response metadata and JWT exp constrain usability. Derive the
         // actual persisted bound rather than assuming their rounding is equal.
         if (storedClient.getAccessToken().getExpiresAt().isBefore(expires))
             expires = storedClient.getAccessToken().getExpiresAt();
-        testNow.set(expires.minusNanos(1));
+        testNow.set(expires.minusSeconds(20));
         assertThat(get("/bff/session").statusCode()).isEqualTo(200);
-        testNow.set(expires);
-        assertThat(get("/bff/session").statusCode()).isEqualTo(401);
-        assertThat(get("/api/ecommerce/probe").statusCode()).isEqualTo(401);
+        assertThat(get("/api/ecommerce/probe").statusCode()).isEqualTo(200);
+        String refreshedAccessToken = received.get().get("Authorization").substring("Bearer ".length());
+        assertThat(refreshedAccessToken).isNotEqualTo(previousAccessToken);
+        Instant refreshedExpiry = com.nimbusds.jwt.JWTParser.parse(refreshedAccessToken)
+                .getJWTClaimsSet()
+                .getExpirationTime()
+                .toInstant();
+        int refreshHistoryBefore = refreshHistoryCount();
+        testNow.set(refreshedExpiry.minusSeconds(20));
+        int secondPort = port();
+        ConfigurableApplicationContext secondBff = new SpringApplicationBuilder(
+                        BackofficeBffApplication.class, TimeFixture.class)
+                .run(withSetting(settings, "--server.port=", String.valueOf(secondPort)));
+        try {
+            HttpClient concurrentBrowser = HttpClient.newHttpClient();
+            String sessionCookie = "BACKOFFICE_SESSION=" + currentSessionId;
+            var firstRefresh = concurrentBrowser.sendAsync(
+                    HttpRequest.newBuilder(URI.create(base + "/bff/session"))
+                            .header("Cookie", sessionCookie)
+                            .GET()
+                            .build(),
+                    HttpResponse.BodyHandlers.ofString());
+            var secondRefresh = concurrentBrowser.sendAsync(
+                    HttpRequest.newBuilder(URI.create("http://localhost:" + secondPort + "/bff/session"))
+                            .header("Cookie", sessionCookie)
+                            .GET()
+                            .build(),
+                    HttpResponse.BodyHandlers.ofString());
+            // The test clock is moved forward to make the old token refreshable,
+            // while Identity issues the replacement against wall-clock time.
+            // Move BFF time back as soon as the first exchange consumes its
+            // refresh token so a waiter evaluates the replacement as fresh.
+            long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+            while (refreshHistoryCount() == refreshHistoryBefore && System.nanoTime() < deadline) Thread.sleep(10);
+            assertThat(refreshHistoryCount()).isEqualTo(refreshHistoryBefore + 1);
+            testNow.set(Instant.now());
+            assertThat(firstRefresh.get().statusCode()).isEqualTo(200);
+            assertThat(secondRefresh.get().statusCode()).isEqualTo(200);
+        } finally {
+            secondBff.close();
+        }
+        int refreshHistoryAfter = refreshHistoryCount();
+        assertThat(refreshHistoryAfter).isEqualTo(refreshHistoryBefore + 1);
+        testNow.set(null);
+        restart();
+        assertThat(get("/bff/session").statusCode()).isEqualTo(200);
+        assertThat(get("/api/ecommerce/probe").statusCode()).isEqualTo(200);
         testNow.set(null);
         login("/");
         String[] healthySettings = settings;
@@ -353,6 +570,12 @@ class BffFlowIT {
         assertThat(query(localeAfterOutage.getRawQuery()).get("ui_locales")).isEqualTo("vi");
     }
 
+    private static int refreshHistoryCount() {
+        return new org.springframework.jdbc.core.JdbcTemplate(new DriverManagerDataSource(
+                        POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()))
+                .queryForObject("SELECT COUNT(*) FROM refresh_token_history", Integer.class);
+    }
+
     @Test
     void returnPathsCannotEscapeOrLoop() {
         assertThat(BrowserBoundaryFilter.safeReturn("/a/..//evil.example")).isEqualTo("/");
@@ -362,6 +585,75 @@ class BffFlowIT {
         assertThat(BrowserBoundaryFilter.safeReturn("/orders?state=pending")).isEqualTo("/orders?state=pending");
         assertThat(BrowserBoundaryFilter.safeReturn("/orders?state=pending%20review#section%201"))
                 .isEqualTo("/orders?state=pending%20review#section%201");
+    }
+
+    @Test
+    void mediaRoutesRequireSessionAndCsrfAndAllowOnlyTheApprovedRelayedEndpoints() throws Exception {
+        cookies.getCookieStore().removeAll();
+        login("/");
+        assertThat(post("/api/media/admin/media/upload-intents", null).statusCode())
+                .isEqualTo(403);
+
+        String csrf = field(get("/bff/csrf").body(), "token");
+        var upload = browser.send(
+                HttpRequest.newBuilder(URI.create(base + "/api/media/admin/media/upload-intents"))
+                        .header("Content-Type", "application/json")
+                        .header("Authorization", "Bearer forged")
+                        .header("X-User-Id", "forged")
+                        .header("X-CSRF-TOKEN", csrf)
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"items\":[]}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(upload.statusCode()).isEqualTo(201);
+        assertThat(receivedPath.get()).isEqualTo("/api/admin/media/upload-intents");
+        assertThat(received.get().get("Authorization")).startsWith("Bearer ").doesNotContain("forged");
+        assertThat(received.get()).doesNotContainKeys("Cookie", "X-CSRF-TOKEN", "X-User-Id");
+        assertThat(upload.headers().allValues("Set-Cookie")).noneMatch(value -> value.contains("media-downstream="));
+
+        assertThat(post("/api/media/admin/media/upload-intents/complete", csrf).statusCode())
+                .isEqualTo(201);
+        assertThat(receivedPath.get()).isEqualTo("/api/admin/media/upload-intents/complete");
+        assertThat(post("/api/media/admin/media/upload-intents/status", csrf).statusCode())
+                .isEqualTo(201);
+        assertThat(receivedPath.get()).isEqualTo("/api/admin/media/upload-intents/status");
+        assertThat(post("/api/media/admin/media/00000000-0000-0000-0000-000000000001/download-link", csrf)
+                        .statusCode())
+                .isEqualTo(201);
+        assertThat(receivedPath.get()).isEqualTo("/api/admin/media/00000000-0000-0000-0000-000000000001/download-link");
+
+        assertThat(get("/api/media/admin/media/00000000-0000-0000-0000-000000000001")
+                        .statusCode())
+                .isEqualTo(404);
+        assertThat(get("/api/media/admin/media/upload-intents").statusCode()).isEqualTo(404);
+        assertThat(post("/api/media/admin/media", csrf).statusCode()).isEqualTo(404);
+        assertThat(get("/api/media/cloudinary/notifications").statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void mediaDownstreamRejectsTokenWhenBffDoesNotRequestMediaScope() throws Exception {
+        String[] healthySettings = settings;
+        try {
+            cookies.getCookieStore().removeAll();
+            settings = withSetting(
+                    settings,
+                    "--spring.security.oauth2.client.registration.identity.scope=",
+                    "openid,profile,ecommerce.api");
+            restart();
+            login("/");
+            String csrf = field(get("/bff/csrf").body(), "token");
+            var denied = browser.send(
+                    HttpRequest.newBuilder(URI.create(base + "/api/media/admin/media/upload-intents"))
+                            .header("Content-Type", "application/json")
+                            .header("X-CSRF-TOKEN", csrf)
+                            .POST(HttpRequest.BodyPublishers.ofString("{\"items\":[]}"))
+                            .build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(denied.statusCode()).isEqualTo(401);
+        } finally {
+            settings = healthySettings;
+            cookies.getCookieStore().removeAll();
+            restart();
+        }
     }
 
     @Test
@@ -447,6 +739,13 @@ class BffFlowIT {
         return send(request.build());
     }
 
+    static HttpResponse<String> postForm(String path, String form) throws Exception {
+        return send(HttpRequest.newBuilder(URI.create(base + path))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(form))
+                .build());
+    }
+
     static HttpResponse<String> send(HttpRequest request) throws Exception {
         return browser.send(request, HttpResponse.BodyHandlers.ofString());
     }
@@ -455,6 +754,14 @@ class BffFlowIT {
         var matcher = Pattern.compile("\"" + key + "\":\"([^\"]+)\"").matcher(json);
         assertThat(matcher.find()).isTrue();
         return matcher.group(1);
+    }
+
+    static String cookiePair(HttpResponse<?> response) {
+        return response.headers().allValues("Set-Cookie").stream()
+                .filter(value -> value.startsWith("BACKOFFICE_SESSION="))
+                .map(value -> value.substring(0, value.indexOf(';')))
+                .findFirst()
+                .orElseThrow();
     }
 
     static String encode(String value) {
@@ -481,7 +788,7 @@ class BffFlowIT {
     // Optional local browser verification entry point. E2E scripts stay outside
     // tracked application sources; this reuses the disposable integration fixture.
     public static void main(String[] args) throws Exception {
-        System.setProperty("bff.fixture.port", "8081");
+        System.setProperty("bff.fixture.port", String.valueOf(port()));
         REDIS.start();
         POSTGRES.start();
         try {
@@ -492,6 +799,8 @@ class BffFlowIT {
             process.environment().put("BFF_UPSTREAM", base);
             process.environment().put("BROWSER_TEST_USER", USER);
             process.environment().put("BROWSER_TEST_PASSWORD", PASSWORD);
+            process.environment().put("BROWSER_TEST_USER_B", USER_B);
+            process.environment().put("BROWSER_TEST_PASSWORD_B", PASSWORD_B);
             process.inheritIO();
             if (process.start().waitFor() != 0) throw new IllegalStateException("Browser verification failed");
         } finally {

@@ -1,6 +1,7 @@
 package com.ecommerce.api.category.application.model;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public record CategoryView(
@@ -19,4 +20,5 @@ public record CategoryView(
         Instant updatedAt,
         UUID updatedBy,
         long structureRevision,
-        boolean effectivelyVisible) {}
+        boolean effectivelyVisible,
+        List<String> breadcrumb) {}

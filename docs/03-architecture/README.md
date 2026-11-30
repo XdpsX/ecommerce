@@ -10,7 +10,7 @@ The monorepo has Ecommerce and Identity foundations, a Media image-storage servi
 
 The target is an Ecommerce modular monolith with separate Identity, Notification and Media capabilities, Backoffice and Storefront frontends, and an approved Backoffice BFF/API Gateway direction. Storefront BFF remains deferred.
 
-[ADR-0001](adr/0001-backoffice-bff-as-api-gateway.md) approves Spring Cloud Gateway (WebFlux) as the Backoffice BFF, with OAuth2/OIDC confidential-client login and Redis-backed sessions. Issue #14 implements this browser boundary with no refresh-token support and local BFF logout; Identity SSO may remain active. The [browser contract](../../contracts/openapi/backoffice-bff.yaml) defines session, CSRF and logout. Business modules and production deployment remain future work.
+[ADR-0001](adr/0001-backoffice-bff-as-api-gateway.md) approves Spring Cloud Gateway (WebFlux) as the Backoffice BFF, with OAuth2/OIDC confidential-client login and Redis-backed sessions. The BFF implements rotating refresh-token support server-side, coordinated across instances in Redis and bounded by its session idle timeout. The current browser logout also ends its Identity SSO session through RP-initiated logout; already issued resource-server JWTs remain valid until expiry. The [browser contract](../../contracts/openapi/backoffice-bff.yaml) defines session, CSRF, logout and callback behavior. Business modules and production deployment remain future work.
 
 ## Backend package organization
 

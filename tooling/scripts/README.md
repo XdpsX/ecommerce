@@ -1,5 +1,7 @@
 # Backend Maven runner (Windows PowerShell)
 
+`seed-demo-categories.ps1` is a separate explicit local operator fixture. It accepts only the local `ecommerce` database, requires an administrator UUID and typed confirmation, and does not reset or truncate data. See the [local demo guide](../../docs/06-development/local-demo-setup.md#4-optionally-seed-local-category-examples).
+
 From the repository root:
 
 ```powershell

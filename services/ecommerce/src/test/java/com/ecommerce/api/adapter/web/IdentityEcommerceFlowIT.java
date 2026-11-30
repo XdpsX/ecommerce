@@ -294,7 +294,7 @@ class IdentityEcommerceFlowIT {
         try (Connection connection = DriverManager.getConnection(jdbcUrl, dbUsername, dbPassword)) {
             connection.setAutoCommit(false);
             try (PreparedStatement admin = connection.prepareStatement(
-                            "INSERT INTO administrators(id, username, password_hash, enabled) VALUES (?, ?, ?, TRUE)");
+                            "INSERT INTO administrators(id, username, display_name, password_hash, enabled) VALUES (?, ?, ?, ?, TRUE)");
                     PreparedStatement findRole =
                             connection.prepareStatement("SELECT id FROM roles WHERE code = 'SUPER_ADMIN'");
                     PreparedStatement permission = connection.prepareStatement(
@@ -305,8 +305,9 @@ class IdentityEcommerceFlowIT {
                             "INSERT INTO role_permissions(role_id, permission_id) VALUES (?, ?)")) {
                 admin.setObject(1, administratorId);
                 admin.setString(2, USERNAME);
+                admin.setString(3, "Ecommerce Demo");
                 admin.setString(
-                        3,
+                        4,
                         PasswordEncoderFactories.createDelegatingPasswordEncoder()
                                 .encode(PASSWORD));
                 admin.executeUpdate();

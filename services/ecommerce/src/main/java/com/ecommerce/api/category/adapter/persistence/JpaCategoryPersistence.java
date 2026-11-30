@@ -59,8 +59,16 @@ public class JpaCategoryPersistence implements CategoryPersistence {
             if (subtree != null) predicates.add(root.get("id").in(subtree));
             return builder.and(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
         };
+        Sort.Direction direction = Sort.Direction.fromString(filter.sortDirection());
+        String property = switch (filter.sortBy()) {
+            case "createdAt" -> "createdAt";
+            case "updatedAt" -> "updatedAt";
+            case "name" -> "name";
+            default -> throw new IllegalArgumentException("Unsupported category sort field.");
+        };
         var result = repository.findAll(
-                specification, PageRequest.of(page, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"))));
+                specification,
+                PageRequest.of(page, size, Sort.by(new Sort.Order(direction, property), Sort.Order.asc("id"))));
         return new CategoryPageData(
                 result.getContent().stream().map(this::data).toList(), result.getTotalElements(), page, size);
     }

@@ -3,12 +3,10 @@ info:
   title: Backoffice Browser API
   version: 1.0.0
   description: >-
-    Issue 14 approved browser contract. Cookie authentication; no browser OAuth tokens.
-    Login is top-level navigation to /oauth2/authorization/identity?ui_locales=<en|vi>
-    with optional returnTo=<non-default-local-path>; returnTo is omitted for the default /.
-    The BFF forwards only a supported locale to Identity and preserves the PKCE request.
-    Local logout does not terminate Identity SSO. Access-token expiry invalidates the
-    BFF session without refresh or clock-skew extension. All responses are no-store.
+    Cookie-authenticated browser API. OAuth tokens remain in the BFF. Unsafe API requests
+    use the same-origin client, which obtains a session-bound CSRF token before sending.
+    The Media upload destinations are the only cross-origin browser requests and receive
+    only the signed form fields and image bytes.
 servers:
   - url: /
 security:
@@ -27,6 +25,8 @@ paths:
                 required: [subject]
                 properties:
                   subject: { type: string, format: uuid }
+                  displayName: { type: string, maxLength: 100, description: Optional trusted Identity profile name claim. }
+                  username: { type: string, maxLength: 100, description: Optional trusted Identity profile claim. }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /bff/csrf:
@@ -49,21 +49,321 @@ paths:
     post:
       operationId: logout
       security: []
-      parameters:
-        - in: header
-          name: X-CSRF-TOKEN
-          required: true
-          schema: { type: string }
+      description: Native top-level form POST; requires a session-bound _csrf field and redirects to the registered Identity end-session endpoint. The callback is correlated by one-time state.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [_csrf]
+              properties:
+                _csrf: { type: string }
       responses:
-        '204':
-          description: >-
-            Local session and authorized client invalidated. Also succeeds for an
-            anonymous session with a valid CSRF token. Identity SSO may remain active.
-        '403':
-          description: Missing or invalid CSRF token; code CSRF_INVALID. Never replay automatically.
+        '303':
+          description: Local BFF session is invalidated, then the browser navigates to Identity for current-browser SSO logout.
+        '403': { $ref: '#/components/responses/CsrfInvalid' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /bff/logout/callback:
+    get:
+      operationId: logoutCallback
+      security: []
+      parameters:
+        - { name: state, in: query, required: true, schema: { type: string, minLength: 43, maxLength: 43 } }
+      responses:
+        '303': { description: Correlated callback redirects to the public sign-in screen; invalid/replayed state redirects with an unconfirmed status. }
+  /api/ecommerce/admin/categories:
+    get:
+      operationId: listCategories
+      description: Requires a session and Category read permission; upstream 403 remains a permission denial.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: 'ecommerce.yaml#/components/schemas/Status' } }
+        - { name: visibility, in: query, schema: { $ref: 'ecommerce.yaml#/components/schemas/Visibility' } }
+        - { name: parentId, in: query, schema: { type: string, format: uuid } }
+        - { name: rootsOnly, in: query, schema: { type: boolean, default: false } }
+        - { name: rootId, in: query, schema: { type: string, format: uuid } }
+        - { name: sortBy, in: query, schema: { type: string, enum: [createdAt, updatedAt, name], default: createdAt } }
+        - { name: sortDirection, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
+      responses:
+        '200':
+          description: Server-sorted, paginated category results; no-store.
           content:
-            application/problem+json:
-              schema: { $ref: 'common/problem.yaml#/components/schemas/Problem' }
+            application/json:
+              schema: { $ref: 'ecommerce.yaml#/components/schemas/CategoryPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+    post:
+      operationId: createCategory
+      description: Unsafe session request; requires Category write permission. BFF adds CSRF.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: 'ecommerce.yaml#/components/schemas/CreateCategory' }
+      responses:
+        '201':
+          description: Created category; no-store.
+          headers: { Location: { schema: { type: string, format: uri-reference } } }
+          content:
+            application/json:
+              schema: { $ref: 'ecommerce.yaml#/components/schemas/Category' }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+  /api/ecommerce/admin/categories/structure:
+    get:
+      operationId: getCategoryStructure
+      description: Requires Category read permission; returns one complete consistent snapshot.
+      responses:
+        '200':
+          description: Full tree and configured maximum depth; no-store.
+          content:
+            application/json:
+              schema: { $ref: 'ecommerce.yaml#/components/schemas/Structure' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      operationId: saveCategoryStructure
+      description: Unsafe Category structure batch; changed-only operations apply atomically against the supplied structure revision. BFF adds CSRF.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: 'ecommerce.yaml#/components/schemas/StructureBatch' }
+      responses:
+        '200':
+          description: Canonical complete Category tree after atomic save; no-store.
+          content:
+            application/json:
+              schema: { $ref: 'ecommerce.yaml#/components/schemas/Structure' }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+  /api/ecommerce/admin/categories/slug-suggestion:
+    get:
+      operationId: suggestCategorySlug
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
+      responses:
+        '200':
+          description: Unreserved slug suggestion.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [slug]
+                properties: { slug: { type: string } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/ecommerce/admin/categories/parent-candidates:
+    get:
+      operationId: findCategoryParentCandidates
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: excludeCategoryId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Paginated server-eligible category parents; no-store.
+          content:
+            application/json:
+              schema: { $ref: 'ecommerce.yaml#/components/schemas/ParentCandidatePage' }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+  /api/ecommerce/admin/categories/sibling-order:
+    put:
+      operationId: reorderCategorySiblings
+      description: Unsafe session request; full sibling list and current structure revision required. BFF adds CSRF.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderedIds, expectedStructureRevision]
+              properties:
+                parentId: { type: [string, 'null'], format: uuid }
+                orderedIds: { type: array, items: { type: string, format: uuid } }
+                expectedStructureRevision: { type: integer, minimum: 0 }
+      responses:
+        '200':
+          description: Sibling order updated; no-store.
+          content:
+            application/json:
+              schema: { $ref: 'ecommerce.yaml#/components/schemas/StructureResult' }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+  /api/ecommerce/admin/categories/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getCategory
+      responses:
+        '200':
+          description: Category detail; no-store.
+          content:
+            application/json:
+              schema: { $ref: 'ecommerce.yaml#/components/schemas/Category' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+    put:
+      operationId: updateCategory
+      description: Unsafe session request; requires entity version. BFF adds CSRF.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: 'ecommerce.yaml#/components/schemas/UpdateCategory' }
+      responses:
+        '200':
+          description: Updated category; no-store.
+          content:
+            application/json:
+              schema: { $ref: 'ecommerce.yaml#/components/schemas/Category' }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+    delete:
+      operationId: deleteCategory
+      description: Unsafe session request; requires leaf entity version and current structure revision. BFF adds CSRF.
+      x-csrf-protected: true
+      parameters:
+        - { name: expectedVersion, in: query, required: true, schema: { type: integer, minimum: 0 } }
+        - { name: expectedStructureRevision, in: query, required: true, schema: { type: integer, minimum: 0 } }
+      responses:
+        '204': { description: Deleted; no-store. }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+  /api/ecommerce/admin/categories/{id}/move:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: moveCategory
+      description: Unsafe session request; appends to destination siblings and requires current versions. BFF adds CSRF.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion, expectedStructureRevision]
+              properties:
+                parentId: { type: [string, 'null'], format: uuid }
+                expectedVersion: { type: integer, minimum: 0 }
+                expectedStructureRevision: { type: integer, minimum: 0 }
+      responses:
+        '200':
+          description: Moved category; no-store.
+          content:
+            application/json:
+              schema: { $ref: 'ecommerce.yaml#/components/schemas/StructureResult' }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+  /api/media/admin/media/upload-intents:
+    post:
+      operationId: createMediaUploadIntents
+      description: Unsafe session request. BFF adds CSRF, then relays media.api; signed upload fields go directly to Cloudinary.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: 'media.yaml#/components/schemas/CreateUploadIntentBatch' }
+      responses:
+        '201':
+          description: Direct upload instructions; no-store.
+          content:
+            application/json:
+              schema: { $ref: 'media.yaml#/components/schemas/CreateUploadIntentBatchResult' }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/media/admin/media/upload-intents/complete:
+    post:
+      operationId: completeMediaUploadIntents
+      description: Unsafe session request; Media independently verifies each upload. BFF adds CSRF and relays media.api.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: 'media.yaml#/components/schemas/UploadIntentIds' }
+      responses:
+        '200':
+          description: Ordered per-intent outcomes; no-store.
+          content:
+            application/json:
+              schema: { $ref: 'media.yaml#/components/schemas/UploadIntentBatchResult' }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/media/admin/media/upload-intents/status:
+    post:
+      operationId: getMediaUploadIntentStatuses
+      description: Unsafe session request; retrieves owned intent state. BFF adds CSRF and relays media.api.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: 'media.yaml#/components/schemas/UploadIntentIds' }
+      responses:
+        '200':
+          description: Ordered per-intent outcomes; no-store.
+          content:
+            application/json:
+              schema: { $ref: 'media.yaml#/components/schemas/UploadIntentBatchResult' }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/media/admin/media/{id}/download-link:
+    post:
+      operationId: createMediaDownloadLink
+      description: Unsafe session request for the current or proposed Category image only. Optional variant is a server-owned bounded profile; no asset lookup. BFF adds CSRF.
+      x-csrf-protected: true
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: variant, in: query, required: false, schema: { type: string, enum: [CATEGORY_THUMBNAIL, CATEGORY_PREVIEW] } }
+      responses:
+        '200':
+          description: Short-lived private preview URL; no-store. Never persist or log it.
+          content:
+            application/json:
+              schema: { $ref: 'media.yaml#/components/schemas/DownloadLink' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/Unavailable' }
 components:
   securitySchemes:
@@ -77,8 +377,23 @@ components:
       content:
         application/problem+json:
           schema: { $ref: 'common/problem.yaml#/components/schemas/Problem' }
+    Forbidden:
+      description: Authenticated session lacks upstream permission; code FORBIDDEN. Does not log out.
+      content:
+        application/problem+json:
+          schema: { $ref: 'common/problem.yaml#/components/schemas/Problem' }
+    CsrfInvalid:
+      description: Missing or invalid CSRF token; code CSRF_INVALID. Never replay automatically.
+      content:
+        application/problem+json:
+          schema: { $ref: 'common/problem.yaml#/components/schemas/Problem' }
     Unavailable:
-      description: Session infrastructure unavailable; code SERVICE_UNAVAILABLE. Do not treat as logout.
+      description: Session infrastructure unavailable; code SERVICE_UNAVAILABLE.
+      content:
+        application/problem+json:
+          schema: { $ref: 'common/problem.yaml#/components/schemas/Problem' }
+    RateLimited:
+      description: Upload authorization quota exceeded; code QUOTA_EXCEEDED.
       content:
         application/problem+json:
           schema: { $ref: 'common/problem.yaml#/components/schemas/Problem' }

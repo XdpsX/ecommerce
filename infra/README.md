@@ -38,10 +38,18 @@ Identity, Ecommerce and Media use separate databases on the same local PostgreSQ
 
 ```powershell
 docker compose --env-file .env -f infra/compose/compose.yml up -d postgres
-docker compose --env-file .env -f infra/compose/compose.yml exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /docker-entrypoint-initdb.d/10-init.sql'
-docker compose --env-file .env -f infra/compose/compose.yml exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "ALTER DATABASE identity OWNER TO $POSTGRES_USER"'
-docker compose --env-file .env -f infra/compose/compose.yml exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "ALTER DATABASE ecommerce OWNER TO $POSTGRES_USER"'
-docker compose --env-file .env -f infra/compose/compose.yml exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "ALTER DATABASE media OWNER TO $POSTGRES_USER"'
+$compose = @('--env-file', '.env', '-f', 'infra/compose/compose.yml')
+$postgresUser = (docker compose @compose exec -T postgres printenv POSTGRES_USER).Trim()
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($postgresUser)) { throw 'Could not read POSTGRES_USER from the local PostgreSQL container.' }
+docker compose @compose exec -T postgres psql -U $postgresUser -d postgres -f /docker-entrypoint-initdb.d/10-init.sql
+if ($LASTEXITCODE -ne 0) { throw 'Could not run the database initialization script.' }
+@'
+SELECT format('ALTER DATABASE %I OWNER TO %I', name, current_user)
+FROM (VALUES ('identity'), ('ecommerce'), ('media')) AS databases(name)
+WHERE EXISTS (SELECT 1 FROM pg_database WHERE datname = name)
+\gexec
+'@ | docker compose @compose exec -T postgres psql -U $postgresUser -d postgres
+if ($LASTEXITCODE -ne 0) { throw 'Could not initialize the local service databases.' }
 ```
 
 Set `IDENTITY_DB_URL=jdbc:postgresql://localhost:5432/identity`, `IDENTITY_DB_USERNAME` to the same value as `POSTGRES_USER`, and `IDENTITY_DB_PASSWORD` to the same value as `POSTGRES_PASSWORD`. The example values are `ecommerce` for both username and password. When running from the repository root, the Identity `local` Spring profile imports root `.env`; Spring Boot otherwise does not load it automatically. Replace the local passwords and supply a valid local signing-key file before starting the authorization server. Never use these local values in a shared environment.
