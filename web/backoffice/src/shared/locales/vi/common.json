@@ -1,4 +1,5 @@
 {
+  "notifications": { "label": "Thông báo", "close": "Đóng thông báo" },
   "app": {
     "documentTitle": "Commerce Backoffice",
     "skipContent": "Bỏ qua đến nội dung",
@@ -9,12 +10,18 @@
   "navigation": {
     "label": "Điều hướng chính",
     "dashboard": "Dashboard",
+    "catalog": "Danh mục hàng hóa",
+    "categories": "Danh mục",
+    "categoryList": "Danh sách",
+    "categoryStructure": "Cấu trúc danh mục",
     "signIn": "Đăng nhập",
     "language": "Ngôn ngữ",
     "english": "Tiếng Anh",
     "vietnamese": "Tiếng Việt",
     "open": "Mở điều hướng",
-    "close": "Đóng điều hướng"
+    "close": "Đóng điều hướng",
+    "collapseSidebar": "Thu g\u1ecdn thanh b\u00ean",
+    "expandSidebar": "M\u1edf r\u1ed9ng thanh b\u00ean"
   },
   "notFound": {
     "title": "Không tìm thấy trang này.",

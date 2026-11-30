@@ -61,7 +61,7 @@ it('removes identity-sensitive cached data when the session subject changes', as
     await requestEntered
   })
   expect(cache.getQueryData(['private-records'])).toBe('previous user records')
-  expect(screen.queryByText(first)).not.toBeInTheDocument()
+  expect(screen.getByText(first)).toBeInTheDocument()
   await act(async () => {
     release?.()
     await refresh

@@ -1,9 +1,11 @@
+import { CategoryListRoute, CategoryStructureRoute } from './CategoryRoutes'
 import { NotFound, RouteError } from './RouteStates'
 import { createAppHistory } from '@/app/config/router'
 import { RequireAuth } from '@/app/guards/RequireAuth'
 import { RequireGuest } from '@/app/guards/RequireGuest'
 import { AppShell } from '@/app/layout/AppShell'
 import { LoginPage } from '@/features/auth/pages/LoginPage'
+import { validateCategorySearch } from '@/features/categories/model/categorySearch'
 import { HomePage } from '@/features/home/pages/HomePage'
 import { getSafeReturnPath } from '@/shared/lib/returnPath'
 import {
@@ -33,12 +35,19 @@ const loginRoute = createRoute({
   path: '/login',
   validateSearch: (
     search: Record<string, unknown>,
-  ): { returnTo?: string; error?: string } => {
+  ): {
+    returnTo?: string
+    error?: string
+    logout?: 'complete' | 'unconfirmed'
+  } => {
     const returnTo = getSafeReturnPath(search.returnTo)
 
     return {
       ...(returnTo !== '/' ? { returnTo } : {}),
       ...(search.error === 'authentication' ? { error: 'authentication' } : {}),
+      ...(search.logout === 'complete' || search.logout === 'unconfirmed'
+        ? { logout: search.logout }
+        : {}),
     }
   },
   component: () => (
@@ -48,7 +57,26 @@ const loginRoute = createRoute({
   ),
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, loginRoute])
+const categoryListRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/categories',
+  validateSearch: (search: Record<string, unknown>) =>
+    validateCategorySearch(search),
+  component: CategoryListRoute,
+})
+
+const categoryStructureRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/categories/structure',
+  component: CategoryStructureRoute,
+})
+
+const routeTree = rootRoute.addChildren([
+  indexRoute,
+  categoryListRoute,
+  categoryStructureRoute,
+  loginRoute,
+])
 
 export function createAppRouter(initialPath?: string) {
   return createRouter({ routeTree, history: createAppHistory(initialPath) })

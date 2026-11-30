@@ -14,7 +14,7 @@ export function LanguageSwitcher() {
 
   return (
     <>
-      <span className="language-label" id="language-label">
+      <span className="sr-only" id="language-label">
         {t('navigation.language')}
       </span>
       <Select
@@ -25,7 +25,7 @@ export function LanguageSwitcher() {
       >
         <SelectTrigger
           aria-labelledby="language-label"
-          className="language-select"
+          className="min-w-[6.5rem] max-[47.999rem]:w-32 max-[47.999rem]:shrink-0"
           id="language-select"
         >
           <SelectValue>

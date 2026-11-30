@@ -1,5 +1,7 @@
 import authEn from '@/features/auth/locales/en.json'
 import authVi from '@/features/auth/locales/vi.json'
+import categoriesEn from '@/features/categories/locales/en.json'
+import categoriesVi from '@/features/categories/locales/vi.json'
 import homeEn from '@/features/home/locales/en.json'
 import homeVi from '@/features/home/locales/vi.json'
 import commonEn from '@/shared/locales/en/common.json'
@@ -12,8 +14,18 @@ export type SupportedLanguage = 'en' | 'vi'
 export const LANGUAGE_STORAGE_KEY = 'backoffice.language'
 
 const resources = {
-  en: { common: commonEn, auth: authEn, home: homeEn },
-  vi: { common: commonVi, auth: authVi, home: homeVi },
+  en: {
+    common: commonEn,
+    auth: authEn,
+    home: homeEn,
+    categories: categoriesEn,
+  },
+  vi: {
+    common: commonVi,
+    auth: authVi,
+    home: homeVi,
+    categories: categoriesVi,
+  },
 } as const
 
 export function getPreferredLanguage(
@@ -57,7 +69,7 @@ void i18n.use(initReactI18next).init({
   lng: readStoredLanguage(),
   fallbackLng: 'en',
   defaultNS: 'common',
-  ns: ['common', 'auth', 'home'],
+  ns: ['common', 'auth', 'home', 'categories'],
   interpolation: { escapeValue: false },
 })
 
