@@ -21,7 +21,7 @@ public interface AdministratorRepository {
 
     boolean hasRequiredAdministratorEntitlements(UUID administratorId);
 
-    void insert(UUID id, String username, String passwordHash);
+    void insert(UUID id, String username, String displayName, String passwordHash);
 
     boolean isEnabled(UUID id);
 
@@ -46,4 +46,6 @@ public interface AdministratorRepository {
     void auditRefreshReuse(UUID id);
 
     void auditClientScopeChange(String clientId);
+
+    void auditClientPostLogoutUriChange(String clientId);
 }

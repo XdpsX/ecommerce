@@ -11,6 +11,7 @@ public class IdentityProperties {
     private boolean serverEnabled;
     private String signingKeySetPath;
     private String activeSigningKeyId;
+    private String backofficeUrl = "http://localhost:3000";
     private final Client client = new Client();
 
     public String getIssuer() {
@@ -43,6 +44,14 @@ public class IdentityProperties {
 
     public void setActiveSigningKeyId(String activeSigningKeyId) {
         this.activeSigningKeyId = activeSigningKeyId;
+    }
+
+    public String getBackofficeUrl() {
+        return backofficeUrl;
+    }
+
+    public void setBackofficeUrl(String backofficeUrl) {
+        this.backofficeUrl = backofficeUrl;
     }
 
     public Client getClient() {

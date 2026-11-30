@@ -4,4 +4,6 @@ public interface ClientRegistration {
     boolean register(char[] rawSecret);
 
     boolean addMediaScope(String clientId);
+
+    boolean addBffPostLogoutUri(String clientId);
 }

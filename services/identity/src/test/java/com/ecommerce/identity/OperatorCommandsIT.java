@@ -61,6 +61,7 @@ class OperatorCommandsIT {
                 .withEnv("IDENTITY_DB_USERNAME", "test")
                 .withEnv("IDENTITY_DB_PASSWORD", "test")
                 .withEnv("IDENTITY_CLIENT_REDIRECT_URIS", "https://client.example.test/callback")
+                .withEnv("IDENTITY_BACKOFFICE_URL", "http://localhost:3000")
                 .withCommand("sleep", "infinity");
     }
 
@@ -101,6 +102,9 @@ class OperatorCommandsIT {
         }
         String hash = jdbc.queryForObject(
                 "SELECT password_hash FROM administrators WHERE username = 'smoke.operator'", String.class);
+        assertThat(jdbc.queryForObject(
+                        "SELECT display_name FROM administrators WHERE username = 'smoke.operator'", String.class))
+                .isEqualTo("Smoke Operator");
         assertThat(PasswordEncoderFactories.createDelegatingPasswordEncoder().matches(PASSWORD, hash))
                 .isTrue();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM administrator_roles", Integer.class))
@@ -147,11 +151,48 @@ class OperatorCommandsIT {
 
     @Test
     void commandsWithoutTerminalFailAndExitRatherThanStartingHttp() throws Exception {
-        for (String name : new String[] {"bootstrap-admin", "register-client", "add-media-scope"}) {
+        for (String name :
+                new String[] {"bootstrap-admin", "register-client", "add-media-scope", "add-bff-post-logout-uri"}) {
             try (Command command = new Command(name, false)) {
                 command.assertExit(1, "requires an interactive terminal console");
             }
         }
+    }
+
+    @Test
+    void addBffLogoutUriAddsOnlyTheConfiguredCallbackAndAuditsIt() throws Exception {
+        String clientId = "bff-logout-smoke";
+        new JdbcRegisteredClientRepository(jdbc)
+                .save(RegisteredClient.withId(java.util.UUID.randomUUID().toString())
+                        .clientId(clientId)
+                        .clientSecret("{noop}bff-logout-smoke-secret")
+                        .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+                        .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                        .redirectUri("https://client.example.test/callback")
+                        .postLogoutRedirectUri("https://client.example.test/other")
+                        .scope("openid")
+                        .clientSettings(
+                                ClientSettings.builder().requireProofKey(true).build())
+                        .tokenSettings(TokenSettings.builder()
+                                .reuseRefreshTokens(false)
+                                .build())
+                        .build());
+
+        try (Command command = new Command("add-bff-post-logout-uri", true, "--client-id=" + clientId)) {
+            command.answer("Add this exact URI to client '" + clientId + "'? [y/N] ", "y");
+            command.assertExit(0, "BFF post-logout URI added.");
+        }
+        assertThat(jdbc.queryForObject(
+                        "SELECT post_logout_redirect_uris FROM oauth2_registered_client WHERE client_id = ?",
+                        String.class,
+                        clientId))
+                .isEqualTo("http://localhost:3000/bff/logout/callback,https://client.example.test/other");
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM administrator_audit WHERE target_client_id = ? "
+                                + "AND action = 'BFF_POST_LOGOUT_URI_ADDED' AND outcome = 'APPLIED'",
+                        Integer.class,
+                        clientId))
+                .isEqualTo(1);
     }
 
     @Test
@@ -206,6 +247,7 @@ class OperatorCommandsIT {
 
     private void bootstrapInput(Command command, String password, String confirmation) throws Exception {
         command.answer("Initial administrator username: ", "smoke.operator");
+        command.answer("Initial administrator display name: ", "Smoke Operator");
         command.answer("Initial administrator password: ", password);
         command.answer("Confirm password: ", confirmation);
         command.assertSecretsHidden(password, confirmation);

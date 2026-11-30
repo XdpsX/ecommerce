@@ -34,11 +34,12 @@ public class JdbcBootstrapAdministratorStore implements BootstrapAdministratorSt
         return jdbc.queryForObject("SELECT COUNT(*) FROM administrators", Integer.class);
     }
 
-    public void create(UUID administratorId, String username, String passwordHash) {
+    public void create(UUID administratorId, String username, String displayName, String passwordHash) {
         jdbc.update(
-                "INSERT INTO administrators(id, username, password_hash, enabled) VALUES (?, ?, ?, TRUE)",
+                "INSERT INTO administrators(id, username, display_name, password_hash, enabled) VALUES (?, ?, ?, ?, TRUE)",
                 administratorId,
                 username,
+                displayName,
                 passwordHash);
         jdbc.update(
                 "INSERT INTO administrator_roles(administrator_id, role_id) "

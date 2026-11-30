@@ -150,6 +150,34 @@ class ClientRegistrationServiceTest {
     }
 
     @Test
+    void addsOnlyTheConfiguredBffLogoutUriAndAuditsTheChange() {
+        RegisteredClient existing = RegisteredClient.withId("registered-id")
+                .clientId("selected-client")
+                .clientSecret("already-hashed")
+                .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+                .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                .redirectUri("https://client.example.com/callback")
+                .postLogoutRedirectUri("https://client.example.com/other")
+                .scope("openid")
+                .build();
+        when(jdbc.query(
+                        org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.<ResultSetExtractor<String>>any(),
+                        org.mockito.ArgumentMatchers.eq("selected-client")))
+                .thenReturn("registered-id");
+        when(clientRepository.findByClientId("selected-client")).thenReturn(existing);
+
+        assertThat(service.addBffPostLogoutUri("selected-client")).isTrue();
+
+        verify(jdbc)
+                .update(
+                        "UPDATE oauth2_registered_client SET post_logout_redirect_uris = ? WHERE id = ?",
+                        "http://localhost:3000/bff/logout/callback,https://client.example.com/other",
+                        "registered-id");
+        verify(administrators).auditClientPostLogoutUriChange("selected-client");
+    }
+
+    @Test
     void enablesRefreshOnlyThroughAnExplicitRegistrationAfterReplayProtectionIsEnabled() {
         stubClientRepository();
         service.register(CLIENT_SECRET.toCharArray());

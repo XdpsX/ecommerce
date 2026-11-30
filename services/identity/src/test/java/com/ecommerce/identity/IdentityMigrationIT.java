@@ -129,6 +129,12 @@ class IdentityMigrationIT {
 
     private void assertCatalogIsMigrated() {
         assertThat(jdbcTemplate.queryForObject(
+                        "SELECT is_nullable = 'NO' AND character_maximum_length = 100 "
+                                + "FROM information_schema.columns WHERE table_schema = current_schema() "
+                                + "AND table_name = 'administrators' AND column_name = 'display_name'",
+                        Boolean.class))
+                .isTrue();
+        assertThat(jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '6' AND success = TRUE",
                         Integer.class))
                 .isEqualTo(1);
