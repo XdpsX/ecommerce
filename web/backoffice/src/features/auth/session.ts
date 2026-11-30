@@ -2,13 +2,15 @@ import { createContext, useContext } from 'react'
 
 export type SessionStatus =
   'loading' | 'authenticated' | 'unauthenticated' | 'unavailable'
-type SessionContextValue = {
+export type SessionContextValue = {
   status: SessionStatus
+  hasSessionSnapshot: boolean
   subject: string | undefined
+  displayName: string | undefined
+  username: string | undefined
   logoutPending: boolean
   logoutFailed: boolean
   logout: () => Promise<void>
-  revalidate: () => Promise<void>
   retry: () => void
 }
 export const SessionContext = createContext<SessionContextValue | null>(null)

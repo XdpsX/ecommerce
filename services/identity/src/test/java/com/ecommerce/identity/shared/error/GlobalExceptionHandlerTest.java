@@ -36,7 +36,7 @@ class GlobalExceptionHandlerTest {
                 .isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(
                         new com.ecommerce.identity.admin.adapter.web.AdministratorManagementWriteController
-                                        .CreateAdministrator("username", "sensitive-password")
+                                        .CreateAdministrator("username", null, "sensitive-password")
                                 .toString())
                 .doesNotContain("sensitive-password", "username");
     }

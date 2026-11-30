@@ -1,10 +1,16 @@
 ﻿{
+  "account": {
+    "administrator": "Quản trị viên",
+    "open": "Danh mục tài khoản {{name}}"
+  },
   "login": {
     "title": "Đăng nhập vào không gian làm việc",
     "description": "Tiếp tục đến Identity để đăng nhập bảo mật.",
     "action": "Đăng nhập",
     "failed": "Không thể hoàn tất đăng nhập. Vui lòng thử lại.",
-    "sso": "Đăng xuất tại đây chỉ kết thúc phiên Backoffice. Phiên SSO của Identity có thể vẫn hoạt động."
+    "sso": "Đăng xuất kết thúc phiên Backoffice và phiên Identity trên trình duyệt hiện tại. Token API đã phát hành vẫn hợp lệ đến khi hết hạn.",
+    "logoutComplete": "Bạn đã đăng xuất trên trình duyệt này. Hãy đăng nhập lại để chọn tài khoản.",
+    "logoutUnconfirmed": "Phiên Backoffice đã kết thúc nhưng chưa xác nhận được đăng xuất Identity. Hãy đăng nhập lại hoặc thử đăng xuất Identity."
   },
   "session": {
     "loading": "Đang kiểm tra phiên…",

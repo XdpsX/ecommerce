@@ -16,7 +16,7 @@ identity:
   jwk-set-uri: ${IDENTITY_JWK_SET_URI:http://localhost:9000/oauth2/jwks}
   audience: ${IDENTITY_AUDIENCE:ecommerce-api}
 category:
-  max-depth: ${CATEGORY_MAX_DEPTH:8}
+  max-depth: ${CATEGORY_MAX_DEPTH:3}
 
 # MVC DEBUG/TRACE diagnostics can contain rejected values or request bodies.
 logging:

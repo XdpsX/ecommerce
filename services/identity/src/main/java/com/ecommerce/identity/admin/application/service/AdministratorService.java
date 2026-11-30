@@ -34,15 +34,17 @@ public class AdministratorService {
     }
 
     @Transactional
-    public Administrator create(UUID actorId, String username, String rawPassword) {
+    public Administrator create(UUID actorId, String username, String displayNameInput, String rawPassword) {
         repository.lockSecurityState();
         repository.lockAdministrators(java.util.List.of(actorId));
         lockActor(actorId, "administrator:write");
         String normalizedUsername = normalizeUsername(username);
+        String displayName = normalizeDisplayName(
+                displayNameInput == null ? displayNameFallback(normalizedUsername) : displayNameInput);
         validatePassword(rawPassword);
-        Administrator administrator = new Administrator(UUID.randomUUID(), normalizedUsername, true);
+        Administrator administrator = new Administrator(UUID.randomUUID(), normalizedUsername, displayName, true);
         try {
-            repository.insert(administrator.id(), normalizedUsername, passwordEncoder.encode(rawPassword));
+            repository.insert(administrator.id(), normalizedUsername, displayName, passwordEncoder.encode(rawPassword));
         } catch (DuplicateKeyException exception) {
             throw new DuplicateAdministratorException();
         }
@@ -117,5 +119,22 @@ public class AdministratorService {
             throw new AdministratorException(
                     "Password must contain at least 12 characters and at most 72 UTF-8 bytes.");
         }
+    }
+
+    private String normalizeDisplayName(String displayName) {
+        String normalized = displayName == null ? "" : displayName.strip();
+        int length = normalized.codePointCount(0, normalized.length());
+        if (length < 1 || length > 100) {
+            throw new AdministratorException("Display name must contain between 1 and 100 characters.");
+        }
+        return normalized;
+    }
+
+    private String displayNameFallback(String normalizedUsername) {
+        int length = normalizedUsername.codePointCount(0, normalizedUsername.length());
+        if (length <= 100) {
+            return normalizedUsername;
+        }
+        return normalizedUsername.substring(0, normalizedUsername.offsetByCodePoints(0, 100));
     }
 }

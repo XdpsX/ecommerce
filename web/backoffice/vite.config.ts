@@ -5,6 +5,8 @@ import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
+  // The repository keeps one root .env. Vite still exposes only VITE_ values to the browser.
+  envDir: fileURLToPath(new URL('../..', import.meta.url)),
   server: {
     port: 3000,
     strictPort: true,

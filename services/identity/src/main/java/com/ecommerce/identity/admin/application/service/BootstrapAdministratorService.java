@@ -23,9 +23,9 @@ public class BootstrapAdministratorService {
     }
 
     @Transactional
-    public boolean bootstrap(String usernameInput, char[] password) {
+    public boolean bootstrap(String usernameInput, String displayNameInput, char[] password) {
         try {
-            return doBootstrap(usernameInput, password);
+            return doBootstrap(usernameInput, displayNameInput, password);
         } finally {
             if (password != null) {
                 Arrays.fill(password, '\0');
@@ -33,8 +33,9 @@ public class BootstrapAdministratorService {
         }
     }
 
-    private boolean doBootstrap(String usernameInput, char[] password) {
+    private boolean doBootstrap(String usernameInput, String displayNameInput, char[] password) {
         String username = normalizeUsername(usernameInput);
+        String displayName = normalizeDisplayName(displayNameInput);
         validatePassword(password);
         BootstrapAdministratorStore.Marker marker = store.lockMarker();
         if (marker.completed()) {
@@ -45,7 +46,7 @@ public class BootstrapAdministratorService {
         }
         UUID administratorId = UUID.randomUUID();
         String passwordHash = passwordEncoder.encode(CharBuffer.wrap(password));
-        store.create(administratorId, username, passwordHash);
+        store.create(administratorId, username, displayName, passwordHash);
         return true;
     }
 
@@ -64,5 +65,14 @@ public class BootstrapAdministratorService {
         if (encoded.remaining() > 72) {
             throw new AdministratorException("Password must contain at most 72 UTF-8 bytes.");
         }
+    }
+
+    private String normalizeDisplayName(String displayName) {
+        String normalized = displayName == null ? "" : displayName.strip();
+        int length = normalized.codePointCount(0, normalized.length());
+        if (length < 1 || length > 100) {
+            throw new AdministratorException("Display name must contain between 1 and 100 characters.");
+        }
+        return normalized;
     }
 }

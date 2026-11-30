@@ -37,9 +37,10 @@ public class AdministratorManagementWriteController {
     public ResponseEntity<CreatedAdministrator> create(
             @org.springframework.security.core.annotation.AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody CreateAdministrator body) {
-        Administrator created = administrators.create(actor(jwt), body.username(), body.password());
+        Administrator created = administrators.create(actor(jwt), body.username(), body.displayName(), body.password());
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(new CreatedAdministrator(created.id(), created.username(), created.enabled()));
+                .body(new CreatedAdministrator(
+                        created.id(), created.username(), created.displayName(), created.enabled()));
     }
 
     @PutMapping("/{id}/enabled")
@@ -72,6 +73,7 @@ public class AdministratorManagementWriteController {
 
     public record CreateAdministrator(
             @NotBlank String username,
+            String displayName,
             @NotNull @Size(min = 12) String password) {
         @Override
         public String toString() {
@@ -79,7 +81,7 @@ public class AdministratorManagementWriteController {
         }
     }
 
-    public record CreatedAdministrator(UUID id, String username, boolean enabled) {}
+    public record CreatedAdministrator(UUID id, String username, String displayName, boolean enabled) {}
 
     public record EnabledRequest(@NotNull Boolean enabled) {}
 

@@ -1,6 +1,7 @@
 CREATE TABLE administrators (
     id UUID PRIMARY KEY,
     username VARCHAR(190) NOT NULL UNIQUE,
+    display_name VARCHAR(100) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     enabled BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP

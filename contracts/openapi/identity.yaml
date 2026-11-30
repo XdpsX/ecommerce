@@ -27,7 +27,18 @@ paths:
           $ref: 'common/problem.yaml#/components/responses/BadRequest'
         '500':
           $ref: 'common/problem.yaml#/components/responses/InternalError'
-        '200': { description: Administrator page }
+        '200':
+          description: Administrator page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, size, total]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Administrator' } }
+                  page: { type: integer }
+                  size: { type: integer }
+                  total: { type: integer, format: int64 }
         '401':
           $ref: 'common/problem.yaml#/components/responses/Unauthorized'
           description: Invalid or missing bearer token
@@ -46,11 +57,16 @@ paths:
               required: [username, password]
               properties:
                 username: { type: string }
+                displayName: { type: string, minLength: 1, maxLength: 100, description: Optional display name; omitted values use the normalized username, truncated to 100 Unicode code points when necessary. }
                 password: { type: string, format: password }
       responses:
         '500':
           $ref: 'common/problem.yaml#/components/responses/InternalError'
-        '201': { description: Administrator created }
+        '201':
+          description: Administrator created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreatedAdministrator' }
         '400':
           $ref: 'common/problem.yaml#/components/responses/BadRequest'
           description: Invalid administrator data
@@ -73,7 +89,11 @@ paths:
           $ref: 'common/problem.yaml#/components/responses/BadRequest'
         '500':
           $ref: 'common/problem.yaml#/components/responses/InternalError'
-        '200': { description: Administrator detail }
+        '200':
+          description: Administrator detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Administrator' }
         '401':
           $ref: 'common/problem.yaml#/components/responses/Unauthorized'
           description: Invalid or missing bearer token
@@ -172,6 +192,24 @@ paths:
           $ref: 'common/problem.yaml#/components/responses/Forbidden'
           description: Missing entitlement:read permission
 components:
+  schemas:
+    Administrator:
+      type: object
+      required: [id, username, displayName, enabled]
+      properties:
+        id: { type: string, format: uuid }
+        username: { type: string, maxLength: 190 }
+        displayName: { type: string, minLength: 1, maxLength: 100 }
+        enabled: { type: boolean }
+        roleCodes: { type: array, items: { type: string } }
+    CreatedAdministrator:
+      type: object
+      required: [id, username, displayName, enabled]
+      properties:
+        id: { type: string, format: uuid }
+        username: { type: string, maxLength: 190 }
+        displayName: { type: string, minLength: 1, maxLength: 100 }
+        enabled: { type: boolean }
   securitySchemes:
     bearerAuth:
       type: http

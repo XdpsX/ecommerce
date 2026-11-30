@@ -1,10 +1,16 @@
 ﻿{
+  "account": {
+    "administrator": "Administrator",
+    "open": "Account menu for {{name}}"
+  },
   "login": {
     "title": "Sign in to your workspace",
     "description": "Continue to Identity to sign in securely.",
     "action": "Sign in",
     "failed": "Sign-in could not be completed. Please try again.",
-    "sso": "Signing out here ends only the Backoffice session. Identity SSO may remain active."
+    "sso": "Sign out ends this Backoffice session and the current Identity browser session. Previously issued API tokens remain valid until they expire.",
+    "logoutComplete": "You have signed out of this browser. Sign in again to choose an account.",
+    "logoutUnconfirmed": "Your Backoffice session has ended, but Identity sign-out could not be confirmed. Sign in again or retry Identity sign-out."
   },
   "session": {
     "loading": "Checking your session…",

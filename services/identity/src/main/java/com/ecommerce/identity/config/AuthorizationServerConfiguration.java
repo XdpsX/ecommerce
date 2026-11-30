@@ -18,6 +18,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.OAuth2AuthorizationServerConfiguration;
 import org.springframework.security.config.annotation.web.configurers.oauth2.server.authorization.OAuth2AuthorizationServerConfigurer;
+import org.springframework.security.core.session.SessionRegistry;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.oidc.OidcUserInfo;
@@ -155,8 +156,10 @@ public class AuthorizationServerConfiguration {
                     AuthenticationProvider authorizationCodeProvider,
             AuthorizationServerSettings settings,
             RequestCache identityRequestCache,
-            LocaleResolver identityLocaleResolver)
+            LocaleResolver identityLocaleResolver,
+            SessionRegistry identitySessionRegistry)
             throws Exception {
+        http.setSharedObject(SessionRegistry.class, identitySessionRegistry);
         OAuth2AuthorizationServerConfigurer authorizationServer = new OAuth2AuthorizationServerConfigurer();
         http.securityMatcher(authorizationServer.getEndpointsMatcher())
                 .with(
@@ -202,8 +205,10 @@ public class AuthorizationServerConfiguration {
             AdministratorSubjectResolver subjects,
             RequestCache identityRequestCache,
             AuthorizationServerSettings settings,
-            LocaleResolver identityLocaleResolver)
+            LocaleResolver identityLocaleResolver,
+            SessionRegistry identitySessionRegistry)
             throws Exception {
+        http.setSharedObject(SessionRegistry.class, identitySessionRegistry);
         http.authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/login", "/login-assets/**")
                         .permitAll()
@@ -222,8 +227,14 @@ public class AuthorizationServerConfiguration {
             AdministratorSubjectResolver subjects) {
         return context -> {
             String username = context.getAuthorization().getPrincipalName();
-            String subject = subjects.resolve(username).subject().toString();
-            return OidcUserInfo.builder().subject(subject).build();
+            AdministratorSubjectResolver.Identity identity = subjects.resolve(username);
+            String subject = identity.subject().toString();
+            OidcUserInfo.Builder userInfo = OidcUserInfo.builder().subject(subject);
+            if (context.getAuthorization().getAuthorizedScopes().contains("profile")) {
+                userInfo.claim("preferred_username", identity.username());
+                userInfo.claim("name", identity.displayName());
+            }
+            return userInfo.build();
         };
     }
 }

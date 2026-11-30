@@ -1,5 +1,4 @@
-import { SessionState } from './SessionState'
-import { useSession } from '@/features/auth/session'
+import { SessionState, useSession } from '@/features/auth'
 import { Navigate } from '@tanstack/react-router'
 import { type ReactNode } from 'react'
 
