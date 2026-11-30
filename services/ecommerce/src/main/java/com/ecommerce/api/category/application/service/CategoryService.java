@@ -110,10 +110,11 @@ public class CategoryService {
                         sortDirection),
                 query.page(),
                 query.size());
+        List<CategoryData> hierarchy = categories.findAll();
         Map<UUID, Boolean> effectiveVisibility = categories.effectiveVisibilityFor(
                 result.content().stream().map(CategoryData::id).toList());
         List<CategoryView> content = result.content().stream()
-                .map(c -> view(c, revision, effectiveVisibility.getOrDefault(c.id(), false)))
+                .map(c -> view(c, revision, effectiveVisibility.getOrDefault(c.id(), false), breadcrumb(c, hierarchy)))
                 .toList();
         return new org.springframework.data.domain.PageImpl<>(
                 content, PageRequest.of(result.page(), result.size()), result.totalElements());
@@ -121,13 +122,51 @@ public class CategoryService {
 
     @Transactional(readOnly = true)
     public CategoryView get(UUID id) {
-        return view(find(id), currentRevision());
+        CategoryData category = find(id);
+        return view(
+                category,
+                currentRevision(),
+                effectiveVisibility(category.id()),
+                breadcrumb(category, categories.findAll()));
     }
 
     @Transactional(readOnly = true)
     public String suggest(String name) {
         if (name == null || name.isBlank()) throw invalid("name");
         return CategorySlugPolicy.suggest(name.trim());
+    }
+
+    @Transactional(readOnly = true)
+    public ParentCandidatePage parentCandidates(UUID excludeCategoryId, String query, int page, int size) {
+        validatePage(page, size);
+        if (query != null && query.codePointCount(0, query.length()) > 200) throw invalid("q");
+        List<CategoryData> all = categories.findAll();
+        validateConfiguredDepth(all);
+        Set<UUID> excluded = excludeCategoryId == null ? Set.of() : descendants(all, excludeCategoryId);
+        int subtreeHeight = excludeCategoryId == null ? 1 : subtreeHeight(all, excludeCategoryId);
+        String term = query == null ? "" : query.trim().toLowerCase(java.util.Locale.ROOT);
+        List<ParentCandidate> eligible = all.stream()
+                .filter(category -> !excluded.contains(category.id()))
+                .filter(category -> depthOf(all, category) + subtreeHeight <= limits.maxDepth())
+                .map(category -> new ParentCandidate(
+                        category.id(),
+                        category.name(),
+                        breadcrumb(category, all),
+                        depthOf(all, category),
+                        category.version()))
+                .filter(candidate -> term.isEmpty()
+                        || String.join(" / ", candidate.breadcrumb())
+                                .toLowerCase(java.util.Locale.ROOT)
+                                .contains(term))
+                .sorted(Comparator.comparing(
+                                (ParentCandidate candidate) -> String.join(" / ", candidate.breadcrumb()),
+                                String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(ParentCandidate::id))
+                .toList();
+        int from = (int) Math.min((long) page * size, eligible.size());
+        int to = Math.min(from + size, eligible.size());
+        return new ParentCandidatePage(
+                eligible.subList(from, to), eligible.size(), (eligible.size() + size - 1) / size, page, size);
     }
 
     @Transactional
@@ -238,6 +277,119 @@ public class CategoryService {
     }
 
     @Transactional
+    public Snapshot saveStructure(StructureBatch input, UUID actor) {
+        long revision = currentRevision();
+        checkRevision(input.expectedStructureRevision(), revision);
+        if (!Set.of("ALL", "EFFECTIVELY_VISIBLE").contains(input.projection())) throw invalid("projection");
+
+        List<CategoryData> tree = categories.findAll();
+        validateConfiguredDepth(tree);
+        Map<UUID, CategoryData> byId = new HashMap<>();
+        Map<UUID, UUID> parents = new HashMap<>();
+        Map<UUID, Integer> orders = new HashMap<>();
+        tree.forEach(category -> {
+            byId.put(category.id(), category);
+            parents.put(category.id(), category.parentId());
+            orders.put(category.id(), category.displayOrder());
+        });
+
+        Set<UUID> checkedVersions = new HashSet<>();
+        for (CategoryVersion expected : input.expectedVersions()) {
+            if (expected == null
+                    || expected.categoryId() == null
+                    || expected.version() == null
+                    || !checkedVersions.add(expected.categoryId())) throw invalid("expectedVersions");
+            checkVersion(require(tree, expected.categoryId()), expected.version());
+        }
+
+        Set<UUID> moved = new HashSet<>();
+        for (StructureMove move : input.moves()) {
+            if (move == null
+                    || move.categoryId() == null
+                    || !moved.add(move.categoryId())
+                    || (move.beforeId() != null && move.afterId() != null)) throw invalid("moves");
+            CategoryData category = require(tree, move.categoryId());
+            requireEditableInProjection(input.projection(), category.id(), parents, byId);
+            if (move.parentId() != null) {
+                require(tree, move.parentId());
+                if ("EFFECTIVELY_VISIBLE".equals(input.projection()))
+                    requireEditableInProjection(input.projection(), move.parentId(), parents, byId);
+            }
+            Set<UUID> subtree = descendants(parents, category.id());
+            if (subtree.contains(move.parentId())) throw invalidHierarchy();
+
+            UUID sourceParent = parents.get(category.id());
+            if (Objects.equals(sourceParent, move.parentId())) throw invalid("moves");
+            List<UUID> source = orderedSiblings(parents, orders, sourceParent);
+            source.remove(category.id());
+            reindex(source, orders);
+            parents.put(category.id(), move.parentId());
+            List<UUID> destination = orderedSiblings(parents, orders, move.parentId());
+            int insertAt = anchorIndex(destination, move.beforeId(), move.afterId(), input.projection(), parents, byId);
+            destination.add(insertAt, category.id());
+            reindex(destination, orders);
+        }
+
+        Set<UUID> orderedParents = new HashSet<>();
+        for (StructureOrder order : input.orders()) {
+            if (order == null || order.orderedIds() == null || !orderedParents.add(order.parentId()))
+                throw invalid("orders");
+            if (order.parentId() != null) require(tree, order.parentId());
+            List<UUID> allSiblings = orderedSiblings(parents, orders, order.parentId());
+            List<UUID> projected = "ALL".equals(input.projection())
+                    ? allSiblings
+                    : allSiblings.stream()
+                            .filter(id -> isEffectivelyVisible(id, parents, byId))
+                            .toList();
+            List<UUID> requested = order.orderedIds();
+            if (new HashSet<>(requested).size() != requested.size()) throw invalid("orderedIds");
+            if (requested.size() != projected.size() || !new HashSet<>(requested).equals(new HashSet<>(projected))) {
+                if ("EFFECTIVELY_VISIBLE".equals(input.projection())) throw structureConflict();
+                throw invalid("orderedIds");
+            }
+            if ("ALL".equals(input.projection())) {
+                reindex(requested, orders);
+            } else {
+                int projectedIndex = 0;
+                for (int index = 0; index < allSiblings.size(); index++) {
+                    UUID sibling = allSiblings.get(index);
+                    if (isEffectivelyVisible(sibling, parents, byId)) {
+                        allSiblings.set(index, requested.get(projectedIndex++));
+                    }
+                }
+                reindex(allSiblings, orders);
+            }
+        }
+
+        Set<UUID> requiredVersions = new HashSet<>();
+        for (StructureMove move : input.moves()) {
+            requiredVersions.add(move.categoryId());
+            if (move.parentId() != null) requiredVersions.add(move.parentId());
+            if (move.beforeId() != null) requiredVersions.add(move.beforeId());
+            if (move.afterId() != null) requiredVersions.add(move.afterId());
+        }
+        input.orders().forEach(order -> requiredVersions.addAll(order.orderedIds()));
+        if (!checkedVersions.containsAll(requiredVersions)) throw invalid("expectedVersions");
+
+        validateFinalHierarchy(parents);
+        boolean changed = tree.stream()
+                .anyMatch(category -> !Objects.equals(category.parentId(), parents.get(category.id()))
+                        || category.displayOrder() != orders.get(category.id()));
+        if (!changed) return snapshot();
+        if (!advanceRevision(revision)) throw structureConflict();
+        Instant now = now();
+        for (CategoryData category : tree) {
+            UUID parentId = parents.get(category.id());
+            int displayOrder = orders.get(category.id());
+            if (!Objects.equals(category.parentId(), parentId) || category.displayOrder() != displayOrder) {
+                categories.saveAndFlush(category.move(parentId, displayOrder, now, actor));
+            }
+        }
+        categories.flush();
+        return snapshot();
+    }
+
+    @Transactional
     public void delete(UUID id, long expectedVersion, long expectedRevision, UUID actor) {
         long revision = currentRevision();
         checkRevision(expectedRevision, revision);
@@ -291,6 +443,87 @@ public class CategoryService {
         return ids;
     }
 
+    private Set<UUID> descendants(Map<UUID, UUID> parents, UUID root) {
+        Set<UUID> ids = new HashSet<>();
+        ids.add(root);
+        boolean changed;
+        do {
+            changed = false;
+            for (Map.Entry<UUID, UUID> entry : parents.entrySet())
+                if (ids.contains(entry.getValue())) changed |= ids.add(entry.getKey());
+        } while (changed);
+        return ids;
+    }
+
+    private List<UUID> orderedSiblings(Map<UUID, UUID> parents, Map<UUID, Integer> orders, UUID parentId) {
+        return parents.entrySet().stream()
+                .filter(entry -> Objects.equals(entry.getValue(), parentId))
+                .map(Map.Entry::getKey)
+                .sorted(Comparator.comparingInt(orders::get))
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+    }
+
+    private void reindex(List<UUID> siblings, Map<UUID, Integer> orders) {
+        for (int index = 0; index < siblings.size(); index++) orders.put(siblings.get(index), index);
+    }
+
+    private int anchorIndex(
+            List<UUID> destination,
+            UUID beforeId,
+            UUID afterId,
+            String projection,
+            Map<UUID, UUID> parents,
+            Map<UUID, CategoryData> byId) {
+        UUID anchor = beforeId == null ? afterId : beforeId;
+        if (anchor == null) {
+            if ("EFFECTIVELY_VISIBLE".equals(projection)
+                    && destination.stream().anyMatch(id -> isEffectivelyVisible(id, parents, byId)))
+                throw invalid("anchor");
+            return destination.size();
+        }
+        int index = destination.indexOf(anchor);
+        if (index < 0) throw invalid("anchor");
+        if ("EFFECTIVELY_VISIBLE".equals(projection)) requireEditableInProjection(projection, anchor, parents, byId);
+        return beforeId == null ? index + 1 : index;
+    }
+
+    private void requireEditableInProjection(
+            String projection, UUID id, Map<UUID, UUID> parents, Map<UUID, CategoryData> byId) {
+        if (!"ALL".equals(projection) && !isEffectivelyVisible(id, parents, byId)) throw structureConflict();
+    }
+
+    private boolean isEffectivelyVisible(UUID id, Map<UUID, UUID> parents, Map<UUID, CategoryData> byId) {
+        Set<UUID> seen = new HashSet<>();
+        UUID current = id;
+        while (current != null) {
+            if (!seen.add(current)) throw new IllegalStateException("Stored category cycle.");
+            CategoryData category = byId.get(current);
+            if (category == null) return false;
+            if (!"ACTIVE".equals(category.status()) || !"PUBLIC".equals(category.visibility())) return false;
+            current = parents.get(current);
+        }
+        return true;
+    }
+
+    private void validateFinalHierarchy(Map<UUID, UUID> parents) {
+        for (UUID id : parents.keySet()) {
+            int depth = 0;
+            UUID current = id;
+            Set<UUID> seen = new HashSet<>();
+            while (current != null) {
+                if (!seen.add(current)) throw invalidHierarchy();
+                depth++;
+                current = parents.get(current);
+            }
+            ensureDepth(depth);
+        }
+    }
+
+    private CategoryException invalidHierarchy() {
+        return new CategoryException(
+                CategoryException.Kind.INVALID_CATEGORY_HIERARCHY, "The requested parent creates a cycle.");
+    }
+
     private int depthOf(List<CategoryData> all, CategoryData c) {
         int depth = 1;
         UUID parent = c.parentId();
@@ -339,7 +572,7 @@ public class CategoryService {
             effective &= parent.status().equals("ACTIVE") && parent.visibility().equals("PUBLIC");
             parent = parent.parentId() == null ? null : require(all, parent.parentId());
         }
-        return new TreeNode(view(c, revision, effective), depth, effective);
+        return new TreeNode(view(c, revision, effective, breadcrumb(c, all)), depth, effective);
     }
 
     private void appendTree(List<CategoryData> all, UUID parent, List<TreeNode> result, long revision) {
@@ -354,6 +587,10 @@ public class CategoryService {
     }
 
     private CategoryView view(CategoryData c, long revision, boolean effectivelyVisible) {
+        return view(c, revision, effectivelyVisible, breadcrumb(c, categories.findAll()));
+    }
+
+    private CategoryView view(CategoryData c, long revision, boolean effectivelyVisible, List<String> breadcrumb) {
         return new CategoryView(
                 c.id(),
                 c.parentId(),
@@ -370,7 +607,24 @@ public class CategoryService {
                 c.updatedAt(),
                 c.updatedBy(),
                 revision,
-                effectivelyVisible);
+                effectivelyVisible,
+                breadcrumb);
+    }
+
+    private List<String> breadcrumb(CategoryData category, List<CategoryData> all) {
+        List<String> result = new ArrayList<>();
+        CategoryData current = category;
+        while (current != null) {
+            result.add(0, current.name());
+            UUID parentId = current.parentId();
+            current = parentId == null
+                    ? null
+                    : all.stream()
+                            .filter(candidate -> candidate.id().equals(parentId))
+                            .findFirst()
+                            .orElse(null);
+        }
+        return List.copyOf(result);
     }
 
     private boolean effectiveVisibility(UUID id) {
@@ -467,6 +721,19 @@ public class CategoryService {
 
     public record Reorder(UUID parentId, List<UUID> orderedIds, long expectedStructureRevision) {}
 
+    public record CategoryVersion(UUID categoryId, Long version) {}
+
+    public record StructureMove(UUID categoryId, UUID parentId, UUID beforeId, UUID afterId) {}
+
+    public record StructureOrder(UUID parentId, List<UUID> orderedIds) {}
+
+    public record StructureBatch(
+            long expectedStructureRevision,
+            String projection,
+            List<CategoryVersion> expectedVersions,
+            List<StructureMove> moves,
+            List<StructureOrder> orders) {}
+
     public record Query(
             int page,
             int size,
@@ -480,6 +747,11 @@ public class CategoryService {
             String sortDirection) {}
 
     public record Snapshot(long structureRevision, List<TreeNode> categories, int maxDepth) {}
+
+    public record ParentCandidate(UUID id, String name, List<String> breadcrumb, int depth, long version) {}
+
+    public record ParentCandidatePage(
+            List<ParentCandidate> content, long totalElements, int totalPages, int number, int size) {}
 
     public record TreeNode(CategoryView category, int depth, boolean effectivelyVisible) {}
 

@@ -30,8 +30,8 @@ import { useTranslation } from 'react-i18next'
 
 type CategoryFormDialogProps = {
   category?: Category
-  nodes: TreeNode[]
-  maxDepth?: number
+  nodes?: TreeNode[] | undefined
+  maxDepth?: number | undefined
   initialParentId?: string
   onClose: () => void
   onSaved: () => void
@@ -57,8 +57,6 @@ function errorMessage(error: unknown, t: (key: string) => string) {
 
 export function CategoryFormDialog({
   category,
-  nodes,
-  maxDepth,
   initialParentId,
   onClose,
   onSaved,
@@ -432,7 +430,7 @@ export function CategoryFormDialog({
     <>
       <dialog
         ref={dialog}
-        className="fixed inset-y-0 right-0 z-50 m-0 h-dvh max-h-none w-[min(100%,34rem)] max-w-none overflow-hidden border-0 border-l border-border bg-card p-0 text-foreground shadow-[-0.75rem_0_2rem_rgb(24_34_31/14%)] backdrop:bg-[rgb(24_34_31/42%)] max-[48rem]:inset-0 max-[48rem]:w-full max-[48rem]:border-l-0"
+        className="fixed inset-y-0 right-0 left-auto z-50 m-0 h-dvh max-h-none w-[min(100%,34rem)] max-w-none overflow-hidden border-0 border-l border-border bg-card p-0 text-foreground shadow-[-0.75rem_0_2rem_rgb(24_34_31/14%)] backdrop:bg-[rgb(24_34_31/42%)] max-[48rem]:inset-0 max-[48rem]:w-full max-[48rem]:border-l-0"
         aria-labelledby="category-form-title"
         onCancel={(event) => {
           if (event.target !== event.currentTarget) return
@@ -597,10 +595,9 @@ export function CategoryFormDialog({
                 </div>
                 {!baseCategory && (
                   <CategoryParentPicker
-                    nodes={nodes}
-                    maxDepth={maxDepth}
                     value={draft.parentId}
                     categoryName={draft.name.trim()}
+                    excludeCategoryId={category?.id}
                     onChange={(parentId) => change('parentId', parentId)}
                     error={parentError}
                     triggerRef={parentTrigger}
@@ -650,6 +647,7 @@ export function CategoryFormDialog({
                       className={categoryControlClass}
                       id="category-visibility"
                       value={draft.visibility}
+                      disabled={draft.status === 'INACTIVE'}
                       onChange={(event) =>
                         change(
                           'visibility',
@@ -661,6 +659,11 @@ export function CategoryFormDialog({
                       <option value="PRIVATE">{t('values.PRIVATE')}</option>
                       <option value="PUBLIC">{t('values.PUBLIC')}</option>
                     </select>
+                    {draft.status === 'INACTIVE' && (
+                      <p className="m-0 text-xs text-muted-foreground">
+                        {t('form.visibilityInactiveHelp')}
+                      </p>
+                    )}
                   </div>
                 </div>
                 {baseCategory && (

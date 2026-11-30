@@ -1,29 +1,33 @@
+import type { ParentCandidate } from '../api/categories'
 import { useCategoryParentSearch } from '../hooks/useCategoryParentSearch'
-import { categoryBreadcrumb } from '../model/categoryTree'
-import type { TreeNode } from '@/shared/api/generated/model'
 import { SearchableSelect } from '@/shared/components/forms/SearchableSelect'
+import { Button } from '@/shared/components/ui/button'
 import { type Ref, type RefObject, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 const rootParentValue = '__category_root__'
 
 type CategoryParentPickerProps = {
-  nodes: TreeNode[]
-  maxDepth?: number | undefined
   value: string
   categoryName: string
   onChange: (parentId: string) => void
+  excludeCategoryId?: string | undefined
+  allowRoot?: boolean | undefined
+  label?: string | undefined
+  selectedBreadcrumb?: string[] | undefined
   triggerRef?: Ref<HTMLButtonElement> | undefined
   error?: string | undefined
   portalContainer?: RefObject<HTMLDialogElement | null> | undefined
 }
 
 export function CategoryParentPicker({
-  nodes,
-  maxDepth,
   value,
   categoryName,
   onChange,
+  excludeCategoryId,
+  allowRoot = true,
+  label,
+  selectedBreadcrumb,
   triggerRef,
   error,
   portalContainer,
@@ -31,64 +35,58 @@ export function CategoryParentPicker({
   const { t } = useTranslation('categories')
   const [search, setSearch] = useState('')
   const [open, setOpen] = useState(false)
+  const [selectedCandidate, setSelectedCandidate] = useState<ParentCandidate>()
   const {
-    result: searchResult,
+    result,
     failed: searchFailed,
     loading,
     settled,
-  } = useCategoryParentSearch(search)
-  const candidates = maxDepth
-    ? nodes.filter((node) => node.depth < maxDepth)
-    : []
+    hasMore,
+    loadMore,
+  } = useCategoryParentSearch(search, excludeCategoryId, open)
+  const candidates = result?.content ?? []
   const options = [
-    { value: rootParentValue, label: t('fields.root') },
-    ...candidates.map((node) => ({
-      value: node.category.id,
-      label: categoryBreadcrumb(nodes, node.category.id).join(' / '),
+    ...(allowRoot ? [{ value: rootParentValue, label: t('fields.root') }] : []),
+    ...candidates.map((candidate) => ({
+      value: candidate.id,
+      label: candidate.breadcrumb.join(' / '),
     })),
   ]
-  const query = search.trim().toLocaleLowerCase()
-  const currentSearchResult =
-    searchResult?.query === query ? searchResult : undefined
-  const filteredOptions = query
-    ? options.filter((option) => {
-        if (option.label.toLocaleLowerCase().includes(query)) return true
-
-        return currentSearchResult?.ids.has(option.value) ?? false
-      })
-    : options
-  const visibleOptions =
-    query && !settled
-      ? options.filter(
-          (option) =>
-            searchResult?.ids.has(option.value) ||
-            option.label
-              .toLocaleLowerCase()
-              .includes(searchResult?.query ?? ''),
-        )
-      : filteredOptions
   const selectedOption =
     options.find((option) => option.value === (value || rootParentValue)) ??
-    options[0]
-  const selectedParent = nodes.find((node) => node.category.id === value)
+    (value
+      ? {
+          value,
+          label:
+            selectedCandidate?.id === value
+              ? selectedCandidate.breadcrumb.join(' / ')
+              : (selectedBreadcrumb?.join(' / ') ?? value),
+        }
+      : options[0])
+  const selectedPath =
+    selectedCandidate?.id === value
+      ? selectedCandidate.breadcrumb
+      : selectedBreadcrumb
 
   return (
     <div className="grid gap-2">
       <SearchableSelect
-        label={t('fields.parent')}
-        placeholder={t('fields.root')}
+        label={label ?? t('fields.parent')}
+        placeholder={t('form.chooseParent')}
         searchLabel={t('fields.searchParent')}
         searchPlaceholder={t('fields.searchParentPlaceholder')}
         clearLabel={t('form.clearParentSearch')}
-        options={visibleOptions}
+        options={options}
         selectedOption={selectedOption}
         inputValue={search}
         onInputValueChange={setSearch}
-        onValueChange={(option) =>
+        onValueChange={(option) => {
+          const candidate = candidates.find((item) => item.id === option?.value)
+          if (candidate) setSelectedCandidate(candidate)
           onChange(
             option?.value === rootParentValue ? '' : (option?.value ?? ''),
           )
-        }
+        }}
         open={open}
         onOpenChange={(nextOpen) => {
           setOpen(nextOpen)
@@ -100,29 +98,32 @@ export function CategoryParentPicker({
         describedBy={error ? 'category-parent-error' : undefined}
         loading={loading}
         loadingMessage={t('form.searchingParents')}
-        errorMessage={
-          searchFailed === query ? t('form.parentSearchFailed') : undefined
-        }
+        errorMessage={searchFailed ? t('form.parentSearchFailed') : undefined}
         emptyMessage={t('form.noParentsFound')}
-        showEmpty={
-          Boolean(query) &&
-          settled &&
-          searchFailed !== query &&
-          visibleOptions.length === 0
-        }
+        showEmpty={settled && !searchFailed && candidates.length === 0}
       />
-      <span className="flex items-center justify-between gap-3 text-xs font-normal text-muted-foreground">
-        {selectedParent
-          ? t('form.parentPreview', {
-              path: categoryBreadcrumb(nodes, selectedParent.category.id).join(
-                ' / ',
-              ),
-              name: categoryName || t('form.newCategory'),
-            })
-          : t('form.rootPreview', {
-              name: categoryName || t('form.newCategory'),
-            })}
-      </span>
+      {open && hasMore && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={loading}
+          onClick={() => void loadMore()}
+        >
+          {t('form.moreParents')}
+        </Button>
+      )}
+      {allowRoot && (
+        <span className="flex items-center justify-between gap-3 text-xs font-normal text-muted-foreground">
+          {selectedPath?.length
+            ? t('form.parentPreview', {
+                path: selectedPath.join(' / '),
+                name: categoryName || t('form.newCategory'),
+              })
+            : t('form.rootPreview', {
+                name: categoryName || t('form.newCategory'),
+              })}
+        </span>
+      )}
       {error && (
         <span
           id="category-parent-error"
@@ -130,11 +131,6 @@ export function CategoryParentPicker({
           role="alert"
         >
           {error}
-        </span>
-      )}
-      {!maxDepth && (
-        <span className="text-xs font-normal text-muted-foreground">
-          {t('form.hierarchyUnavailable')}
         </span>
       )}
     </div>

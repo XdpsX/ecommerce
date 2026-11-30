@@ -82,6 +82,15 @@ beforeEach(async () => {
     http.get('*/api/ecommerce/admin/categories/slug-suggestion', () =>
       HttpResponse.json({ slug: 'suggested-category' }),
     ),
+    http.get('*/api/ecommerce/admin/categories/parent-candidates', () =>
+      HttpResponse.json({
+        content: [],
+        totalElements: 0,
+        totalPages: 0,
+        number: 0,
+        size: 20,
+      }),
+    ),
   )
 })
 
@@ -119,11 +128,7 @@ describe('CategoryFormDialog', () => {
     )
     const name = screen.getByRole('textbox', { name: 'Name' })
     expect(name).toBeRequired()
-    expect(
-      screen
-        .getByLabelText('Name', { selector: 'input' })
-        .closest('.category-field'),
-    ).toHaveTextContent('*')
+    expect(name.parentElement).toHaveTextContent('*')
 
     const status = screen.getByLabelText('Status')
     const help = screen.getByRole('button', { name: 'Show help for Status' })
@@ -134,6 +139,27 @@ describe('CategoryFormDialog', () => {
       screen.getByRole('dialog', { name: 'Create category' }),
     ).toBeVisible()
     expect(status).toHaveValue('INACTIVE')
+  })
+
+  it('preserves configured visibility while an inactive category is disabled', async () => {
+    const user = userEvent.setup()
+    renderWithRouter(
+      <CategoryFormDialog nodes={[]} onClose={vi.fn()} onSaved={vi.fn()} />,
+    )
+    const status = screen.getByLabelText('Status')
+    const visibility = screen.getByLabelText('Visibility')
+
+    expect(status).toHaveValue('INACTIVE')
+    expect(visibility).toBeDisabled()
+    expect(visibility).toHaveValue('PRIVATE')
+    expect(screen.getByText(/visibility is preserved/i)).toBeInTheDocument()
+
+    await user.selectOptions(status, 'ACTIVE')
+    await user.selectOptions(visibility, 'PUBLIC')
+    await user.selectOptions(status, 'INACTIVE')
+
+    expect(visibility).toBeDisabled()
+    expect(visibility).toHaveValue('PUBLIC')
   })
 
   it('asks before closing a dirty draft and keeps it when dismissal is canceled', async () => {
@@ -840,21 +866,34 @@ describe('CategoryFormDialog', () => {
 
   it('distinguishes duplicate parent names by breadcrumb and excludes parents at max depth', async () => {
     const user = userEvent.setup()
-    const nodes = [
-      treeNode('a', 'Electronics', null, 1),
-      treeNode('b', 'Home', null, 1),
-      treeNode('c', 'Accessories', 'a', 2),
-      treeNode('d', 'Accessories', 'b', 2),
-      treeNode('e', 'Too deep', 'c', 3),
-    ]
-    renderWithRouter(
-      <CategoryFormDialog
-        nodes={nodes}
-        maxDepth={3}
-        onClose={vi.fn()}
-        onSaved={vi.fn()}
-      />,
+    server.use(
+      http.get(
+        '*/api/ecommerce/admin/categories/parent-candidates',
+        ({ request }) => {
+          const query = new URL(request.url).searchParams.get('q')
+
+          return HttpResponse.json({
+            content:
+              query === 'Electronics'
+                ? [
+                    {
+                      id: 'c',
+                      name: 'Accessories',
+                      breadcrumb: ['Electronics', 'Accessories'],
+                      depth: 2,
+                      version: 1,
+                    },
+                  ]
+                : [],
+            totalElements: 1,
+            totalPages: 1,
+            number: 0,
+            size: 20,
+          })
+        },
+      ),
     )
+    renderWithRouter(<CategoryFormDialog onClose={vi.fn()} onSaved={vi.fn()} />)
 
     const trigger = screen.getByRole('combobox', { name: 'Parent category' })
     trigger.focus()
@@ -923,6 +962,23 @@ describe('CategoryFormDialog', () => {
     const user = userEvent.setup()
     let createBody: Record<string, unknown> | undefined
     server.use(
+      http.get('*/api/ecommerce/admin/categories/parent-candidates', () =>
+        HttpResponse.json({
+          content: [
+            {
+              id: 'parent-id',
+              name: 'Electronics',
+              breadcrumb: ['Electronics'],
+              depth: 1,
+              version: 1,
+            },
+          ],
+          totalElements: 1,
+          totalPages: 1,
+          number: 0,
+          size: 20,
+        }),
+      ),
       http.post('*/api/ecommerce/admin/categories', async ({ request }) => {
         createBody = (await request.json()) as Record<string, unknown>
 

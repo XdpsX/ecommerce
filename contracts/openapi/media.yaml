@@ -98,12 +98,18 @@ paths:
     post:
       operationId: createMediaDownloadLink
       summary: Create a short-lived original image link
+      parameters:
+        - name: variant
+          in: query
+          required: false
+          description: Server-owned private resize profile. Omit to retain original delivery.
+          schema: { type: string, enum: [CATEGORY_THUMBNAIL, CATEGORY_PREVIEW] }
       security:
         - mediaOAuth: [media.api]
-      description: The token must include media:read. The signed URL is a bearer capability. Do not persist or log it. A successful response is no-store. It expires after the configured TTL and cannot be revoked after issuance.
+      description: The token must include media:read. Omit variant for the compatible original link; named variants are bounded server-owned private transformations. The signed URL is a bearer capability. Do not persist or log it. A successful response is no-store. It expires after the configured TTL and cannot be revoked after issuance.
       responses:
         '200':
-          description: Expiring original image download link
+          description: Expiring original or bounded private variant download link
           headers:
             Cache-Control: { schema: { type: string, const: no-store } }
           content:

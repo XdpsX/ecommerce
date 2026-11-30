@@ -107,8 +107,29 @@ class CategoryManagementIT {
                 .findFirst()
                 .orElseThrow();
         assertThat(childFromList.effectivelyVisible()).isFalse();
+        assertThat(childFromList.breadcrumb()).containsExactly("Private root", "Public child");
         assertThat(childFromList.status()).isEqualTo("ACTIVE");
         assertThat(childFromList.visibility()).isEqualTo("PUBLIC");
+    }
+
+    @Test
+    void parentSearchPaginatesBreadcrumbMatchesAndExcludesTheEditedSubtree() {
+        UUID actor = UUID.randomUUID();
+        var root = create("Kitchen", null, actor);
+        var moving = create("Cookware", root.id(), actor);
+        var descendant = create("Pans", moving.id(), actor);
+        create("Storage", root.id(), actor);
+
+        var firstPage = service.parentCandidates(moving.id(), "Kitchen", 0, 1);
+
+        assertThat(firstPage.totalElements()).isEqualTo(2);
+        assertThat(firstPage.totalPages()).isEqualTo(2);
+        assertThat(firstPage.content()).hasSize(1);
+        assertThat(firstPage.content().getFirst().id()).isEqualTo(root.id());
+        assertThat(firstPage.content().getFirst().breadcrumb()).containsExactly("Kitchen");
+        var secondPage = service.parentCandidates(moving.id(), "Kitchen", 1, 1);
+        assertThat(secondPage.content()).hasSize(1);
+        assertThat(secondPage.content().getFirst().id()).isNotIn(moving.id(), descendant.id());
     }
 
     @Test
@@ -138,6 +159,95 @@ class CategoryManagementIT {
         assertThat(parentAfter.version()).isEqualTo(parent.version());
         assertThat(parentAfter.updatedAt()).isEqualTo(parent.updatedAt());
         assertThat(parentAfter.updatedBy()).isEqualTo(parent.updatedBy());
+        assertThat(revision()).isEqualTo(beforeRevision);
+    }
+
+    @Test
+    void visibleStructureBatchReordersVisibleSlotsAndPreservesHiddenSiblingPosition() {
+        UUID actor = UUID.randomUUID();
+        var first = create("Visible A", null, actor, "ACTIVE", "PUBLIC");
+        var hidden = create("Hidden X", null, actor, "INACTIVE", "PUBLIC");
+        var second = create("Visible B", null, actor, "ACTIVE", "PUBLIC");
+
+        var saved = service.saveStructure(
+                new CategoryService.StructureBatch(
+                        revision(),
+                        "EFFECTIVELY_VISIBLE",
+                        List.of(
+                                new CategoryService.CategoryVersion(first.id(), first.version()),
+                                new CategoryService.CategoryVersion(second.id(), second.version())),
+                        List.of(),
+                        List.of(new CategoryService.StructureOrder(null, List.of(second.id(), first.id())))),
+                actor);
+
+        assertThat(saved.categories())
+                .extracting(node -> node.category().name())
+                .containsExactly("Visible B", "Hidden X", "Visible A");
+        assertThat(saved.categories())
+                .extracting(node -> node.category().displayOrder())
+                .containsExactly(0, 1, 2);
+        assertThat(saved.structureRevision()).isEqualTo(revision());
+        assertThat(persistence.findById(hidden.id()).orElseThrow().version()).isEqualTo(hidden.version());
+    }
+
+    @Test
+    void visibleStructureBatchRejectsWhenPublicationChangesTheEditedProjection() {
+        UUID actor = UUID.randomUUID();
+        var visible = create("Visible A", null, actor, "ACTIVE", "PUBLIC");
+        var newlyVisible = create("Newly visible", null, actor, "INACTIVE", "PUBLIC");
+        long expectedRevision = revision();
+        service.update(
+                newlyVisible.id(),
+                new CategoryService.Update(
+                        newlyVisible.name(),
+                        newlyVisible.slug(),
+                        newlyVisible.description(),
+                        "KEEP",
+                        null,
+                        "ACTIVE",
+                        "PUBLIC",
+                        newlyVisible.version()),
+                actor);
+
+        assertThat(revision()).isEqualTo(expectedRevision);
+        assertThatThrownBy(() -> service.saveStructure(
+                        new CategoryService.StructureBatch(
+                                expectedRevision,
+                                "EFFECTIVELY_VISIBLE",
+                                List.of(new CategoryService.CategoryVersion(visible.id(), visible.version())),
+                                List.of(),
+                                List.of(new CategoryService.StructureOrder(null, List.of(visible.id())))),
+                        actor))
+                .isInstanceOfSatisfying(
+                        CategoryException.class,
+                        exception -> assertThat(exception.code()).isEqualTo("CATEGORY_STRUCTURE_CONFLICT"));
+    }
+
+    @Test
+    void structureBatchRollsBackEveryMoveWhenAnyOperationCreatesACycle() {
+        UUID actor = UUID.randomUUID();
+        var first = create("Batch A", null, actor);
+        var second = create("Batch B", null, actor);
+        long beforeRevision = revision();
+        List<CategoryData> before = persistence.findAll();
+
+        assertThatThrownBy(() -> service.saveStructure(
+                        new CategoryService.StructureBatch(
+                                beforeRevision,
+                                "ALL",
+                                List.of(
+                                        new CategoryService.CategoryVersion(first.id(), first.version()),
+                                        new CategoryService.CategoryVersion(second.id(), second.version())),
+                                List.of(
+                                        new CategoryService.StructureMove(first.id(), second.id(), null, null),
+                                        new CategoryService.StructureMove(second.id(), first.id(), null, null)),
+                                List.of()),
+                        actor))
+                .isInstanceOfSatisfying(
+                        CategoryException.class,
+                        exception -> assertThat(exception.code()).isEqualTo("INVALID_CATEGORY_HIERARCHY"));
+
+        assertThat(persistence.findAll()).containsExactlyInAnyOrderElementsOf(before);
         assertThat(revision()).isEqualTo(beforeRevision);
     }
 

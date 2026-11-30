@@ -1,33 +1,36 @@
-import { invalidateCategories, useCategoryStructure } from '../api/categories'
+import {
+  categoryKeys,
+  invalidateCategories,
+  saveCategoryStructure,
+  useCategoryStructure,
+} from '../api/categories'
+import { CategoryDeleteDialog } from '../components/CategoryDeleteDialog'
 import { CategoryTreeRows } from '../components/CategoryTreeRows'
 import {
   buildCategoryTree,
-  categoryBreadcrumb,
   categoryDescendantIds,
   categorySubtreeHeight,
-  type CategoryTreeNode,
 } from '../model/categoryTree'
-import { ApiError } from '@/shared/api/client'
 import {
-  deleteCategory,
-  moveCategory,
-  reorderCategorySiblings,
-} from '@/shared/api/generated/backoffice'
-import type { TreeNode } from '@/shared/api/generated/model'
+  createStructureBatch,
+  moveCategoryDraft,
+  reorderCategoryDraft,
+  type StructureProjection,
+} from '../model/structureDraft'
+import { ApiError } from '@/shared/api/client'
+import { deleteCategory } from '@/shared/api/generated/backoffice'
+import type { Structure, TreeNode } from '@/shared/api/generated/model'
 import { Button, buttonVariants } from '@/shared/components/ui/button'
+import {
+  isUnloadApproved,
+  registerNavigationGuard,
+} from '@/shared/lib/navigationGuard'
 import { useQueryClient } from '@tanstack/react-query'
+import { useBlocker } from '@tanstack/react-router'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-type OrderConfirmation = {
-  parentId: string | null
-  ids: string[]
-  revision: number
-  movedId: string
-  delta: number
-}
-type MoveDraft = { node: TreeNode; revision: number; version: number }
 const emptyNodes: TreeNode[] = []
 const categoryStateClass =
   'grid justify-items-start gap-3 border-y border-border bg-card px-6 py-8'
@@ -35,43 +38,94 @@ const categoryAlertClass =
   'rounded-md bg-[color-mix(in_srgb,var(--destructive)_8%,var(--card))] px-3.5 py-3 text-sm text-destructive'
 const categorySkeletonClass =
   'h-11 animate-pulse rounded-md bg-muted motion-reduce:animate-none'
-const dialogLabelClass =
-  'grid min-w-36 flex-[1_1_9rem] gap-1.5 text-[0.8125rem] font-medium text-foreground'
-const dialogControlClass =
-  'min-h-10 w-full rounded-md border border-input bg-card px-2.5 py-2 text-sm text-foreground focus-visible:border-ring focus-visible:outline-3 focus-visible:outline-ring/30 focus-visible:outline-offset-1'
 
 export function CategoryStructurePage() {
   const { t, i18n } = useTranslation('categories')
   const queryClient = useQueryClient()
   const structure = useCategoryStructure()
-  const nodes = structure.data?.categories ?? emptyNodes
-  const tree = useMemo(() => buildCategoryTree(nodes), [nodes])
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
-  const expanded = useMemo(
-    () =>
-      new Set(
-        nodes
-          .map((node) => node.category.id)
-          .filter((id) => !collapsed.has(id)),
-      ),
-    [collapsed, nodes],
+  const savedNodes = structure.data?.categories ?? emptyNodes
+  const [projection, setProjection] = useState<StructureProjection>('ALL')
+  const [editing, setEditing] = useState(false)
+  const [editSnapshot, setEditSnapshot] = useState<
+    { nodes: TreeNode[]; revision: number } | undefined
+  >()
+  const [draftNodes, setDraftNodes] = useState<TreeNode[]>(emptyNodes)
+  const [reorderedParents, setReorderedParents] = useState<Set<string | null>>(
+    () => new Set(),
   )
-  const [moving, setMoving] = useState<MoveDraft>()
-  const [parentSearch, setParentSearch] = useState('')
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
+  const [moving, setMoving] = useState<TreeNode>()
   const [selectedParent, setSelectedParent] = useState<string | null>(null)
-  const [orderConfirmation, setOrderConfirmation] =
-    useState<OrderConfirmation>()
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<TreeNode>()
+  const [deleteError, setDeleteError] = useState('')
+  const [discardPrompt, setDiscardPrompt] = useState(false)
+  const discardResolver = useRef<((discard: boolean) => void) | undefined>(
+    undefined,
+  )
   const moveDialog = useRef<HTMLDialogElement>(null)
-  const orderDialog = useRef<HTMLDialogElement>(null)
+  const discardDialog = useRef<HTMLDialogElement>(null)
+  const dirty =
+    editing &&
+    Boolean(editSnapshot) &&
+    JSON.stringify(draftNodes) !== JSON.stringify(editSnapshot?.nodes)
+
+  const requestDiscard = () =>
+    new Promise<boolean>((resolve) => {
+      discardResolver.current = resolve
+      setDiscardPrompt(true)
+    })
+
+  useBlocker({
+    shouldBlockFn: async () => dirty && !(await requestDiscard()),
+    enableBeforeUnload: false,
+    disabled: !dirty,
+  })
+
+  useEffect(() => {
+    if (!dirty) return
+
+    return registerNavigationGuard(requestDiscard)
+  }, [dirty])
+
+  useEffect(() => {
+    if (!dirty) return
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (isUnloadApproved()) return
+      event.preventDefault()
+      Reflect.set(event, 'returnValue', '')
+    }
+    window.addEventListener('beforeunload', warnBeforeUnload)
+
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload)
+  }, [dirty])
 
   useEffect(() => {
     if (moving) moveDialog.current?.showModal()
   }, [moving])
   useEffect(() => {
-    if (orderConfirmation) orderDialog.current?.showModal()
-  }, [orderConfirmation])
+    if (discardPrompt) discardDialog.current?.showModal()
+  }, [discardPrompt])
+
+  const activeNodes = editing ? draftNodes : savedNodes
+  const visibleNodes = useMemo(
+    () =>
+      projection === 'ALL'
+        ? activeNodes
+        : activeNodes.filter((node) => node.effectivelyVisible),
+    [activeNodes, projection],
+  )
+  const tree = useMemo(() => buildCategoryTree(visibleNodes), [visibleNodes])
+  const expanded = useMemo(
+    () =>
+      new Set(
+        visibleNodes
+          .map((node) => node.category.id)
+          .filter((id) => !collapsed.has(id)),
+      ),
+    [collapsed, visibleNodes],
+  )
 
   const refresh = () => invalidateCategories(queryClient)
   const toggle = (id: string) =>
@@ -88,134 +142,150 @@ export function CategoryStructurePage() {
       : caught instanceof ApiError && caught.code === 'CATEGORY_DEPTH_EXCEEDED'
         ? t('errors.depthExceeded')
         : caught instanceof ApiError &&
-            caught.code === 'CATEGORY_STRUCTURE_CONFLICT'
+            (caught.code === 'CATEGORY_STRUCTURE_CONFLICT' ||
+              caught.code === 'CATEGORY_VERSION_CONFLICT')
           ? t('errors.structureConflict')
           : t('errors.request')
 
-  const startMove = (node: TreeNode) => {
-    if (!structure.data) return
-    setMoving({
-      node,
-      revision: structure.data.structureRevision,
-      version: node.category.version,
-    })
-    setSelectedParent(node.category.parentId ?? null)
-    setParentSearch('')
+  const beginEdit = () => {
+    const nodes = savedNodes.map((node) => ({
+      ...node,
+      category: { ...node.category },
+    }))
+    setEditSnapshot({ nodes, revision: structure.data?.structureRevision ?? 0 })
+    setDraftNodes(
+      nodes.map((node) => ({ ...node, category: { ...node.category } })),
+    )
+    setReorderedParents(new Set())
+    setError('')
+    setEditing(true)
+  }
+  const cancelEdit = () => {
+    setEditing(false)
+    setEditSnapshot(undefined)
+    setDraftNodes(emptyNodes)
+    setReorderedParents(new Set())
+    setMoving(undefined)
     setError('')
   }
 
-  const movingNode = moving
-    ? (nodes.find((node) => node.category.id === moving.node.category.id) ??
-      moving.node)
-    : undefined
-  const moveIsStale = Boolean(
-    moving &&
-    structure.data &&
-    (moving.revision !== structure.data.structureRevision ||
-      moving.version !== movingNode?.category.version),
-  )
-  const allowedParents =
-    movingNode && structure.data
-      ? nodes.filter((candidate) => {
-          if (candidate.category.id === movingNode.category.id) return false
-          if (
-            categoryDescendantIds(nodes, movingNode.category.id).has(
-              candidate.category.id,
-            )
-          )
-            return false
+  const parentChoices = useMemo(() => {
+    if (!moving || !structure.data) return []
+    const descendants = categoryDescendantIds(draftNodes, moving.category.id)
+    const depthOf = (categoryId: string): number => {
+      const current = draftNodes.find((node) => node.category.id === categoryId)
+      const parentId = current?.category.parentId
+      if (!current || !parentId) return 1
 
-          return (
-            candidate.depth +
-              categorySubtreeHeight(nodes, movingNode.category.id) <=
-            structure.data.maxDepth
-          )
-        })
-      : []
-  const filteredParents = allowedParents.filter((candidate) =>
-    candidate.category.name
-      .toLocaleLowerCase(i18n.language)
-      .includes(parentSearch.toLocaleLowerCase(i18n.language)),
-  )
+      return depthOf(parentId) + 1
+    }
 
-  const confirmMove = async () => {
-    if (!moving || !structure.data) return
-    if (moveIsStale) {
-      setError(t('errors.structureConflict'))
+    return draftNodes
+      .filter((candidate) => {
+        if (candidate.category.id === moving.category.id) return false
+        if (descendants.has(candidate.category.id)) return false
+        if (
+          projection === 'EFFECTIVELY_VISIBLE' &&
+          !candidate.effectivelyVisible
+        )
+          return false
+
+        return (
+          depthOf(candidate.category.id) +
+            categorySubtreeHeight(draftNodes, moving.category.id) <=
+          structure.data.maxDepth
+        )
+      })
+      .map((candidate) => ({
+        ...candidate,
+        depth: depthOf(candidate.category.id),
+      }))
+      .sort(
+        (left, right) =>
+          depthOf(left.category.id) - depthOf(right.category.id) ||
+          left.category.name.localeCompare(right.category.name, i18n.language),
+      )
+  }, [draftNodes, i18n.language, moving, projection, structure.data])
+
+  const beginMove = (node: TreeNode) => {
+    setMoving(node)
+    setSelectedParent(node.category.parentId ?? null)
+    setError('')
+  }
+  const applyMove = () => {
+    if (!moving) return
+    const valid =
+      selectedParent === null ||
+      parentChoices.some(
+        (candidate) => candidate.category.id === selectedParent,
+      )
+    if (!valid) {
+      setError(t('errors.depthExceeded'))
 
       return
     }
+    applyDraftMove(moving.category.id, selectedParent)
+    setMoving(undefined)
+  }
+
+  const applyDraftMove = (categoryId: string, parentId: string | null) => {
+    const source = draftNodes.find((node) => node.category.id === categoryId)
+    if (!source || !structure.data) return
+    const descendants = categoryDescendantIds(draftNodes, categoryId)
+    const destination = parentId
+      ? draftNodes.find((node) => node.category.id === parentId)
+      : undefined
     if (
-      !allowedParents.some(
-        (candidate) => candidate.category.id === selectedParent,
-      ) &&
-      selectedParent !== null
+      (parentId && (!destination || descendants.has(parentId))) ||
+      (projection === 'EFFECTIVELY_VISIBLE' &&
+        (!source.effectivelyVisible ||
+          (destination && !destination.effectivelyVisible))) ||
+      (destination &&
+        destination.depth + categorySubtreeHeight(draftNodes, categoryId) >
+          structure.data.maxDepth)
     ) {
       setError(t('errors.depthExceeded'))
 
       return
     }
-    setPending(true)
+    setDraftNodes((current) =>
+      moveCategoryDraft(current, categoryId, parentId, projection),
+    )
     setError('')
-    try {
-      await moveCategory(moving.node.category.id, {
-        parentId: selectedParent,
-        expectedVersion: moving.version,
-        expectedStructureRevision: moving.revision,
-      })
-      setMoving(undefined)
-      await refresh()
-    } catch (caught) {
-      setError(errorText(caught))
-      await structure.refetch()
-    } finally {
-      setPending(false)
-    }
   }
 
-  const proposeOrder = (
-    node: TreeNode,
-    siblings: CategoryTreeNode[],
-    delta: number,
-  ) => {
-    const index = siblings.findIndex(
-      (item) => item.category.id === node.category.id,
-    )
-    const target = index + delta
-    if (target < 0 || target >= siblings.length) return
+  const changeOrder = (node: TreeNode, siblings: TreeNode[], delta: number) => {
     const ids = siblings.map((item) => item.category.id)
-    const currentId = ids[index]
-    const targetId = ids[target]
-    if (!currentId || !targetId) return
-    ids[index] = targetId
-    ids[target] = currentId
-    setOrderConfirmation({
-      parentId: node.category.parentId ?? null,
-      ids,
-      revision: structure.data?.structureRevision ?? -1,
-      movedId: node.category.id,
-      delta,
-    })
-    setError('')
+    const index = ids.indexOf(node.category.id)
+    const target = index + delta
+    if (index < 0 || target < 0 || target >= ids.length) return
+    ;[ids[index], ids[target]] = [ids[target]!, ids[index]!]
+    const parentId = node.category.parentId ?? null
+    setDraftNodes((current) =>
+      reorderCategoryDraft(current, parentId, ids, projection),
+    )
+    setReorderedParents((current) => new Set(current).add(parentId))
   }
 
-  const confirmOrder = async () => {
-    if (!orderConfirmation || !structure.data) return
-    if (orderConfirmation.revision !== structure.data.structureRevision) {
-      setError(t('errors.structureConflict'))
-
-      return
-    }
+  const saveDraft = async () => {
+    if (!editSnapshot) return
     setPending(true)
     setError('')
     try {
-      await reorderCategorySiblings({
-        parentId: orderConfirmation.parentId,
-        orderedIds: orderConfirmation.ids,
-        expectedStructureRevision: orderConfirmation.revision,
-      })
-      setOrderConfirmation(undefined)
+      const payload = createStructureBatch(
+        editSnapshot.nodes,
+        draftNodes,
+        editSnapshot.revision,
+        projection,
+        reorderedParents,
+      )
+      const result = await saveCategoryStructure(payload)
+      queryClient.setQueryData<Structure>(categoryKeys.structure, result)
       await refresh()
+      setEditing(false)
+      setEditSnapshot(undefined)
+      setDraftNodes(emptyNodes)
+      setReorderedParents(new Set())
     } catch (caught) {
       setError(errorText(caught))
       await structure.refetch()
@@ -224,72 +294,20 @@ export function CategoryStructurePage() {
     }
   }
 
-  const currentSiblings = (parentId: string | null) =>
-    nodes
-      .filter((node) => node.category.parentId === parentId)
-      .sort(
-        (left, right) =>
-          left.category.displayOrder - right.category.displayOrder,
-      )
-
-  const rebuildOrderAgainstLatest = () => {
-    if (!orderConfirmation || !structure.data) return
-    const ids = currentSiblings(orderConfirmation.parentId).map(
-      (node) => node.category.id,
-    )
-    const index = ids.indexOf(orderConfirmation.movedId)
-    const target = index + orderConfirmation.delta
-    if (index < 0 || target < 0 || target >= ids.length) {
-      setError(t('errors.reorderNoLongerPossible'))
-
-      return
-    }
-    const current = ids[index]
-    const adjacent = ids[target]
-    if (!current || !adjacent) return
-    ids[index] = adjacent
-    ids[target] = current
-    setOrderConfirmation({
-      ...orderConfirmation,
-      ids,
-      revision: structure.data.structureRevision,
-    })
-    setError('')
-  }
-
-  const rebaseMoveAgainstLatest = () => {
-    if (!moving || !structure.data || !movingNode) return
-    const selectedIsStillValid =
-      selectedParent === null ||
-      allowedParents.some(
-        (candidate) => candidate.category.id === selectedParent,
-      )
-    if (!selectedIsStillValid)
-      setSelectedParent(movingNode.category.parentId ?? null)
-    setMoving({
-      node: movingNode,
-      revision: structure.data.structureRevision,
-      version: movingNode.category.version,
-    })
-    setError('')
-  }
-
-  const confirmDelete = async (node: TreeNode) => {
-    if (
-      !window.confirm(t('delete.confirm', { name: node.category.name })) ||
-      !structure.data
-    )
-      return
+  const confirmDelete = async () => {
+    if (!deleteTarget || !structure.data) return
+    const node = deleteTarget
     setPending(true)
-    setError('')
+    setDeleteError('')
     try {
       await deleteCategory(node.category.id, {
         expectedVersion: node.category.version,
         expectedStructureRevision: structure.data.structureRevision,
       })
       await refresh()
+      setDeleteTarget(undefined)
     } catch (caught) {
-      setError(errorText(caught))
+      setDeleteError(errorText(caught))
       await structure.refetch()
     } finally {
       setPending(false)
@@ -310,7 +328,7 @@ export function CategoryStructurePage() {
     structure.isError &&
     structure.error instanceof ApiError &&
     structure.error.status === 403
-  ) {
+  )
     return (
       <section className={categoryStateClass} role="status">
         <h1 className="m-0 text-2xl font-semibold tracking-[-0.025em]">
@@ -319,7 +337,6 @@ export function CategoryStructurePage() {
         <p className="mt-1.5 text-muted-foreground">{t('errors.forbidden')}</p>
       </section>
     )
-  }
   if (structure.isError || !structure.data)
     return (
       <section className={categoryStateClass} role="alert">
@@ -356,26 +373,72 @@ export function CategoryStructurePage() {
           {t('actions.viewList')}
         </Link>
       </header>
-      <div className="flex min-h-10 items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="mt-1.5 text-muted-foreground">
           {t('structure.revision', {
-            revision: structure.data.structureRevision,
+            revision: editing
+              ? (editSnapshot?.revision ?? structure.data.structureRevision)
+              : structure.data.structureRevision,
           })}
         </p>
-        <Button
-          variant="secondary"
-          disabled={structure.isFetching}
-          onClick={() => void structure.refetch()}
-        >
-          {t('actions.refresh')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {!editing && (
+            <label className="flex items-center gap-2 text-sm">
+              <span>{t('structure.viewMode')}</span>
+              <select
+                className="min-h-10 rounded-md border border-input bg-card px-3 py-2"
+                value={projection}
+                onChange={(event) =>
+                  setProjection(
+                    event.currentTarget.value as StructureProjection,
+                  )
+                }
+              >
+                <option value="ALL">{t('structure.all')}</option>
+                <option value="EFFECTIVELY_VISIBLE">
+                  {t('structure.effectivelyVisible')}
+                </option>
+              </select>
+            </label>
+          )}
+          {editing ? (
+            <>
+              <Button
+                variant="secondary"
+                disabled={pending}
+                onClick={cancelEdit}
+              >
+                {t('actions.cancel')}
+              </Button>
+              <Button
+                disabled={pending || !dirty}
+                onClick={() => void saveDraft()}
+              >
+                {pending ? t('actions.saving') : t('structure.saveChanges')}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                variant="secondary"
+                disabled={structure.isFetching}
+                onClick={() => void structure.refetch()}
+              >
+                {t('actions.refresh')}
+              </Button>
+              <Button onClick={beginEdit}>
+                {t('structure.editStructure')}
+              </Button>
+            </>
+          )}
+        </div>
       </div>
       {error && (
         <p className={categoryAlertClass} role="alert">
           {error}
         </p>
       )}
-      {nodes.length === 0 ? (
+      {visibleNodes.length === 0 ? (
         <div className={categoryStateClass}>
           <h2 className="m-0 text-2xl font-semibold tracking-[-0.025em]">
             {t('structure.emptyTitle')}
@@ -383,22 +446,41 @@ export function CategoryStructurePage() {
           <p className="mt-1.5 text-muted-foreground">
             {t('structure.emptyDescription')}
           </p>
-          <Link className={buttonVariants()} to="/categories">
-            {t('actions.create')}
-          </Link>
+          {!editing && (
+            <Link className={buttonVariants()} to="/categories">
+              {t('actions.create')}
+            </Link>
+          )}
         </div>
       ) : (
         <div
           className="overflow-x-auto border-y border-border bg-card [&>ul]:pl-0"
           aria-label={t('structure.treeLabel')}
         >
+          {editing && (
+            <p className="px-3 py-2 text-sm text-muted-foreground">
+              {t('structure.keyboardHint')}
+            </p>
+          )}
           <CategoryTreeRows
             nodes={tree}
             expanded={expanded}
             onToggle={toggle}
-            onMove={startMove}
-            onOrder={proposeOrder}
-            onDelete={(node) => void confirmDelete(node)}
+            onMove={beginMove}
+            onOrder={changeOrder}
+            onDelete={(node) => {
+              setDeleteError('')
+              setDeleteTarget(node)
+            }}
+            editing={editing}
+            projection={projection}
+            onDropMove={applyDraftMove}
+            onDropOrder={(parentId, ids) => {
+              setDraftNodes((current) =>
+                reorderCategoryDraft(current, parentId, ids, projection),
+              )
+              setReorderedParents((current) => new Set(current).add(parentId))
+            }}
             pending={pending}
             t={t}
             locale={i18n.language}
@@ -409,66 +491,26 @@ export function CategoryStructurePage() {
       {moving && (
         <dialog
           ref={moveDialog}
-          className="fixed inset-0 grid h-dvh max-h-none w-screen max-w-none place-items-center overflow-auto border-0 bg-transparent p-0 text-foreground backdrop:bg-[rgb(24_34_31_/_42%)]"
+          className="fixed inset-0 h-dvh max-h-none w-screen max-w-none place-items-center overflow-auto border-0 bg-transparent p-0 text-foreground backdrop:bg-[rgb(24_34_31_/_42%)] open:grid"
           aria-labelledby="move-category-title"
           onCancel={() => setMoving(undefined)}
         >
           <div className="m-4 grid w-[min(calc(100vw-2rem),34rem)] gap-4 rounded-xl border border-border bg-card p-6 shadow-[0_1rem_2.5rem_rgb(24_34_31_/_18%)]">
             <h2 id="move-category-title">
-              {t('move.title', {
-                name: movingNode?.category.name ?? moving.node.category.name,
-              })}
+              {t('move.title', { name: moving.category.name })}
             </h2>
-            <p>
-              {t('move.currentParent', {
-                parent: movingNode?.category.parentId
-                  ? categoryBreadcrumb(
-                      nodes,
-                      movingNode.category.parentId,
-                    ).join(' / ')
-                  : t('values.root'),
-              })}
-            </p>
-            <p>{t('move.appendNotice')}</p>
-            {moveIsStale && (
-              <div role="status" className={categoryAlertClass}>
-                <p>{t('move.staleProposal')}</p>
-                <Button
-                  variant="secondary"
-                  disabled={pending}
-                  onClick={rebaseMoveAgainstLatest}
-                >
-                  {t('actions.reviewLatestMove')}
-                </Button>
-              </div>
-            )}
-            {error && (
-              <p role="alert" className={categoryAlertClass}>
-                {error}
-              </p>
-            )}
-            <label className={dialogLabelClass}>
-              <span>{t('move.searchParent')}</span>
-              <input
-                className={dialogControlClass}
-                aria-label={t('move.searchParent')}
-                value={parentSearch}
-                onChange={(event) => setParentSearch(event.currentTarget.value)}
-              />
-            </label>
-            <label className={dialogLabelClass}>
-              <span>{t('move.destination')}</span>
+            <label className="grid gap-1.5 text-sm font-medium">
+              {t('move.destination')}
               <select
-                className={dialogControlClass}
-                aria-label={t('move.destination')}
+                className="min-h-10 w-full rounded-md border border-input bg-card px-2.5 py-2"
                 value={selectedParent ?? ''}
                 onChange={(event) =>
                   setSelectedParent(event.currentTarget.value || null)
                 }
-                size={Math.min(7, filteredParents.length + 1)}
+                size={Math.min(8, parentChoices.length + 1)}
               >
                 <option value="">{t('values.root')}</option>
-                {filteredParents.map((candidate) => (
+                {parentChoices.map((candidate) => (
                   <option
                     key={candidate.category.id}
                     value={candidate.category.id}
@@ -476,94 +518,75 @@ export function CategoryStructurePage() {
                 ))}
               </select>
             </label>
-            <footer className="relative flex items-center justify-end gap-3 border-t border-border bg-card px-6 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
-              <Button
-                variant="secondary"
-                disabled={pending}
-                onClick={() => setMoving(undefined)}
-              >
+            <footer className="flex justify-end gap-3 border-t border-border pt-3.5">
+              <Button variant="secondary" onClick={() => setMoving(undefined)}>
                 {t('actions.cancel')}
               </Button>
               <Button
                 disabled={
-                  pending ||
-                  moveIsStale ||
-                  selectedParent === movingNode?.category.parentId
+                  pending || selectedParent === moving.category.parentId
                 }
-                onClick={() => void confirmMove()}
+                onClick={applyMove}
               >
-                {pending ? t('actions.saving') : t('actions.move')}
+                {t('actions.move')}
               </Button>
             </footer>
           </div>
         </dialog>
       )}
 
-      {orderConfirmation && (
-        <dialog
-          ref={orderDialog}
-          className="fixed inset-0 grid h-dvh max-h-none w-screen max-w-none place-items-center overflow-auto border-0 bg-transparent p-0 text-foreground backdrop:bg-[rgb(24_34_31_/_42%)]"
-          aria-labelledby="order-confirm-title"
-          onCancel={() => setOrderConfirmation(undefined)}
-        >
-          <div className="m-4 grid w-[min(calc(100vw-2rem),34rem)] gap-4 rounded-xl border border-border bg-card p-6 shadow-[0_1rem_2.5rem_rgb(24_34_31_/_18%)]">
-            <h2 id="order-confirm-title">{t('reorder.title')}</h2>
-            <p>{t('reorder.description')}</p>
-            <p>{t('reorder.currentOrder')}</p>
-            <ol>
-              {currentSiblings(orderConfirmation.parentId).map((node) => (
-                <li key={node.category.id}>{node.category.name}</li>
-              ))}
-            </ol>
-            <p>{t('reorder.proposedOrder')}</p>
-            {orderConfirmation.revision !==
-              structure.data.structureRevision && (
-              <div role="status" className={categoryAlertClass}>
-                <p>{t('reorder.staleProposal')}</p>
-                <Button
-                  variant="secondary"
-                  disabled={pending}
-                  onClick={rebuildOrderAgainstLatest}
-                >
-                  {t('actions.rebuildOrder')}
-                </Button>
-              </div>
-            )}
-            {error && (
-              <p role="alert" className={categoryAlertClass}>
-                {error}
-              </p>
-            )}
-            <ol>
-              {orderConfirmation.ids.map((id) => (
-                <li key={id}>
-                  {nodes.find((node) => node.category.id === id)?.category
-                    .name ?? id}
-                </li>
-              ))}
-            </ol>
-            <footer className="relative flex items-center justify-end gap-3 border-t border-border bg-card px-6 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
-              <Button
-                variant="secondary"
-                disabled={pending}
-                onClick={() => setOrderConfirmation(undefined)}
-              >
-                {t('actions.cancel')}
-              </Button>
-              <Button
-                disabled={
-                  pending ||
-                  orderConfirmation.revision !==
-                    structure.data.structureRevision
-                }
-                onClick={() => void confirmOrder()}
-              >
-                {pending ? t('actions.saving') : t('actions.confirmReorder')}
-              </Button>
-            </footer>
-          </div>
-        </dialog>
-      )}
+      <dialog
+        ref={discardDialog}
+        className="fixed inset-0 h-dvh max-h-none w-screen max-w-none place-items-center overflow-auto border-0 bg-transparent p-0 text-foreground backdrop:bg-[rgb(24_34_31_/_42%)] open:grid"
+        aria-labelledby="discard-structure-title"
+        onCancel={(event) => {
+          event.preventDefault()
+          discardResolver.current?.(false)
+          discardResolver.current = undefined
+          setDiscardPrompt(false)
+        }}
+      >
+        <div className="m-4 grid w-[min(calc(100vw-2rem),32rem)] gap-4 rounded-xl border border-border bg-card p-6 shadow-[0_1rem_2.5rem_rgb(24_34_31_/_18%)]">
+          <h2 id="discard-structure-title">{t('structure.discardTitle')}</h2>
+          <p>{t('structure.discardDescription')}</p>
+          <footer className="flex justify-end gap-3 border-t border-border pt-3.5">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                discardResolver.current?.(false)
+                discardResolver.current = undefined
+                setDiscardPrompt(false)
+              }}
+            >
+              {t('keepEditing')}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                discardResolver.current?.(true)
+                discardResolver.current = undefined
+                setDiscardPrompt(false)
+                cancelEdit()
+              }}
+            >
+              {t('structure.discardChanges')}
+            </Button>
+          </footer>
+        </div>
+      </dialog>
+
+      <CategoryDeleteDialog
+        open={Boolean(deleteTarget)}
+        categoryName={deleteTarget?.category.name ?? ''}
+        pending={pending}
+        errorMessage={deleteError}
+        onCancel={() => {
+          if (pending) return
+          setDeleteError('')
+          setDeleteTarget(undefined)
+        }}
+        onConfirm={() => void confirmDelete()}
+      />
     </section>
   )
 }

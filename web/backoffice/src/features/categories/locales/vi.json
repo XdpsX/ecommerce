@@ -77,6 +77,15 @@
     "title": "Cấu trúc danh mục",
     "description": "Toàn bộ cây phân cấp. Độ sâu tối đa: {{maxDepth}} cấp.",
     "revision": "Phiên bản cấu trúc {{revision}}",
+    "viewMode": "Hiển thị",
+    "all": "Tất cả danh mục",
+    "effectivelyVisible": "Hiển thị hiệu lực",
+    "editStructure": "Chỉnh sửa cấu trúc",
+    "saveChanges": "Lưu thay đổi",
+    "keyboardHint": "Kéo danh mục lên danh mục khác để tạo danh mục con, hoặc dùng Di chuyển và các nút lên/xuống.",
+    "discardTitle": "Bỏ thay đổi cấu trúc?",
+    "discardDescription": "Các thay đổi phân cấp chưa lưu sẽ bị mất.",
+    "discardChanges": "Bỏ thay đổi",
     "treeLabel": "Cây danh mục",
     "emptyTitle": "Cấu trúc chưa có danh mục",
     "emptyDescription": "Tạo danh mục trước khi sắp xếp cấu trúc."
@@ -123,6 +132,7 @@
     "recoverableUploadDiscardConfirm": "Bạn vẫn có thể tiếp tục xác minh ảnh. Bỏ bản nháp và rời đi?",
     "noParentsFound": "Không tìm thấy danh mục cha phù hợp.",
     "searchingParents": "Đang tìm danh mục cha",
+    "moreParents": "Tải thêm danh mục",
     "clearParentSearch": "Xóa nội dung tìm danh mục cha",
     "parentSearchFailed": "Không thể tìm danh mục. Hãy sửa nội dung tìm kiếm để thử lại.",
     "pendingLeaveConfirm": "Đang lưu danh mục. Nếu rời đi, bạn có thể không thấy kết quả. Bạn vẫn muốn rời đi?",
@@ -133,9 +143,12 @@
     "parentPreview": "Xem trước danh mục mới: {{path}} / {{name}}",
     "rootPreview": "Xem trước danh mục mới: {{name}} ở cấp gốc.",
     "newCategory": "Danh mục mới",
+    "visibilityInactiveHelp": "Chế độ hiển thị được giữ nguyên khi danh mục ngừng hoạt động.",
     "hierarchyUnavailable": "Không tải được giới hạn cây danh mục. Bạn vẫn có thể tạo danh mục gốc; hãy tải lại cây trước khi chọn danh mục cha."
   },
   "image": {
+    "thumbnail": "Ảnh danh mục",
+    "thumbnailAlt": "Ảnh thu nhỏ danh mục",
     "title": "Ảnh danh mục",
     "optional": "Không bắt buộc",
     "helper": "JPEG hoặc PNG · tối đa 5 MiB",
@@ -203,6 +216,7 @@
     "staleProposal": "Cấu trúc đã thay đổi sau khi tạo đề xuất. Hãy xem thứ tự hiện tại và tạo lại đề xuất trước khi xác nhận."
   },
   "delete": {
+    "title": "Xóa danh mục?",
     "confirm": "Xóa “{{name}}”? Không thể hoàn tác. Danh mục có nhánh con hoặc đang được sản phẩm sử dụng có thể bị từ chối."
   },
   "errors": {

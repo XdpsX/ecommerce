@@ -17,6 +17,7 @@ import com.ecommerce.media.asset.application.model.MediaAssetView;
 import com.ecommerce.media.asset.application.model.MediaLifecycleSettings;
 import com.ecommerce.media.asset.application.port.MediaAssetRepository;
 import com.ecommerce.media.asset.application.port.MediaStorage;
+import com.ecommerce.media.asset.application.port.MediaStorage.ImageVariant;
 import com.ecommerce.media.asset.domain.AssetStatus;
 import com.ecommerce.media.asset.domain.MediaAsset;
 
@@ -98,6 +99,10 @@ public class MediaAssetService {
     }
 
     public DownloadLink downloadLink(UUID id) {
+        return downloadLink(id, null);
+    }
+
+    public DownloadLink downloadLink(UUID id, ImageVariant variant) {
         MediaAsset asset = repository.find(id).orElseThrow(() -> notFound());
         if (asset.status() == AssetStatus.DELETED) {
             throw notFound();
@@ -108,7 +113,9 @@ public class MediaAssetService {
         Instant expiry = Instant.ofEpochSecond(
                 clock.instant().plus(settings.downloadLinkTtl()).getEpochSecond());
         try {
-            String url = storage.downloadLink(asset.providerPublicId(), format(asset.mediaType()), expiry);
+            String url = variant == null
+                    ? storage.downloadLink(asset.providerPublicId(), format(asset.mediaType()), expiry)
+                    : storage.variantDownloadLink(asset.providerPublicId(), format(asset.mediaType()), expiry, variant);
             return new DownloadLink(url, expiry);
         } catch (RuntimeException exception) {
             throw MediaException.unavailable();

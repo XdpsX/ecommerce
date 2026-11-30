@@ -1,5 +1,6 @@
 import { mediaApi, useDirectUpload } from '@/features/media'
 import { Button } from '@/shared/components/ui/button'
+import { LoaderCircle, RefreshCw } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -30,10 +31,10 @@ export function CategoryImageField({
     assetId: string
     url?: string
     unavailable?: boolean
-    expiresAt?: string
   }>()
   const [previewRequest, setPreviewRequest] = useState(0)
   const [previewPending, setPreviewPending] = useState(false)
+  const [previewAutoRetryAsset, setPreviewAutoRetryAsset] = useState<string>()
   const [selectedFilename, setSelectedFilename] = useState('')
   const currentAssetId =
     action === 'REMOVE'
@@ -55,7 +56,7 @@ export function CategoryImageField({
     if (!currentAssetId) return
     const controller = new AbortController()
     void mediaApi
-      .downloadLink(currentAssetId, controller.signal)
+      .downloadLink(currentAssetId, controller.signal, 'CATEGORY_PREVIEW')
       .then((result) => {
         if (controller.signal.aborted) return
         const expiresAt = Date.parse(result.expiresAt)
@@ -68,7 +69,6 @@ export function CategoryImageField({
           setPreview({
             assetId: currentAssetId,
             url: result.url,
-            expiresAt: result.expiresAt,
           })
       })
       .catch(() => {
@@ -82,34 +82,15 @@ export function CategoryImageField({
     return () => controller.abort()
   }, [currentAssetId, previewRequest])
 
-  useEffect(() => {
-    if (!preview?.url || !preview.expiresAt) return
-    const expiresAt = Date.parse(preview.expiresAt)
-    if (!Number.isFinite(expiresAt)) return
-    let timeout = 0
-    const expireWhenDue = () => {
-      const remaining = expiresAt - Date.now()
-      if (remaining <= 0) {
-        setPreview({ assetId: preview.assetId, unavailable: true })
-
-        return
-      }
-      timeout = window.setTimeout(
-        expireWhenDue,
-        Math.min(remaining, 2_147_000_000),
-      )
-    }
-    expireWhenDue()
-
-    return () => window.clearTimeout(timeout)
-  }, [preview])
-
   const previewUrl =
     currentAssetId && preview?.assetId === currentAssetId
       ? preview.url
       : undefined
   const previewUnavailable =
     currentAssetId && preview?.assetId === currentAssetId && preview.unavailable
+  const previewIsPending = Boolean(
+    currentAssetId && (previewPending || preview?.assetId !== currentAssetId),
+  )
 
   const chooseFile = async (file: File | undefined) => {
     if (!file) return
@@ -138,43 +119,61 @@ export function CategoryImageField({
             {t('image.helper')}
           </p>
         </div>
-        {previewUrl ? (
-          <img
-            className="size-14 shrink-0 rounded-sm border border-border object-cover"
-            src={previewUrl}
-            alt={t('image.previewAlt')}
-            referrerPolicy="no-referrer"
-            onError={() =>
-              setPreview({ assetId: currentAssetId!, unavailable: true })
-            }
-          />
-        ) : (
-          <div
-            className="grid size-14 shrink-0 place-items-center rounded-sm border border-border bg-muted px-1 text-center text-[0.625rem] text-muted-foreground"
-            aria-label={t('image.placeholder')}
-          >
-            <span>
+        <div
+          className="relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-sm border border-border bg-muted text-muted-foreground"
+          aria-label={t('image.placeholder')}
+        >
+          {previewUrl ? (
+            <img
+              className="size-full object-cover"
+              src={previewUrl}
+              alt={t('image.previewAlt')}
+              referrerPolicy="no-referrer"
+              onError={() => {
+                if (!currentAssetId) return
+                if (previewAutoRetryAsset !== currentAssetId) {
+                  setPreviewAutoRetryAsset(currentAssetId)
+                  setPreviewPending(true)
+                  setPreview({ assetId: currentAssetId })
+                  setPreviewRequest((value) => value + 1)
+
+                  return
+                }
+                setPreview({ assetId: currentAssetId, unavailable: true })
+              }}
+            />
+          ) : previewIsPending ? (
+            <LoaderCircle
+              className="size-4 animate-spin"
+              aria-label={t('image.loadingPreview')}
+              role="status"
+            />
+          ) : (
+            <span className="px-1 text-center text-[0.625rem] leading-tight">
               {previewUnavailable
                 ? t('image.unavailable')
                 : t('image.noPreview')}
             </span>
-            {currentAssetId && previewUnavailable && (
-              <Button
-                variant="secondary"
-                disabled={previewPending}
-                onClick={() => {
-                  setPreviewPending(true)
-                  setPreview({ assetId: currentAssetId })
-                  setPreviewRequest((value) => value + 1)
-                }}
-              >
-                {previewPending
-                  ? t('image.loadingPreview')
-                  : t('image.retryPreview')}
-              </Button>
-            )}
-          </div>
-        )}
+          )}
+          {currentAssetId && previewUnavailable && !previewIsPending && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="icon-xs"
+              className="absolute right-0.5 bottom-0.5"
+              aria-label={t('image.retryPreview')}
+              disabled={previewIsPending}
+              onClick={() => {
+                setPreviewAutoRetryAsset(undefined)
+                setPreviewPending(true)
+                setPreview({ assetId: currentAssetId })
+                setPreviewRequest((value) => value + 1)
+              }}
+            >
+              <RefreshCw aria-hidden="true" />
+            </Button>
+          )}
+        </div>
       </div>
       <input
         ref={input}

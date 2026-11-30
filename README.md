@@ -67,7 +67,19 @@ java "-Duser.timezone=UTC" -jar target/identity-0.0.1-SNAPSHOT.jar --spring.prof
 
 Enter the initial username, display name, password and password confirmation when prompted. The password must contain at least 12 characters and at most 72 UTF-8 bytes. Do not pass it as a command-line argument. The command creates a `SUPER_ADMIN`, stores a password hash and exits without starting HTTP services. Running it again after successful bootstrap makes no changes; it is not a password-reset command. Use a real terminal rather than an IDE output console or redirected input.
 
-Return to the repository root with `Set-Location ../..` before running the root-level commands below. Administrator bootstrap and OAuth client registration are separate steps; follow the [Identity client registration guide](services/identity/README.md#signing-key-and-confidential-client) before signing in through Backoffice.
+### Register the Backoffice OAuth client
+
+This is required before signing in through Backoffice. Administrator bootstrap creates the user account; client registration separately allows the BFF to start and complete OAuth login. Setting `IDENTITY_CLIENT_*` in `.env` does not register the client automatically.
+
+While still in `services/identity`, run in the same interactive terminal:
+
+```powershell
+java "-Duser.timezone=UTC" -jar target/identity-0.0.1-SNAPSHOT.jar --spring.profiles.active=local --identity.command=register-client
+```
+
+Enter and confirm the same secret configured as `BFF_CLIENT_SECRET` in the root `.env`. Before running, check `IDENTITY_CLIENT_ID=backoffice-bff`, `IDENTITY_CLIENT_REDIRECT_URIS=http://localhost:3000/login/oauth2/code/identity` and `IDENTITY_CLIENT_POST_LOGOUT_REDIRECT_URIS=http://localhost:3000/bff/logout/callback`. Successful first-time registration prints `Confidential client registered.` and exits without starting HTTP services. See the [Identity client registration guide](services/identity/README.md#signing-key-and-confidential-client) for existing-client updates and refresh-grant configuration.
+
+After resetting the local Identity database, repeat both administrator bootstrap and client registration; the reset removes both records. Return to the repository root with `Set-Location ../..` before running the root-level commands below, then start the applications and sign in from `http://localhost:3000`.
 
 ## Run Ecommerce from the repository root
 

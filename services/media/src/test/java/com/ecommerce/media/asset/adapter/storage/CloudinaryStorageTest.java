@@ -165,6 +165,24 @@ class CloudinaryStorageTest {
     }
 
     @Test
+    void privateVariantUsesOnlyNamedSignedTransformationAndExpiry() {
+        long expiry = Instant.now().plusSeconds(60).getEpochSecond();
+
+        String link = storage.variantDownloadLink(
+                "media/item-1", "png", Instant.ofEpochSecond(expiry), MediaStorage.ImageVariant.CATEGORY_THUMBNAIL);
+
+        assertThat(link)
+                .startsWith("https://api.cloudinary.com/v1_1/test-cloud/image/download?")
+                .contains("type=authenticated")
+                .contains("public_id=media%2Fitem-1")
+                .contains("transformation=c_limit%2Ch_96%2Cw_96")
+                .contains("expires_at=" + expiry)
+                .contains("api_key=test-key")
+                .contains("signature=");
+        assertThat(link).doesNotContain("test-secret", "c_limit,h_480,w_480");
+    }
+
+    @Test
     void providerTimeoutAndFailureDetailsStaySanitized() {
         delayMillis.set(2_500);
         MediaProperties properties = new MediaProperties();

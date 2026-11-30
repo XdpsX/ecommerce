@@ -2,15 +2,16 @@ import {
   categoryStructureOptions,
   invalidateCategories,
   useCategoryList,
-  useCategoryStructure,
 } from '../api/categories'
+import { CategoryDeleteDialog } from '../components/CategoryDeleteDialog'
 import { CategoryFormDialog } from '../components/CategoryFormDialog'
+import { CategoryImageThumbnail } from '../components/CategoryImageThumbnail'
+import { CategoryParentPicker } from '../components/CategoryParentPicker'
 import type { CategorySearch } from '../model/categorySearch'
 import {
   categoryListParams,
   validateCategorySearch,
 } from '../model/categorySearch'
-import { categoryBreadcrumb } from '../model/categoryTree'
 import { ApiError } from '@/shared/api/client'
 import { deleteCategory, getCategory } from '@/shared/api/generated/backoffice'
 import type { Category } from '@/shared/api/generated/model'
@@ -66,7 +67,6 @@ export function CategoryListPage() {
   const queryClient = useQueryClient()
   const params = categoryListParams(search)
   const categories = useCategoryList(params)
-  const structure = useCategoryStructure()
   const [filterDraft, setFilterDraft] = useState(() => draftFromSearch(search))
   const [filtersOpen, setFiltersOpen] = useState(() =>
     Boolean(
@@ -83,6 +83,8 @@ export function CategoryListPage() {
   const [pageError, setPageError] = useState('')
   const [deletingId, setDeletingId] = useState<string>()
   const [deletePending, setDeletePending] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<Category>()
+  const [deleteError, setDeleteError] = useState('')
 
   useEffect(() => {
     const syncDraftFromHistory = () => {
@@ -194,7 +196,6 @@ export function CategoryListPage() {
 
   const errorStatus =
     categories.error instanceof ApiError ? categories.error.status : 0
-  const nodes = structure.data?.categories ?? []
   const hasListFilters = Boolean(
     search.q ||
     search.status ||
@@ -209,14 +210,13 @@ export function CategoryListPage() {
     search.visibility,
     search.parentId || search.rootId || search.rootsOnly,
   ].filter(Boolean).length
-  const byId = new Map(nodes.map((node) => [node.category.id, node.category]))
   const parentName = (category: Category) => {
     if (!category.parentId) return t('values.root')
-    const parent = byId.get(category.parentId)
+    const breadcrumb = (category as Category & { breadcrumb?: string[] })
+      .breadcrumb
+    if (breadcrumb?.length) return breadcrumb.slice(0, -1).join(' / ')
 
-    return parent
-      ? categoryBreadcrumb(nodes, parent.id).join(' / ')
-      : t('values.parentUnavailable')
+    return t('values.parentUnavailable')
   }
 
   const openEdit = async (id: string) => {
@@ -231,11 +231,12 @@ export function CategoryListPage() {
     }
   }
 
-  const confirmDelete = async (category: Category) => {
-    if (!window.confirm(t('delete.confirm', { name: category.name }))) return
+  const confirmDelete = async () => {
+    if (!deleteTarget) return
+    const category = deleteTarget
     setDeletingId(category.id)
     setDeletePending(true)
-    setPageError('')
+    setDeleteError('')
     try {
       const snapshot = await queryClient.query(categoryStructureOptions())
       await deleteCategory(category.id, {
@@ -243,8 +244,9 @@ export function CategoryListPage() {
         expectedStructureRevision: snapshot.structureRevision,
       })
       await invalidateCategories(queryClient)
+      setDeleteTarget(undefined)
     } catch (error) {
-      setPageError(
+      setDeleteError(
         error instanceof ApiError && error.status === 403
           ? t('errors.forbidden')
           : t('errors.deleteConflict'),
@@ -395,32 +397,23 @@ export function CategoryListPage() {
             </label>
             {(filterDraft.hierarchy === 'parent' ||
               filterDraft.hierarchy === 'subtree') && (
-              <label className={`${filterLabelClass} max-[48rem]:basis-32`}>
-                <span>{t('list.category')}</span>
-                <select
-                  className={filterControlClass}
-                  value={
-                    filterDraft.hierarchy === 'parent'
-                      ? filterDraft.parentId
-                      : filterDraft.rootId
-                  }
-                  onChange={(event) => {
-                    const categoryId = event.currentTarget.value
-                    setFilterDraft((draft) =>
-                      draft.hierarchy === 'parent'
-                        ? { ...draft, parentId: categoryId }
-                        : { ...draft, rootId: categoryId },
-                    )
-                  }}
-                >
-                  <option value="">{t('list.chooseCategory')}</option>
-                  {nodes.map((node) => (
-                    <option key={node.category.id} value={node.category.id}>
-                      {categoryBreadcrumb(nodes, node.category.id).join(' / ')}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <CategoryParentPicker
+                value={
+                  filterDraft.hierarchy === 'parent'
+                    ? filterDraft.parentId
+                    : filterDraft.rootId
+                }
+                categoryName=""
+                allowRoot={false}
+                label={t('list.category')}
+                onChange={(categoryId) =>
+                  setFilterDraft((draft) =>
+                    draft.hierarchy === 'parent'
+                      ? { ...draft, parentId: categoryId }
+                      : { ...draft, rootId: categoryId },
+                  )
+                }
+              />
             )}
             <div className="flex items-end gap-2 pb-0.5">
               <Button type="submit">{t('list.searchAction')}</Button>
@@ -500,6 +493,9 @@ export function CategoryListPage() {
               </caption>
               <thead>
                 <tr>
+                  <th scope="col">
+                    <span className="sr-only">{t('image.title')}</span>
+                  </th>
                   <th
                     scope="col"
                     aria-sort={
@@ -566,6 +562,9 @@ export function CategoryListPage() {
               <tbody>
                 {categories.data.content.map((category) => (
                   <tr key={category.id}>
+                    <td>
+                      <CategoryImageThumbnail assetId={category.imageAssetId} />
+                    </td>
                     <th scope="row">
                       <span className="block">{category.name}</span>
                       <span className="block text-xs font-normal text-muted-foreground">
@@ -602,7 +601,10 @@ export function CategoryListPage() {
                         <Button
                           variant="destructive"
                           disabled={deletePending}
-                          onClick={() => void confirmDelete(category)}
+                          onClick={() => {
+                            setDeleteError('')
+                            setDeleteTarget(category)
+                          }}
                         >
                           {deletingId === category.id
                             ? t('actions.deleting')
@@ -667,8 +669,6 @@ export function CategoryListPage() {
         <CategoryFormDialog
           key={editing?.id ?? 'create'}
           {...(editing ? { category: editing } : {})}
-          nodes={nodes}
-          {...(structure.data ? { maxDepth: structure.data.maxDepth } : {})}
           onClose={() => {
             setCreating(false)
             setEditing(undefined)
@@ -676,6 +676,18 @@ export function CategoryListPage() {
           onSaved={() => void saved()}
         />
       )}
+      <CategoryDeleteDialog
+        open={Boolean(deleteTarget)}
+        categoryName={deleteTarget?.name ?? ''}
+        pending={deletePending}
+        errorMessage={deleteError}
+        onCancel={() => {
+          if (deletePending) return
+          setDeleteError('')
+          setDeleteTarget(undefined)
+        }}
+        onConfirm={() => void confirmDelete()}
+      />
     </section>
   )
 }

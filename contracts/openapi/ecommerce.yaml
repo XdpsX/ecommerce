@@ -65,6 +65,26 @@ paths:
         '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
         '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
         '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+    put:
+      operationId: saveCategoryStructure
+      description: Requires category:write. Applies changed-only parent moves and sibling orders atomically against one structure revision; omission never deletes a category. EFFECTIVELY_VISIBLE orders replace only visible sibling slots, preserving hidden sibling positions and relative order. Moves use explicit visible anchors except an empty projected group, which appends after existing hidden siblings. Concurrent status/visibility changes that invalidate the submitted visible projection return CATEGORY_STRUCTURE_CONFLICT (409).
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StructureBatch' }
+      responses:
+        '200':
+          description: Canonical complete tree after atomic save; no-store.
+          headers: { Cache-Control: { schema: { type: string, const: no-store } } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/Structure' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
   /categories/slug-suggestion:
     get:
       operationId: suggestCategorySlug
@@ -85,6 +105,26 @@ paths:
         '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
         '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
         '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /categories/parent-candidates:
+    get:
+      operationId: findCategoryParentCandidates
+      description: Requires category:read. Returns only server-eligible candidates, ordered by breadcrumb and paginated. q matches category breadcrumb/name; excludeCategoryId removes the category and its descendants and checks destination depth for its full subtree.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: excludeCategoryId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Paginated eligible parent candidates; no-store.
+          headers: { Cache-Control: { schema: { type: string, const: no-store } } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ParentCandidatePage' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
         '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
   /categories/sibling-order:
     put:
@@ -234,7 +274,7 @@ components:
         expectedVersion: { type: integer, minimum: 0 }
     Category:
       type: object
-      required: [id, name, slug, status, visibility, displayOrder, version, structureRevision, createdAt, createdBy, updatedAt, updatedBy, effectivelyVisible]
+      required: [id, name, slug, status, visibility, displayOrder, version, structureRevision, createdAt, createdBy, updatedAt, updatedBy, effectivelyVisible, breadcrumb]
       properties:
         id: { type: string, format: uuid }
         parentId: { type: [string, 'null'], format: uuid }
@@ -252,6 +292,10 @@ components:
         updatedAt: { type: string, format: date-time }
         updatedBy: { type: string, format: uuid }
         effectivelyVisible: { type: boolean }
+        breadcrumb:
+          type: array
+          description: Ordered category names from the root through this category; included on bounded list/detail responses so consumers need not fetch the complete tree for labels.
+          items: { type: string }
     CategoryPage:
       type: object
       required: [content, totalElements, totalPages, number, size]
@@ -261,6 +305,25 @@ components:
         totalPages: { type: integer }
         number: { type: integer }
         size: { type: integer }
+    ParentCandidatePage:
+      type: object
+      required: [content, totalElements, totalPages, number, size]
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/ParentCandidate' } }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+        number: { type: integer }
+        size: { type: integer }
+    ParentCandidate:
+      type: object
+      required: [id, name, breadcrumb, depth, version]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        breadcrumb: { type: array, items: { type: string } }
+        depth: { type: integer, minimum: 1 }
+        version: { type: integer, minimum: 0 }
     Structure:
       type: object
       required: [structureRevision, categories, maxDepth]
@@ -283,3 +346,42 @@ components:
       properties:
         structureRevision: { type: integer }
         category: { oneOf: [{ $ref: '#/components/schemas/Category' }, { type: 'null' }] }
+    StructureBatch:
+      type: object
+      required: [expectedStructureRevision, projection, expectedVersions, moves, orders]
+      additionalProperties: false
+      properties:
+        expectedStructureRevision: { type: integer, minimum: 0 }
+        projection: { type: string, enum: [ALL, EFFECTIVELY_VISIBLE] }
+        expectedVersions:
+          type: array
+          items: { $ref: '#/components/schemas/CategoryVersion' }
+        moves:
+          type: array
+          items: { $ref: '#/components/schemas/StructureMove' }
+        orders:
+          type: array
+          items: { $ref: '#/components/schemas/StructureOrder' }
+    CategoryVersion:
+      type: object
+      required: [categoryId, version]
+      additionalProperties: false
+      properties:
+        categoryId: { type: string, format: uuid }
+        version: { type: integer, minimum: 0 }
+    StructureMove:
+      type: object
+      required: [categoryId]
+      additionalProperties: false
+      properties:
+        categoryId: { type: string, format: uuid }
+        parentId: { type: [string, 'null'], format: uuid }
+        beforeId: { type: [string, 'null'], format: uuid }
+        afterId: { type: [string, 'null'], format: uuid }
+    StructureOrder:
+      type: object
+      required: [orderedIds]
+      additionalProperties: false
+      properties:
+        parentId: { type: [string, 'null'], format: uuid }
+        orderedIds: { type: array, items: { type: string, format: uuid }, uniqueItems: true }

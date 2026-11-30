@@ -115,13 +115,16 @@ describe('Category image field', () => {
   it('shows the placeholder after a signed image URL fails while retaining the saved reference', async () => {
     const onRemove = vi.fn()
     const onKeep = vi.fn()
+    let requests = 0
     server.use(
-      http.post(`*/api/media/admin/media/${savedId}/download-link`, () =>
-        HttpResponse.json({
-          url: 'https://res.cloudinary.com/example/image.png',
+      http.post(`*/api/media/admin/media/${savedId}/download-link`, () => {
+        requests++
+
+        return HttpResponse.json({
+          url: `https://res.cloudinary.com/example/image-${requests}.png`,
           expiresAt: '2099-01-01T00:00:00Z',
-        }),
-      ),
+        })
+      }),
     )
     render(
       <CategoryImageField
@@ -138,8 +141,22 @@ describe('Category image field', () => {
     image.dispatchEvent(new Event('error'))
 
     await waitFor(() =>
+      expect(
+        screen.getByRole('img', { name: 'Current category image' }),
+      ).toHaveAttribute(
+        'src',
+        'https://res.cloudinary.com/example/image-2.png',
+      ),
+    )
+    const refreshedImage = screen.getByRole('img', {
+      name: 'Current category image',
+    })
+    refreshedImage.dispatchEvent(new Event('error'))
+
+    await waitFor(() =>
       expect(screen.getByText('Image preview unavailable')).toBeInTheDocument(),
     )
+    expect(requests).toBe(2)
     expect(onRemove).not.toHaveBeenCalled()
     expect(onKeep).not.toHaveBeenCalled()
     expect(

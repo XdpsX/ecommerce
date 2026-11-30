@@ -26,10 +26,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.ecommerce.api.category.application.model.CategoryView;
 import com.ecommerce.api.category.application.service.CategoryService;
+import com.ecommerce.api.category.application.service.CategoryService.CategoryVersion;
 import com.ecommerce.api.category.application.service.CategoryService.Create;
 import com.ecommerce.api.category.application.service.CategoryService.Move;
 import com.ecommerce.api.category.application.service.CategoryService.Query;
 import com.ecommerce.api.category.application.service.CategoryService.Reorder;
+import com.ecommerce.api.category.application.service.CategoryService.StructureBatch;
+import com.ecommerce.api.category.application.service.CategoryService.StructureMove;
+import com.ecommerce.api.category.application.service.CategoryService.StructureOrder;
 import com.ecommerce.api.category.application.service.CategoryService.Update;
 
 @RestController
@@ -88,9 +92,35 @@ public class CategoryController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.snapshot());
     }
 
+    @PutMapping("/structure")
+    ResponseEntity<CategoryService.Snapshot> saveStructure(
+            @Valid @RequestBody StructureBatchRequest request, JwtAuthenticationToken auth) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(service.saveStructure(
+                        new StructureBatch(
+                                request.expectedStructureRevision(),
+                                request.projection(),
+                                request.expectedVersions(),
+                                request.moves(),
+                                request.orders()),
+                        actor(auth)));
+    }
+
     @GetMapping("/slug-suggestion")
     ResponseEntity<SlugSuggestion> slugSuggestion(@RequestParam @NotBlank @Size(max = 200) String name) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new SlugSuggestion(service.suggest(name)));
+    }
+
+    @GetMapping("/parent-candidates")
+    ResponseEntity<CategoryService.ParentCandidatePage> parentCandidates(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) UUID excludeCategoryId) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(service.parentCandidates(excludeCategoryId, q, page, size));
     }
 
     @GetMapping("/{id}")
@@ -186,6 +216,16 @@ public class CategoryController {
             UUID parentId,
             @NotNull java.util.List<@NotNull UUID> orderedIds,
             @NotNull @PositiveOrZero Long expectedStructureRevision) {}
+
+    public record StructureBatchRequest(
+            @NotNull @PositiveOrZero Long expectedStructureRevision,
+
+            @NotBlank @Pattern(regexp = "ALL|EFFECTIVELY_VISIBLE")
+            String projection,
+
+            @NotNull java.util.List<@Valid CategoryVersion> expectedVersions,
+            @NotNull java.util.List<@Valid StructureMove> moves,
+            @NotNull java.util.List<@Valid StructureOrder> orders) {}
 
     public record SlugSuggestion(String slug) {}
 

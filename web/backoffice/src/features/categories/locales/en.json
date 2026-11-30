@@ -77,6 +77,15 @@
     "title": "Category structure",
     "description": "The complete hierarchy. Maximum depth: {{maxDepth}} levels.",
     "revision": "Structure version {{revision}}",
+    "viewMode": "Show",
+    "all": "All categories",
+    "effectivelyVisible": "Effectively visible",
+    "editStructure": "Edit structure",
+    "saveChanges": "Save changes",
+    "keyboardHint": "Drag a category onto another to make it a child, or use Move and the up/down controls.",
+    "discardTitle": "Discard structure changes?",
+    "discardDescription": "Your unsaved hierarchy changes will be lost.",
+    "discardChanges": "Discard changes",
     "treeLabel": "Category hierarchy",
     "emptyTitle": "The hierarchy is empty",
     "emptyDescription": "Create a category before arranging the structure."
@@ -123,6 +132,7 @@
     "recoverableUploadDiscardConfirm": "Image verification can still be resumed. Discard this draft and leave?",
     "noParentsFound": "No matching parent categories.",
     "searchingParents": "Searching parent categories",
+    "moreParents": "Load more categories",
     "clearParentSearch": "Clear parent category search",
     "parentSearchFailed": "Could not search categories. Edit the query to try again.",
     "pendingLeaveConfirm": "A category save is still in progress. Leaving now may hide its result. Leave anyway?",
@@ -133,9 +143,12 @@
     "parentPreview": "New category preview: {{path}} / {{name}}",
     "rootPreview": "New category preview: {{name}} at the root level.",
     "newCategory": "New category",
+    "visibilityInactiveHelp": "Visibility is preserved while the category is inactive.",
     "hierarchyUnavailable": "The hierarchy limits are unavailable. You can create a root category; retry the hierarchy before choosing a parent."
   },
   "image": {
+    "thumbnail": "Category image",
+    "thumbnailAlt": "Category thumbnail",
     "title": "Category image",
     "optional": "Optional",
     "helper": "JPEG or PNG · up to 5 MiB",
@@ -203,6 +216,7 @@
     "staleProposal": "The hierarchy changed after this proposal was created. Review the current order and rebuild the proposal before confirming."
   },
   "delete": {
+    "title": "Delete category?",
     "confirm": "Delete “{{name}}”? This action cannot be undone. Categories with children or product references may be rejected."
   },
   "errors": {

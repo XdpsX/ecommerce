@@ -129,6 +129,25 @@ paths:
               schema: { $ref: 'ecommerce.yaml#/components/schemas/Structure' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      operationId: saveCategoryStructure
+      description: Unsafe Category structure batch; changed-only operations apply atomically against the supplied structure revision. BFF adds CSRF.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: 'ecommerce.yaml#/components/schemas/StructureBatch' }
+      responses:
+        '200':
+          description: Canonical complete Category tree after atomic save; no-store.
+          content:
+            application/json:
+              schema: { $ref: 'ecommerce.yaml#/components/schemas/Structure' }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
   /api/ecommerce/admin/categories/slug-suggestion:
     get:
       operationId: suggestCategorySlug
@@ -146,6 +165,24 @@ paths:
         '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/ecommerce/admin/categories/parent-candidates:
+    get:
+      operationId: findCategoryParentCandidates
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: excludeCategoryId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Paginated server-eligible category parents; no-store.
+          content:
+            application/json:
+              schema: { $ref: 'ecommerce.yaml#/components/schemas/ParentCandidatePage' }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
   /api/ecommerce/admin/categories/sibling-order:
     put:
       operationId: reorderCategorySiblings
@@ -313,10 +350,11 @@ paths:
   /api/media/admin/media/{id}/download-link:
     post:
       operationId: createMediaDownloadLink
-      description: Unsafe session request for the current or proposed Category image only. No asset lookup. BFF adds CSRF.
+      description: Unsafe session request for the current or proposed Category image only. Optional variant is a server-owned bounded profile; no asset lookup. BFF adds CSRF.
       x-csrf-protected: true
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: variant, in: query, required: false, schema: { type: string, enum: [CATEGORY_THUMBNAIL, CATEGORY_PREVIEW] } }
       responses:
         '200':
           description: Short-lived private preview URL; no-store. Never persist or log it.

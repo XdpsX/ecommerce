@@ -25,7 +25,28 @@ class EcommerceOpenApiContractTest {
 
         assertThat(api).isNotNull();
         assertThat(api.getPaths().keySet())
-                .contains("/categories", "/categories/{id}", "/categories/{id}/move", "/categories/sibling-order");
+                .contains(
+                        "/categories",
+                        "/categories/{id}",
+                        "/categories/{id}/move",
+                        "/categories/sibling-order",
+                        "/categories/structure");
+        assertThat(api.getPaths().get("/categories/structure").getPut().getRequestBody())
+                .isNotNull();
+        Object structureProperties = api.getPaths()
+                .get("/categories/structure")
+                .getPut()
+                .getResponses()
+                .get("200")
+                .getContent()
+                .get("application/json")
+                .getSchema()
+                .getProperties();
+        assertThat(structureProperties).isInstanceOf(Map.class);
+        assertThat(((Map<?, ?>) structureProperties).containsKey("structureRevision"))
+                .isTrue();
+        assertThat(((Map<?, ?>) structureProperties).containsKey("maxDepth")).isTrue();
+        assertThat(((Map<?, ?>) structureProperties).containsKey("categories")).isTrue();
         var move = api.getPaths()
                 .get("/categories/{id}/move")
                 .getPost()

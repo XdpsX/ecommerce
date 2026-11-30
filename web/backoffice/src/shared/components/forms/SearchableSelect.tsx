@@ -85,12 +85,14 @@ export function SearchableSelect({
       <Combobox.Label className="text-sm font-medium">{label}</Combobox.Label>
       <Combobox.Trigger
         ref={triggerRef}
-        className="flex min-h-10 w-full items-center justify-between gap-3 rounded-md border border-input bg-background px-3 py-2 text-left text-foreground aria-invalid:border-destructive"
+        className="flex min-h-10 w-full min-w-0 items-center justify-between gap-3 rounded-md border border-input bg-background py-2 pr-3 pl-3 text-left text-foreground aria-invalid:border-destructive"
         aria-invalid={invalid}
         aria-describedby={describedBy}
       >
-        <Combobox.Value placeholder={placeholder} />
-        <ChevronDown aria-hidden="true" />
+        <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
+          <Combobox.Value placeholder={placeholder} />
+        </span>
+        <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
       </Combobox.Trigger>
       <Combobox.Portal container={portalContainer ?? undefined}>
         <Combobox.Positioner
