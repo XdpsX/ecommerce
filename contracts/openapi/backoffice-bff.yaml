@@ -73,6 +73,120 @@ paths:
         - { name: state, in: query, required: true, schema: { type: string, minLength: 43, maxLength: 43 } }
       responses:
         '303': { description: Correlated callback redirects to the public sign-in screen; invalid/replayed state redirects with an unconfirmed status. }
+  /api/ecommerce/admin/brands:
+    get:
+      operationId: listBrands
+      description: Requires a session and Brand read permission; upstream 403 remains a permission denial. Results are not cached.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: status, in: query, schema: { $ref: 'ecommerce.yaml#/components/schemas/Status' } }
+        - { name: visibility, in: query, schema: { $ref: 'ecommerce.yaml#/components/schemas/Visibility' } }
+        - { name: sortBy, in: query, schema: { type: string, enum: [createdAt, updatedAt, name], default: createdAt } }
+        - { name: sortDirection, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
+      responses:
+        '200':
+          description: Server-sorted, paginated brands; no-store.
+          content:
+            application/json:
+              schema: { $ref: 'ecommerce.yaml#/components/schemas/BrandPage' }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createBrand
+      description: Unsafe session request; requires Brand write permission. BFF adds CSRF.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: 'ecommerce.yaml#/components/schemas/CreateBrand' }
+      responses:
+        '201':
+          description: Created brand; no-store.
+          headers: { Location: { schema: { type: string, format: uri-reference } } }
+          content:
+            application/json:
+              schema: { $ref: 'ecommerce.yaml#/components/schemas/Brand' }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/admin/brands/slug-suggestion:
+    get:
+      operationId: suggestBrandSlug
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 100 } }
+      responses:
+        '200':
+          description: Unreserved slug suggestion.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [slug]
+                properties: { slug: { type: string, maxLength: 100 } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          $ref: 'common/problem.yaml#/components/responses/Conflict'
+          description: BRAND_SLUG_SUGGESTION_UNAVAILABLE when all 101 bounded candidates are occupied.
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/admin/brands/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getBrand
+      responses:
+        '200':
+          description: Brand detail; no-store.
+          content:
+            application/json:
+              schema: { $ref: 'ecommerce.yaml#/components/schemas/Brand' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    put:
+      operationId: updateBrand
+      description: Unsafe full metadata replacement; requires entity version. BFF adds CSRF.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: 'ecommerce.yaml#/components/schemas/UpdateBrand' }
+      responses:
+        '200':
+          description: Updated brand; no-store.
+          content:
+            application/json:
+              schema: { $ref: 'ecommerce.yaml#/components/schemas/Brand' }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      operationId: deleteBrand
+      description: Unsafe session request; requires entity version. BFF adds CSRF.
+      x-csrf-protected: true
+      parameters:
+        - { name: expectedVersion, in: query, required: true, schema: { type: integer, minimum: 0 } }
+      responses:
+        '204': { description: Deleted; no-store. }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/ecommerce/admin/categories:
     get:
       operationId: listCategories
@@ -350,7 +464,7 @@ paths:
   /api/media/admin/media/{id}/download-link:
     post:
       operationId: createMediaDownloadLink
-      description: Unsafe session request for the current or proposed Category image only. Optional variant is a server-owned bounded profile; no asset lookup. BFF adds CSRF.
+      description: Unsafe session request for a current or proposed Category image or Brand logo. Optional variant is a server-owned bounded profile; no asset lookup. BFF adds CSRF.
       x-csrf-protected: true
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -382,13 +496,18 @@ components:
       content:
         application/problem+json:
           schema: { $ref: 'common/problem.yaml#/components/schemas/Problem' }
+    ForbiddenOrCsrfInvalid:
+      description: Authenticated session lacks upstream permission (FORBIDDEN), or the unsafe request has a missing or invalid CSRF token (CSRF_INVALID). Does not log out.
+      content:
+        application/problem+json:
+          schema: { $ref: 'common/problem.yaml#/components/schemas/Problem' }
     CsrfInvalid:
       description: Missing or invalid CSRF token; code CSRF_INVALID. Never replay automatically.
       content:
         application/problem+json:
           schema: { $ref: 'common/problem.yaml#/components/schemas/Problem' }
     Unavailable:
-      description: Session infrastructure unavailable; code SERVICE_UNAVAILABLE.
+      description: Session infrastructure or an upstream API is unavailable; code SERVICE_UNAVAILABLE.
       content:
         application/problem+json:
           schema: { $ref: 'common/problem.yaml#/components/schemas/Problem' }
