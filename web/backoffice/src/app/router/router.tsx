@@ -1,3 +1,4 @@
+import { BrandRoute } from './BrandRoutes'
 import { CategoryListRoute, CategoryStructureRoute } from './CategoryRoutes'
 import { NotFound, RouteError } from './RouteStates'
 import { createAppHistory } from '@/app/config/router'
@@ -5,6 +6,7 @@ import { RequireAuth } from '@/app/guards/RequireAuth'
 import { RequireGuest } from '@/app/guards/RequireGuest'
 import { AppShell } from '@/app/layout/AppShell'
 import { LoginPage } from '@/features/auth/pages/LoginPage'
+import { validateBrandSearch } from '@/features/brands/model/brandSearch'
 import { validateCategorySearch } from '@/features/categories/model/categorySearch'
 import { HomePage } from '@/features/home/pages/HomePage'
 import { getSafeReturnPath } from '@/shared/lib/returnPath'
@@ -71,10 +73,19 @@ const categoryStructureRoute = createRoute({
   component: CategoryStructureRoute,
 })
 
+const brandRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/brands',
+  validateSearch: (search: Record<string, unknown>) =>
+    validateBrandSearch(search),
+  component: BrandRoute,
+})
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   categoryListRoute,
   categoryStructureRoute,
+  brandRoute,
   loginRoute,
 ])
 

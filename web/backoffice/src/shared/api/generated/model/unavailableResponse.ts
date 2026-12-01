@@ -8,6 +8,6 @@
 import type { Problem } from './problem'
 
 /**
- * Session infrastructure unavailable; code SERVICE_UNAVAILABLE.
+ * Session infrastructure or an upstream API is unavailable; code SERVICE_UNAVAILABLE.
  */
 export type UnavailableResponse = Problem

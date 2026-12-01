@@ -6,9 +6,9 @@ Implement the authenticated `/brands` list and one shared Create/Edit side drawe
 
 - Request: https://github.com/XdpsX/ecommerce/issues/33 (no comments at inspection).
 - Target: `phase/2-catalog-management`.
-- Inspected working branch: `feat/33-brand-management-backoffice-draft`, clean; HEAD and local phase ref both `49d50fed9c5a9e833f046e3d7cdcb931a8231aa2`.
+- Revision baseline (2026-12-01): working branch `feat/33-brand-management-backoffice-draft` was clean at `0d730ba35a5f550b882595d5844760f510b7e7f2` (`docs: add issue 33 plan`). Its parent and local phase ref are `49d50fed9c5a9e833f046e3d7cdcb931a8231aa2`. Read-only `git ls-remote --heads origin refs/heads/phase/2-catalog-management` confirmed that same remote phase SHA. Recheck freshness immediately before implementation; do not switch, merge or rebase implicitly.
 - Dependency #32 is merged via PR #34: https://github.com/XdpsX/ecommerce/pull/34. No dependency cherry-pick or branch mutation is needed for planning. Recheck phase head before implementation if it advances.
-- Important scope correction: issue #33 says name/slug 200, but merged #32 deliberately implements **100**. Recommend name 1–100 Unicode code points after trim/NFC, slug max 100 ASCII characters, description max 4000; search q remains max 200. The issue explicitly directs using the actual merged contract. Do not expand the backend as part of this UI CR.
+- Approved source of truth: issue #33 says name/slug 200, but merged #32 deliberately implements **100**. Use name 1–100 Unicode code points after trim/NFC, slug max 100 lowercase ASCII URL-safe characters matching `^[a-z0-9]+(-[a-z0-9]+)*$`, description max 4000 (backend counts code points), and search q max 200. Retain actual backend error codes and bounded non-reserving slug suggestions (base plus suffixes -1 through -100). Do not expand or modify the backend to match the outdated issue limits.
 - Default state: INACTIVE + PRIVATE. Status and Visibility are independently editable, including PUBLIC while INACTIVE; effective visibility is ACTIVE AND PUBLIC. Explain this in localized field help. No Product cascade.
 
 ## Evidence and current gaps
@@ -51,6 +51,42 @@ Paths below are relative to repository root.
 
 ## Meaningful tests and commands
 
+The approved clarifications below are required acceptance criteria for the ordered implementation above, not optional follow-ups.
+
+### Media extraction and logo presentation
+
+- Extract only reusable image field/thumbnail behavior into the Media feature. Components must not depend on Brand/Category business rules, drafts or mutation payload types. Caller-owned copy, IDs and presentation props preserve Category text, accessibility, cropping behavior and regression coverage. Brand/Category KEEP/SET/REMOVE state and request mapping remain in their owning feature.
+- Brand logo thumbnails and previews use contain-style rendering (`object-contain`) to preserve the entire logo and its aspect ratio. Do not globally change Category's existing cover-style rendering. No generic CRUD/catalog editor abstraction, asset library/selection, manual UUID entry or automatic asset deletion.
+- Actual provider transformation inspection: `services/media/src/main/java/com/ecommerce/media/asset/application/port/MediaStorage.java` defines CATEGORY_THUMBNAIL as `c_limit,h_96,w_96` and CATEGORY_PREVIEW as `c_limit,h_480,w_480`. `asset/adapter/storage/CloudinaryStorage.java#variantDownloadLink` signs and sends `variant.transformation()` unchanged to the authenticated download endpoint. These are aspect-preserving bounded limit transformations, with no crop/fill stage in the inspected path. Existing `CloudinaryStorageTest` checks the encoded thumbnail transformation. Reuse both profiles; no Media backend expansion is indicated by source inspection.
+- Source inspection is not real provider verification. Check wide/tall logos with recognizable edges when the provider is available. If runtime transformations crop content, report the limitation and propose the smallest compatible fix before expanding backend scope.
+
+### Slug lifecycle and submitted snapshot
+
+- On create, continue automatic debounced suggestions until manual slug input. Provide an explicit localized Regenerate action; invoking it explicitly resumes suggestion mode for the current name, with subsequent manual edits taking precedence. Regeneration on edit is an explicit administrator action; a name change alone never replaces the saved slug.
+- Empty create slug is allowed and omitted from the request, with EN/VI help explaining backend generation. Failed/exhausted suggestions leave manual input available; suggestions never reserve uniqueness.
+- At mutation start, snapshot the draft, logo intent, base/version and request payload. Freeze automatic suggestion application, cancel/invalidate outstanding suggestion generations, and disable regeneration while submitting or recovering an uncertain/version-conflict mutation. Ignore responses even if cancellation is ineffective. UI editing after recovery must not mutate the submitted snapshot used for comparison/reconciliation.
+- Suggestions must never modify the submitted draft or a draft in mutation recovery. Resume suggestion behavior only after an explicit return to ordinary create editing; invalidate old generations again. Always derive a new snapshot from current reviewed values for each explicit submission.
+
+### Availability and reviewed full-PUT conflict recovery
+
+- Keep Status and Visibility independently editable, including INACTIVE + PUBLIC. Explain that effective storefront eligibility requires ACTIVE + PUBLIC; do not introduce another editable visibility field.
+- Preserve base, submitted snapshot, current editable draft and separately fetched latest record. Show actual values for name, slug, description, status, visibility and logo intent. Clearly mark latest changes that the current full metadata PUT would overwrite. A changed-field label alone is insufficient.
+- After reviewing differences, the administrator can continue editing; recompute overwrite warnings against the displayed latest values. Resubmit only by explicit reviewed action using that displayed latest version. Do not silently rebase the baseline/expectedVersion, auto-resubmit, or introduce a generic three-way merge engine. A subsequent conflict requires another latest fetch/review.
+- Logo is an operation intent: KEEP preserves the logo on the latest server record at resubmission, even when its asset ID differs from the original base. Send KEEP without logoAssetId; never convert it to SET using the old asset ID. SET/REMOVE must explicitly warn when they would replace/remove a concurrently changed logo. Describe KEEP's result using the latest logo in the comparison.
+- Required example: base description D0/logo L0; administrator A edits only name, administrator B saves description D1/logo L1. After conflict, A sees D0/D1/draft description values and an explicit warning that full PUT would restore D0. A may edit description to D1 before reviewed resubmission. With KEEP, L1 survives; description is preserved only if A chooses D1 (or A explicitly reviews overwriting it). Never silently claim that a name-only edit preserves all other metadata.
+
+### Uncertain writes and targeted regression coverage
+
+- For uncertain create, offer an explicit read-only search using the submitted snapshot's name or slug while preserving the draft and recovery state. A matching record is only a candidate, not proof that this request created it; no match does not prove failure. Do not label an uncertain write definitely failed/successful, emit a success toast based on similarity, or automatically replay it. Keep idempotency API changes out of scope.
+- Add focused tests with wide/tall logos for contain presentation in both thumbnail and preview, with Category presentation unchanged. Component checks establish configured presentation; real browser/provider checks establish actual visual output and must be reported separately.
+- Add deferred-response tests where a suggestion resolves during submit and during version/uncertain recovery, including an ineffective cancellation mock. Assert unchanged submitted payload/snapshot and recovery draft. Cover explicit regeneration, manual override, empty-create help and stable edit slug.
+- Add full PUT conflict tests for another administrator's description/logo changes while the current administrator edits only name: visible overwrite warnings, continued editing, explicit latest-version resubmission, KEEP preserving latest logo, SET/REMOVE intent warnings, and repeated conflicts. Add uncertain-create name/slug lookup tests preserving draft and showing ambiguity without replay or false success.
+- Retain session-generation isolation, authorization, cancellation, navigation/upload guards, Category regression checks, fixture-only Product in-use handling, generated-client drift, format, lint, test and build. Distinguish all mocked Media results from real provider checks.
+
+### Revision status
+
+All requested minor changes are incorporated. The plan is ready for `$cr-implement` with no known blocking design decision, subject to a fresh phase-head check at implementation start. This revision authorizes only editing `.temps/33-plan.md`; application implementation, Git mutations and PR creation remain deferred. The supplied `cr-implement` skill describes the future execution/handoff requirements and does not override this explicit scope limit.
+
 Colocate focused Vitest/RTL/MSW tests with Brands, with shared mock fixtures only when reusable:
 
 - URL/query behavior: defaults/invalid input, search by name/slug, AND filters, sort/pagination, Search/Enter, page reset, history navigation, last-page deletion correction; loading/empty/error/403 states and placeholder isolation.
@@ -85,4 +121,4 @@ Manually verify real browser → BFF → Identity/Ecommerce: renewed permissions
 - Full metadata PUT can overwrite latest fields after reviewed resubmission; show concrete differences and require explicit intent. No silent version rebasing.
 - Request timeout/cancellation cannot establish write failure. Keep reconciliation/user intent explicit; server idempotency would be a separate contract change.
 - Signed Media links are short-lived bearer capabilities; keep them in bounded transient state only, with bounded refresh/fallback and no logging.
-- This pass performs source/contract/history inspection only. No application checks, generators, formatter, service startup, backend mutation or provider operation ran. Only this ignored local plan artifact is written; no application source or Git state is changed.
+- This revision performs source/contract/history inspection and a read-only remote phase-head check only. No application tests, generators, formatter, service startup, backend mutation or provider operation ran. Only the explicitly requested `.temps/33-plan.md` is edited; no application source, other plan artifact, branch, index, commit, push or PR is changed. This file is already tracked by the user's existing plan commit; no relocation is performed in this revision.

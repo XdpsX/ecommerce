@@ -1,5 +1,7 @@
 import authEn from '@/features/auth/locales/en.json'
 import authVi from '@/features/auth/locales/vi.json'
+import brandsEn from '@/features/brands/locales/en.json'
+import brandsVi from '@/features/brands/locales/vi.json'
 import categoriesEn from '@/features/categories/locales/en.json'
 import categoriesVi from '@/features/categories/locales/vi.json'
 import homeEn from '@/features/home/locales/en.json'
@@ -19,12 +21,14 @@ const resources = {
     auth: authEn,
     home: homeEn,
     categories: categoriesEn,
+    brands: brandsEn,
   },
   vi: {
     common: commonVi,
     auth: authVi,
     home: homeVi,
     categories: categoriesVi,
+    brands: brandsVi,
   },
 } as const
 
@@ -69,7 +73,7 @@ void i18n.use(initReactI18next).init({
   lng: readStoredLanguage(),
   fallbackLng: 'en',
   defaultNS: 'common',
-  ns: ['common', 'auth', 'home', 'categories'],
+  ns: ['common', 'auth', 'home', 'categories', 'brands'],
   interpolation: { escapeValue: false },
 })
 
