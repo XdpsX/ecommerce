@@ -25,6 +25,7 @@ import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
+import com.ecommerce.api.brand.application.exception.BrandException;
 import com.ecommerce.api.category.application.exception.CategoryException;
 
 @RestControllerAdvice
@@ -43,20 +44,39 @@ public class GlobalExceptionHandler {
         return response(problem, new HttpHeaders());
     }
 
+    @ExceptionHandler(BrandException.class)
+    ResponseEntity<Object> brand(BrandException exception, WebRequest request) {
+        HttpStatus status = switch (exception.kind()) {
+            case BAD_REQUEST -> HttpStatus.BAD_REQUEST;
+            case BRAND_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case BRAND_NAME_CONFLICT, BRAND_SLUG_CONFLICT, BRAND_VERSION_CONFLICT, BRAND_SLUG_SUGGESTION_UNAVAILABLE ->
+                HttpStatus.CONFLICT;
+        };
+        return response(
+                ApiProblems.create(status, exception.code(), exception.getMessage(), path(request)), new HttpHeaders());
+    }
+
     @ExceptionHandler({DataIntegrityViolationException.class, ObjectOptimisticLockingFailureException.class})
-    ResponseEntity<Object> categoryPersistenceConflict(RuntimeException exception, WebRequest request) {
-        if (!path(request).contains("/api/admin/categories")) throw exception;
+    ResponseEntity<Object> persistenceConflict(RuntimeException exception, WebRequest request) {
+        String requestPath = path(request);
+        boolean categoryPath = requestPath.contains("/api/admin/categories");
+        boolean brandPath = requestPath.contains("/api/admin/brands");
+        if (!categoryPath && !brandPath) throw exception;
         String code;
         if (exception instanceof ObjectOptimisticLockingFailureException) {
-            code = "CATEGORY_VERSION_CONFLICT";
+            code = categoryPath ? "CATEGORY_VERSION_CONFLICT" : "BRAND_VERSION_CONFLICT";
         } else {
             String constraint = constraintName(exception);
-            if (constraint.equals("categories_slug_unique")) {
+            if (categoryPath && constraint.equals("categories_slug_unique")) {
                 code = "CATEGORY_SLUG_CONFLICT";
-            } else if (constraint.equals("categories_sibling_order_unique")) {
+            } else if (categoryPath && constraint.equals("categories_sibling_order_unique")) {
                 code = "CATEGORY_STRUCTURE_CONFLICT";
+            } else if (brandPath && constraint.equals("brands_name_unique")) {
+                code = "BRAND_NAME_CONFLICT";
+            } else if (brandPath && constraint.equals("brands_slug_unique")) {
+                code = "BRAND_SLUG_CONFLICT";
             } else {
-                LOGGER.log(System.Logger.Level.ERROR, "Unexpected Category persistence constraint: " + constraint);
+                LOGGER.log(System.Logger.Level.ERROR, "Unexpected persistence constraint: " + constraint);
                 return response(
                         ApiProblems.generic(HttpStatus.INTERNAL_SERVER_ERROR, path(request)), new HttpHeaders());
             }
@@ -64,7 +84,9 @@ public class GlobalExceptionHandler {
         ProblemDetail problem = ApiProblems.create(
                 HttpStatus.CONFLICT,
                 code,
-                "The category conflicts with a concurrent or existing value.",
+                brandPath
+                        ? "The Brand conflicts with a concurrent or existing value."
+                        : "The category conflicts with a concurrent or existing value.",
                 path(request));
         return response(problem, new HttpHeaders());
     }
@@ -89,6 +111,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     ResponseEntity<Object> unexpected(Exception exception, WebRequest request) throws Exception {
         if (!isApi(request)) throw exception;
+        if (path(request).contains("/api/admin/brands") && isOptimisticFailure(exception)) {
+            return response(
+                    ApiProblems.create(
+                            HttpStatus.CONFLICT, "BRAND_VERSION_CONFLICT", "The Brand has changed.", path(request)),
+                    new HttpHeaders());
+        }
         if (exception instanceof ErrorResponse error) {
             return response(
                     ApiProblems.generic(HttpStatus.valueOf(error.getStatusCode().value()), path(request)),
@@ -101,6 +129,21 @@ public class GlobalExceptionHandler {
                 System.Logger.Level.ERROR,
                 "Unexpected API exception: " + exception.getClass().getName());
         return response(ApiProblems.generic(HttpStatus.INTERNAL_SERVER_ERROR, path(request)), new HttpHeaders());
+    }
+
+    private static boolean isOptimisticFailure(Throwable exception) {
+        Throwable current = exception;
+        while (current != null) {
+            String failureType = current.getClass().getSimpleName();
+            if (current instanceof ObjectOptimisticLockingFailureException
+                    || current instanceof org.hibernate.StaleObjectStateException
+                    || failureType.equals("OptimisticLockException")
+                    || failureType.equals("OptimisticEntityLockException")) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -4,14 +4,107 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import com.ecommerce.api.brand.application.model.BrandData;
+import com.ecommerce.api.brand.application.model.BrandFilter;
+import com.ecommerce.api.brand.application.model.BrandPageData;
+import com.ecommerce.api.brand.application.port.BrandPersistence;
+import com.ecommerce.api.brand.application.service.BrandService;
+
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.parser.OpenAPIV3Parser;
 import io.swagger.v3.parser.core.models.ParseOptions;
 
 class EcommerceOpenApiContractTest {
+    @Test
+    void parsesBrandContractLimitsSecurityAndOptimisticMutationRequirements() {
+        Path contract = Path.of("../../contracts/openapi/ecommerce.yaml")
+                .toAbsolutePath()
+                .normalize();
+        ParseOptions options = new ParseOptions();
+        options.setResolve(true);
+        options.setResolveFully(true);
+        OpenAPI api = new OpenAPIV3Parser().read(contract.toUri().toString(), null, options);
+
+        assertThat(api).isNotNull();
+        assertThat(api.getPaths().keySet()).contains("/brands", "/brands/slug-suggestion", "/brands/{id}");
+        var brands = api.getPaths().get("/brands");
+        assertThat(brands.getGet().getOperationId()).isEqualTo("listBrands");
+        assertThat(brands.getPost().getOperationId()).isEqualTo("createBrand");
+        assertThat(brands.getGet().getSecurity()).isNotEmpty();
+        assertThat(brands.getPost().getResponses().get("201").getHeaders()).containsKey("Location");
+
+        var schemas = api.getComponents().getSchemas();
+        var create = schemas.get("CreateBrand");
+        assertThat(create.getRequired()).contains("name");
+        assertThat(((Schema<?>) create.getProperties().get("name")).getMaxLength())
+                .isEqualTo(100);
+        assertThat(((Schema<?>) create.getProperties().get("slug")).getMaxLength())
+                .isEqualTo(100);
+        Schema<?> slugSchema = (Schema<?>) create.getProperties().get("slug");
+        assertThat(slugSchema.getAnyOf()).hasSize(2);
+        BrandPersistence captureCreate = new BrandPersistence() {
+            @Override
+            public BrandPageData findPage(BrandFilter filter, int page, int size) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public Optional<BrandData> findById(UUID id) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public BrandData save(BrandData brand) {
+                return new BrandData(
+                        brand.id(),
+                        brand.name(),
+                        brand.slug(),
+                        brand.description(),
+                        brand.logoAssetId(),
+                        brand.status(),
+                        brand.visibility(),
+                        0L,
+                        brand.createdAt(),
+                        brand.createdBy(),
+                        brand.updatedAt(),
+                        brand.updatedBy());
+            }
+
+            @Override
+            public void delete(BrandData brand) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public Set<String> findExistingSlugs(java.util.List<String> slugs) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        var emptySlugSchema = slugSchema.getAnyOf().get(1);
+        assertThat(emptySlugSchema.getMaxLength()).isZero();
+        assertThat(new BrandService(captureCreate)
+                        .create(new BrandService.Create("Acme", "", null, null, null, null), UUID.randomUUID())
+                        .slug())
+                .isEqualTo("acme");
+        assertThat(schemas.get("UpdateBrand").getRequired())
+                .contains("name", "slug", "status", "visibility", "expectedVersion");
+        assertThat(((Schema<?>) schemas.get("UpdateBrand").getProperties().get("expectedVersion")).getMinimum())
+                .isEqualTo(java.math.BigDecimal.ZERO);
+        assertThat(schemas.get("Brand").getProperties()).containsKey("effectivelyVisible");
+        assertThat(schemas.get("BrandPage").getProperties()).containsKey("totalElements");
+        assertThat(api.getPaths().get("/brands/{id}").getPut().getDescription())
+                .contains("unchanged requests", "optimistic version");
+        assertThat(api.getPaths().get("/brands/slug-suggestion").getGet().getDescription())
+                .contains("-100", "never reserved");
+    }
+
     @Test
     void parsesCategoryContractAndDeclaresStructuralResponsesAndEffectiveVisibility() {
         Path contract = Path.of("../../contracts/openapi/ecommerce.yaml")

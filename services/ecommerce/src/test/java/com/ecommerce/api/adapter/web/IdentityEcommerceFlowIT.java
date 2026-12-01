@@ -51,6 +51,7 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jwt.SignedJWT;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -109,7 +110,14 @@ class IdentityEcommerceFlowIT {
     @Test
     void realIdentityAuthorizationCodeTokenIsValidatedAndPermissionChangesApplyToNewTokens() throws Exception {
         String firstToken = authorizeAndExchange();
+        var firstClaims = SignedJWT.parse(firstToken).getJWTClaimsSet();
+        assertThat(firstClaims.getAudience()).contains("ecommerce-api");
+        assertThat(firstClaims.getStringListClaim("permissions"))
+                .contains("brand:read", "brand:write", "brand:delete")
+                .noneMatch(permission -> permission.startsWith("media:"));
         mvc.perform(get("/api/test/security-probe").header("Authorization", "Bearer " + firstToken))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/admin/brands").header("Authorization", "Bearer " + firstToken))
                 .andExpect(status().isOk());
 
         try (Connection connection = DriverManager.getConnection(jdbcUrl, dbUsername, dbPassword);
@@ -118,10 +126,18 @@ class IdentityEcommerceFlowIT {
             statement.setObject(1, superAdminRoleId);
             statement.setObject(2, testPermissionId);
             statement.executeUpdate();
+            try (PreparedStatement brandGrant = connection.prepareStatement(
+                    "DELETE FROM role_permissions WHERE role_id = ? AND permission_id = "
+                            + "(SELECT id FROM permissions WHERE code = 'brand:read' AND audience = 'ecommerce-api')")) {
+                brandGrant.setObject(1, superAdminRoleId);
+                assertThat(brandGrant.executeUpdate()).isEqualTo(1);
+            }
         }
 
         String nextToken = authorizeAndExchange();
         mvc.perform(get("/api/test/security-probe").header("Authorization", "Bearer " + nextToken))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/brands").header("Authorization", "Bearer " + nextToken))
                 .andExpect(status().isForbidden());
     }
 

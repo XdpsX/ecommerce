@@ -1,6 +1,7 @@
 package com.ecommerce.api.adapter.web;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -144,6 +145,112 @@ class ResourceServerSecurityIT {
                                 "Authorization",
                                 "Bearer " + token(ISSUER, "ecommerce-api", List.of(), "ecommerce.api")))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void brandRoutesRequireExactAudienceScopedPermissions() throws Exception {
+        String read = "Bearer " + token(ISSUER, "ecommerce-api", List.of("brand:read"), "ecommerce.api");
+        String wrongPermission = "Bearer " + token(ISSUER, "ecommerce-api", List.of("category:read"), "ecommerce.api");
+        String wrongScope = "Bearer " + token(ISSUER, "ecommerce-api", List.of("brand:read"), "identity.admin");
+        mvc.perform(get("/api/admin/brands").header("Authorization", read))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"));
+        mvc.perform(get("/api/admin/brands").header("Authorization", wrongPermission))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/brands").header("Authorization", wrongScope))
+                .andExpect(status().isForbidden());
+
+        String actor = UUID.randomUUID().toString();
+        String write = "Bearer " + token(ISSUER, "ecommerce-api", List.of("brand:write"), "ecommerce.api", actor);
+        String name = "Authorization Brand " + UUID.randomUUID();
+        var created = mvc.perform(post("/api/admin/brands")
+                        .header("Authorization", write)
+                        .contentType("application/json")
+                        .content("{\"name\":\"" + name
+                                + "\",\"id\":\"00000000-0000-0000-0000-000000000001\",\"version\":99"
+                                + ",\"createdBy\":\"00000000-0000-0000-0000-000000000002\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().exists("Location"))
+                .andExpect(jsonPath("$.createdBy").value(actor))
+                .andExpect(jsonPath("$.version").value(0))
+                .andReturn();
+        String id = jsonValue(created, "$.id");
+        String slug = jsonValue(created, "$.slug");
+        String version = jsonValue(created, "$.version");
+        mvc.perform(put("/api/admin/brands/" + id)
+                        .header("Authorization", write)
+                        .contentType("application/json")
+                        .content("{\"name\":\"" + name + "\",\"slug\":\"" + slug
+                                + "\",\"description\":null,\"logoAction\":\"KEEP\","
+                                + "\"status\":\"INACTIVE\",\"visibility\":\"PRIVATE\","
+                                + "\"expectedVersion\":" + version + "}"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.version").value(0))
+                .andExpect(jsonPath("$.createdBy").value(actor));
+        mvc.perform(delete("/api/admin/brands/" + id)
+                        .param("expectedVersion", version)
+                        .header("Authorization", write))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/api/admin/brands/" + id)
+                        .header("Authorization", write)
+                        .contentType("application/json")
+                        .content("{\"name\":\"Authorization Brand Updated\",\"slug\":\"" + slug
+                                + "\",\"description\":null,\"logoAction\":\"KEEP\","
+                                + "\"status\":\"INACTIVE\",\"visibility\":\"PRIVATE\","
+                                + "\"expectedVersion\":" + version + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1));
+        mvc.perform(put("/api/admin/brands/" + id)
+                        .header("Authorization", write)
+                        .contentType("application/json")
+                        .content("{\"name\":\"Authorization Brand Stale\",\"slug\":\"" + slug
+                                + "\",\"description\":null,\"logoAction\":\"KEEP\","
+                                + "\"status\":\"INACTIVE\",\"visibility\":\"PRIVATE\","
+                                + "\"expectedVersion\":" + version + "}"))
+                .andExpect(status().isConflict())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("BRAND_VERSION_CONFLICT"));
+        String delete = "Bearer " + token(ISSUER, "ecommerce-api", List.of("brand:delete"), "ecommerce.api");
+        mvc.perform(delete("/api/admin/brands/" + id)
+                        .param("expectedVersion", "1")
+                        .header("Authorization", delete))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Cache-Control", "no-store"));
+    }
+
+    @Test
+    void brandApiMapsValidationMissingAndKnownUniqueConstraintsToNoStoreProblems() throws Exception {
+        String write = "Bearer " + token(ISSUER, "ecommerce-api", List.of("brand:write"), "ecommerce.api");
+        String read = "Bearer " + token(ISSUER, "ecommerce-api", List.of("brand:read"), "ecommerce.api");
+        String name = "Unique Brand " + UUID.randomUUID();
+        mvc.perform(post("/api/admin/brands")
+                        .header("Authorization", write)
+                        .contentType("application/json")
+                        .content("{\"name\":\"" + name + "\",\"slug\":\"known-unique\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/api/admin/brands")
+                        .header("Authorization", write)
+                        .contentType("application/json")
+                        .content("{\"name\":\"" + name.toUpperCase(java.util.Locale.ROOT)
+                                + "\",\"slug\":\"different-slug\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("BRAND_NAME_CONFLICT"));
+        mvc.perform(post("/api/admin/brands")
+                        .header("Authorization", write)
+                        .contentType("application/json")
+                        .content("{\"name\":\"Another Brand\",\"slug\":\"known-unique\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("BRAND_SLUG_CONFLICT"));
+        mvc.perform(get("/api/admin/brands/" + UUID.randomUUID()).header("Authorization", read))
+                .andExpect(status().isNotFound())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("BRAND_NOT_FOUND"));
+        mvc.perform(get("/api/admin/brands/slug-suggestion").param("name", "  ").header("Authorization", read))
+                .andExpect(status().isBadRequest())
+                .andExpect(header().string("Cache-Control", "no-store"));
     }
 
     @Test
@@ -291,11 +398,15 @@ class ResourceServerSecurityIT {
     }
 
     private String token(String issuer, String audience, List<String> permissions, String scope) {
+        return token(issuer, audience, permissions, scope, UUID.randomUUID().toString());
+    }
+
+    private String token(String issuer, String audience, List<String> permissions, String scope, String subject) {
         JwtEncoder encoder = new NimbusJwtEncoder(new ImmutableJWKSet<SecurityContext>(new JWKSet(signingKey)));
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(issuer)
-                .subject(UUID.randomUUID().toString())
+                .subject(subject)
                 .audience(List.of(audience))
                 .issuedAt(now)
                 .expiresAt(now.plusSeconds(300))

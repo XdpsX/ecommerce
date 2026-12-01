@@ -142,10 +142,14 @@ class IdentityMigrationIT {
                         "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '7' AND success = TRUE",
                         Integer.class))
                 .isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '8' AND success = TRUE",
+                        Integer.class))
+                .isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM roles", Integer.class))
                 .isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM permissions", Integer.class))
-                .isEqualTo(10);
+                .isEqualTo(13);
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id "
                                 + "WHERE p.audience = 'media-api'",
@@ -156,6 +160,11 @@ class IdentityMigrationIT {
                                 + "WHERE p.audience = 'ecommerce-api' AND p.code LIKE 'category:%'",
                         Integer.class))
                 .isEqualTo(3);
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT p.code FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id "
+                                + "WHERE p.audience = 'ecommerce-api' AND p.code LIKE 'brand:%' ORDER BY p.code",
+                        String.class))
+                .containsExactly("brand:delete", "brand:read", "brand:write");
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = current_schema() "
                                 + "AND table_name IN ('oauth2_registered_client', 'oauth2_authorization', "

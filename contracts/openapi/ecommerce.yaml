@@ -2,10 +2,123 @@ openapi: 3.1.0
 info:
   title: Ecommerce API
   version: 1.0.0
-  description: Administrator category management. Media image IDs are independent references and can become unavailable.
+  description: Administrator category and Brand management. Media asset IDs are independent references and can become unavailable.
 servers:
   - url: /api/admin
 paths:
+  /brands:
+    get:
+      operationId: listBrands
+      description: Requires brand:read. q performs literal substring matching against the Unicode case-folded name and case-insensitive slug. Sorting is deterministic with id ascending as a tie-breaker.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/Status' } }
+        - { name: visibility, in: query, schema: { $ref: '#/components/schemas/Visibility' } }
+        - { name: sortBy, in: query, schema: { type: string, enum: [name, createdAt, updatedAt], default: createdAt } }
+        - { name: sortDirection, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
+      responses:
+        '200':
+          description: Paged Brands; responses are not cacheable.
+          headers: { Cache-Control: { schema: { type: string, const: no-store } } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/BrandPage' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+    post:
+      operationId: createBrand
+      description: Requires brand:write. Name uniqueness uses Unicode Default Caseless Matching after trim and NFC. Slugs are unique within Brands. The database constraint is authoritative under concurrent writes.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateBrand' } } }
+      responses:
+        '201':
+          description: Created Brand.
+          headers:
+            Location: { schema: { type: string, format: uri-reference } }
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/Brand' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /brands/slug-suggestion:
+    get:
+      operationId: suggestBrandSlug
+      description: Requires brand:read. Checks the normalized base, then numeric suffixes -1 through -100 in one bounded lookup. The editable result is only available at lookup time and is never reserved; a later write may conflict with a concurrent request.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 100 } }
+      responses:
+        '200':
+          description: Editable, non-reserved slug suggestion.
+          headers: { Cache-Control: { schema: { type: string, const: no-store } } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [slug]
+                properties: { slug: { type: string, maxLength: 100, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict', description: BRAND_SLUG_SUGGESTION_UNAVAILABLE when all 101 bounded candidates are occupied. }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /brands/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getBrand
+      description: Requires brand:read.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      responses:
+        '200':
+          description: Brand details.
+          headers: { Cache-Control: { schema: { type: string, const: no-store } } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/Brand' } } }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+    put:
+      operationId: updateBrand
+      description: Requires brand:write. This fully replaces writable metadata; omitted or null description clears it. A rename keeps the submitted slug and never silently regenerates it. expectedVersion is checked for changed and unchanged requests. An unchanged request preserves the row version and audit metadata while validating the optimistic version at transaction completion.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UpdateBrand' } } }
+      responses:
+        '200':
+          description: Updated or unchanged Brand.
+          headers: { Cache-Control: { schema: { type: string, const: no-store } } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/Brand' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict', description: BRAND_NAME_CONFLICT, BRAND_SLUG_CONFLICT or BRAND_VERSION_CONFLICT. }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+    delete:
+      operationId: deleteBrand
+      description: Requires brand:delete. Deletes only an unreferenced Brand; Product reference protection is a P3 responsibility.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      parameters:
+        - { name: expectedVersion, in: query, required: true, schema: { type: integer, minimum: 0 } }
+      responses:
+        '204':
+          description: Deleted.
+          headers: { Cache-Control: { schema: { type: string, const: no-store } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict', description: BRAND_VERSION_CONFLICT. P3 will add the in-use restriction. }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
   /categories:
     get:
       operationId: listCategories
@@ -245,6 +358,65 @@ components:
           tokenUrl: http://localhost:9000/oauth2/token
           scopes: { ecommerce.api: Ecommerce API access }
   schemas:
+    CreateBrand:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100, description: Trimmed, NFC-normalized display name. Stored case and accents are preserved; identity uses Unicode Default Caseless Matching. }
+        slug:
+          type: [string, 'null']
+          maxLength: 100
+          anyOf:
+            - { pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+            - { maxLength: 0 }
+          description: Optional editable slug. Blank or absent derives an unsuffixed normalized base.
+        description: { type: [string, 'null'], maxLength: 4000 }
+        logoAssetId: { type: [string, 'null'], format: uuid, description: Independent Media reference; existence is not checked and the asset is never changed by Brand operations. }
+        status: { $ref: '#/components/schemas/Status', default: INACTIVE }
+        visibility: { $ref: '#/components/schemas/Visibility', default: PRIVATE }
+    UpdateBrand:
+      type: object
+      required: [name, slug, status, visibility, expectedVersion]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        slug: { type: string, minLength: 1, maxLength: 100, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+        description: { type: [string, 'null'], maxLength: 4000, description: Omitted or null clears the description. }
+        logoAction: { type: [string, 'null'], enum: [KEEP, SET, REMOVE, null], default: KEEP, description: Omitted or null means KEEP. KEEP and REMOVE require logoAssetId absent or null; SET requires a UUID. }
+        logoAssetId: { type: [string, 'null'], format: uuid }
+        status: { $ref: '#/components/schemas/Status' }
+        visibility: { $ref: '#/components/schemas/Visibility' }
+        expectedVersion: { type: integer, minimum: 0 }
+      allOf:
+        - if: { properties: { logoAction: { const: SET } }, required: [logoAction] }
+          then: { required: [logoAssetId], properties: { logoAssetId: { type: string, format: uuid } } }
+    Brand:
+      type: object
+      required: [id, name, slug, description, logoAssetId, status, visibility, effectivelyVisible, version, createdAt, createdBy, updatedAt, updatedBy]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        description: { type: [string, 'null'] }
+        logoAssetId: { type: [string, 'null'], format: uuid }
+        status: { $ref: '#/components/schemas/Status' }
+        visibility: { $ref: '#/components/schemas/Visibility' }
+        effectivelyVisible: { type: boolean, description: True exactly when status is ACTIVE and visibility is PUBLIC. }
+        version: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string, format: uuid }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string, format: uuid }
+    BrandPage:
+      type: object
+      required: [content, totalElements, totalPages, number, size]
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/Brand' } }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+        number: { type: integer }
+        size: { type: integer }
     Status: { type: string, enum: [ACTIVE, INACTIVE] }
     Visibility: { type: string, enum: [PUBLIC, PRIVATE] }
     CreateCategory:
