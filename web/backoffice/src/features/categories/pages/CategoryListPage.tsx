@@ -17,10 +17,14 @@ import { deleteCategory, getCategory } from '@/shared/api/generated/backoffice'
 import type { Category } from '@/shared/api/generated/model'
 import { SearchInput } from '@/shared/components/forms/SearchInput'
 import { SelectField } from '@/shared/components/forms/SelectField'
+import {
+  DataTable,
+  type DataTableColumn,
+} from '@/shared/components/tables/DataTable'
 import { Button, buttonVariants } from '@/shared/components/ui/button'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -175,15 +179,10 @@ export function CategoryListPage() {
     })
   }
 
-  const sortByHeader = (sortBy: 'name' | 'updatedAt') => {
-    const direction =
-      search.sortBy === sortBy
-        ? search.sortDirection === 'asc'
-          ? 'desc'
-          : 'asc'
-        : sortBy === 'name'
-          ? 'asc'
-          : 'desc'
+  const sortByHeader = (
+    sortBy: 'name' | 'updatedAt',
+    direction: 'asc' | 'desc',
+  ) => {
     void navigate({
       search: (previous) => ({
         ...previous,
@@ -265,6 +264,108 @@ export function CategoryListPage() {
     setEditing(undefined)
     await invalidateCategories(queryClient)
   }
+
+  const columns: DataTableColumn<Category>[] = [
+    {
+      id: 'image',
+      header: <span className="sr-only">{t('image.title')}</span>,
+      cell: (category) => (
+        <>
+          <CategoryImageThumbnail assetId={category.imageAssetId} />
+        </>
+      ),
+    },
+    {
+      id: 'name',
+      header: t('fields.name'),
+      rowHeader: true,
+      sortable: true,
+      sortDescFirst: false,
+      cell: (category) => (
+        <>
+          <span className="block">{category.name}</span>
+          <span className="block text-xs font-normal text-muted-foreground">
+            {category.slug}
+          </span>
+        </>
+      ),
+    },
+    {
+      id: 'parent',
+      header: t('fields.parent'),
+      cell: (category) => <>{parentName(category)}</>,
+    },
+    {
+      id: 'status',
+      header: t('fields.status'),
+      cell: (category) => (
+        <>
+          <span
+            className={`inline-flex rounded-md bg-muted px-2 py-1 text-xs whitespace-nowrap text-muted-foreground ${category.status === 'ACTIVE' ? 'text-primary' : ''}`}
+          >
+            {t(`values.${category.status}`)}
+          </span>
+        </>
+      ),
+    },
+    {
+      id: 'visibility',
+      header: t('fields.visibility'),
+      cell: (category) => <>{t(`values.${category.visibility}`)}</>,
+    },
+    {
+      id: 'effective',
+      header: t('list.effective'),
+      cell: (category) => (
+        <>
+          {category.effectivelyVisible
+            ? t('values.visible')
+            : t('values.hidden')}
+        </>
+      ),
+    },
+    {
+      id: 'updatedAt',
+      header: t('fields.updatedAt'),
+      sortable: true,
+      sortDescFirst: true,
+      cell: (category) => (
+        <>
+          {new Intl.DateTimeFormat(i18n.language, {
+            dateStyle: 'medium',
+          }).format(new Date(category.updatedAt))}
+        </>
+      ),
+    },
+    {
+      id: 'actions',
+      header: <span className="sr-only">{t('list.actions')}</span>,
+      cell: (category) => (
+        <>
+          <div className="flex flex-wrap items-center justify-start gap-3">
+            <Button
+              variant="outline"
+              onClick={() => void openEdit(category.id)}
+            >
+              {t('actions.edit')}
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={deletePending}
+              onClick={() => {
+                setDeleteError('')
+                setDeleteTarget(category)
+              }}
+            >
+              {deletingId === category.id
+                ? t('actions.deleting')
+                : t('actions.delete')}
+            </Button>
+          </div>
+        </>
+      ),
+    },
+  ]
 
   return (
     <section
@@ -482,195 +583,49 @@ export function CategoryListPage() {
         </div>
       ) : (
         <>
-          <div
-            className="overflow-x-auto border-y border-border"
-            aria-busy={categories.isFetching}
-          >
-            <table className="w-full border-collapse bg-card text-left text-sm [&_tbody_th]:min-w-40 [&_tbody_th]:font-semibold [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:last-child_th]:border-b-0 [&_td]:border-b [&_td]:border-border [&_td]:p-3 [&_td]:align-middle [&_th]:border-b [&_th]:border-border [&_th]:p-3 [&_th]:align-middle [&_thead_th]:bg-muted [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:whitespace-nowrap [&_thead_th]:text-muted-foreground">
-              <caption className="sr-only">
-                {search.sortBy === 'createdAt'
-                  ? t('list.defaultSort')
-                  : t('list.sortedBy', {
-                      field:
-                        search.sortBy === 'name'
-                          ? t('fields.name')
-                          : t('fields.updatedAt'),
-                      direction: t(
-                        `list.${search.sortDirection === 'asc' ? 'ascending' : 'descending'}`,
-                      ),
-                    })}
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">
-                    <span className="sr-only">{t('image.title')}</span>
-                  </th>
-                  <th
-                    scope="col"
-                    aria-sort={
+          <DataTable
+            data={categories.data.content}
+            columns={columns}
+            busy={categories.isFetching}
+            caption={
+              search.sortBy === 'createdAt'
+                ? t('list.defaultSort')
+                : t('list.sortedBy', {
+                    field:
                       search.sortBy === 'name'
-                        ? search.sortDirection === 'asc'
-                          ? 'ascending'
-                          : 'descending'
-                        : undefined
-                    }
-                  >
-                    <button
-                      className="inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left font-[inherit] font-semibold text-inherit focus-visible:rounded-sm focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-ring/30"
-                      type="button"
-                      onClick={() => sortByHeader('name')}
-                    >
-                      {t('fields.name')}
-                      {search.sortBy === 'name' ? (
-                        search.sortDirection === 'asc' ? (
-                          <ArrowUp aria-hidden="true" />
-                        ) : (
-                          <ArrowDown aria-hidden="true" />
-                        )
-                      ) : (
-                        <ArrowUpDown aria-hidden="true" />
-                      )}
-                    </button>
-                  </th>
-                  <th scope="col">{t('fields.parent')}</th>
-                  <th scope="col">{t('fields.status')}</th>
-                  <th scope="col">{t('fields.visibility')}</th>
-                  <th scope="col">{t('list.effective')}</th>
-                  <th
-                    scope="col"
-                    aria-sort={
-                      search.sortBy === 'updatedAt'
-                        ? search.sortDirection === 'asc'
-                          ? 'ascending'
-                          : 'descending'
-                        : undefined
-                    }
-                  >
-                    <button
-                      className="inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left font-[inherit] font-semibold text-inherit focus-visible:rounded-sm focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-ring/30 [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-muted-foreground"
-                      type="button"
-                      onClick={() => sortByHeader('updatedAt')}
-                    >
-                      {t('fields.updatedAt')}
-                      {search.sortBy === 'updatedAt' ? (
-                        search.sortDirection === 'asc' ? (
-                          <ArrowUp aria-hidden="true" />
-                        ) : (
-                          <ArrowDown aria-hidden="true" />
-                        )
-                      ) : (
-                        <ArrowUpDown aria-hidden="true" />
-                      )}
-                    </button>
-                  </th>
-                  <th scope="col">
-                    <span className="sr-only">{t('list.actions')}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {categories.data.content.map((category) => (
-                  <tr key={category.id}>
-                    <td>
-                      <CategoryImageThumbnail assetId={category.imageAssetId} />
-                    </td>
-                    <th scope="row">
-                      <span className="block">{category.name}</span>
-                      <span className="block text-xs font-normal text-muted-foreground">
-                        {category.slug}
-                      </span>
-                    </th>
-                    <td>{parentName(category)}</td>
-                    <td>
-                      <span
-                        className={`inline-flex rounded-md bg-muted px-2 py-1 text-xs whitespace-nowrap text-muted-foreground ${category.status === 'ACTIVE' ? 'text-primary' : ''}`}
-                      >
-                        {t(`values.${category.status}`)}
-                      </span>
-                    </td>
-                    <td>{t(`values.${category.visibility}`)}</td>
-                    <td>
-                      {category.effectivelyVisible
-                        ? t('values.visible')
-                        : t('values.hidden')}
-                    </td>
-                    <td>
-                      {new Intl.DateTimeFormat(i18n.language, {
-                        dateStyle: 'medium',
-                      }).format(new Date(category.updatedAt))}
-                    </td>
-                    <td>
-                      <div className="flex flex-wrap items-center justify-start gap-3">
-                        <Button
-                          variant="outline"
-                          onClick={() => void openEdit(category.id)}
-                        >
-                          {t('actions.edit')}
-                        </Button>
-                        <Button
-                          variant="destructive"
-                          disabled={deletePending}
-                          onClick={() => {
-                            setDeleteError('')
-                            setDeleteTarget(category)
-                          }}
-                        >
-                          {deletingId === category.id
-                            ? t('actions.deleting')
-                            : t('actions.delete')}
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <nav
-            className="flex items-center justify-between gap-3 text-sm text-muted-foreground max-[48rem]:flex-col max-[48rem]:items-start"
-            aria-label={t('list.pagination')}
-          >
-            <span>
-              {t('list.pageSummary', {
+                        ? t('fields.name')
+                        : t('fields.updatedAt'),
+                    direction: t(
+                      `list.${search.sortDirection === 'asc' ? 'ascending' : 'descending'}`,
+                    ),
+                  })
+            }
+            sorting={{
+              id: search.sortBy ?? 'createdAt',
+              desc: search.sortDirection !== 'asc',
+            }}
+            onSortChange={(id, direction) => {
+              if (id === 'name' || id === 'updatedAt')
+                sortByHeader(id, direction)
+            }}
+            pagination={{
+              pageIndex: search.page ?? 0,
+              pageSize: search.size ?? 20,
+              pageCount: categories.data.totalPages,
+              onPageChange: (page) =>
+                void navigate({
+                  search: (previous) => ({ ...previous, page }),
+                }),
+              label: t('list.pagination'),
+              summary: t('list.pageSummary', {
                 page: (search.page ?? 0) + 1,
                 pages: categories.data.totalPages,
                 total: categories.data.totalElements,
-              })}
-            </span>
-            <div className="flex items-center justify-end gap-3 max-[48rem]:w-full max-[48rem]:justify-between">
-              <Button
-                variant="secondary"
-                disabled={(search.page ?? 0) <= 0 || categories.isFetching}
-                onClick={() =>
-                  void navigate({
-                    search: (previous) => ({
-                      ...previous,
-                      page: Math.max(0, (previous.page ?? 0) - 1),
-                    }),
-                  })
-                }
-              >
-                {t('actions.previous')}
-              </Button>
-              <Button
-                variant="secondary"
-                disabled={
-                  (search.page ?? 0) >= categories.data.totalPages - 1 ||
-                  categories.isFetching
-                }
-                onClick={() =>
-                  void navigate({
-                    search: (previous) => ({
-                      ...previous,
-                      page: (previous.page ?? 0) + 1,
-                    }),
-                  })
-                }
-              >
-                {t('actions.next')}
-              </Button>
-            </div>
-          </nav>
+              }),
+              previousLabel: t('actions.previous'),
+              nextLabel: t('actions.next'),
+            }}
+          />
         </>
       )}
 
