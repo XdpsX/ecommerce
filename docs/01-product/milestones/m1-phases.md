@@ -68,10 +68,10 @@ The phase sequence is a **proposed dependency order**, not a commitment that all
 **Candidate scope**
 
 - Category hierarchy, parent/child rules, ordering/movement, visibility/status, slug behavior, and safe deletion rules.
-- Brand creation/editing, status, image, and category association where justified.
+- Brand creation/editing, status, and an independent logo reference. P2 does not associate Brands with Categories; P3 associates Products to Brands.
 - Variant option/value definitions, uniqueness, ordering, and status rules.
 - Admin list/detail/edit flows, validation, empty/loading/error states, and concurrency handling for conflicting edits.
-- Integrate Media for category/brand images as needed.
+- Integrate Media for Category images as needed. Brand logo UUIDs remain independent references in P2.
 
 **Exit criteria:** an admin can maintain a valid catalog structure from Backoffice; invalid hierarchy/uniqueness operations are rejected consistently; persistence, API, authorization, and UI tests cover critical flows.
 
