@@ -12,8 +12,7 @@ const uploadState = vi.hoisted(() => ({
   phase: 'preparing',
   recoveryAvailable: false,
 }))
-vi.mock('@/features/media', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/features/media')>()),
+vi.mock('@/features/media/hooks/useDirectUpload', () => ({
   useDirectUpload: () => ({
     start: vi.fn(),
     resume: uploadState.resume,
@@ -138,6 +137,7 @@ describe('Category image field', () => {
     const image = await screen.findByRole('img', {
       name: 'Current category image',
     })
+    expect(image).toHaveClass('object-cover')
     image.dispatchEvent(new Event('error'))
 
     await waitFor(() =>
