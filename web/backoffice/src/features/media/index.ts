@@ -1,2 +1,5 @@
 export { mediaApi } from './api/media'
+export type { MediaImageCopy } from './components/MediaImageField'
+export { MediaImageField } from './components/MediaImageField'
+export { MediaImageThumbnail } from './components/MediaImageThumbnail'
 export { useDirectUpload } from './hooks/useDirectUpload'

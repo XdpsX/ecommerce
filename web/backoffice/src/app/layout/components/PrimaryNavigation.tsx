@@ -1,3 +1,4 @@
+import { validateBrandSearch } from '@/features/brands/model/brandSearch'
 import { validateCategorySearch } from '@/features/categories/model/categorySearch'
 import { cn } from '@/shared/utils'
 import { Link, useRouterState } from '@tanstack/react-router'
@@ -6,6 +7,7 @@ import {
   LayoutDashboard,
   List,
   ListTree,
+  Tag,
   Tags,
 } from 'lucide-react'
 import type { MouseEvent } from 'react'
@@ -53,7 +55,11 @@ export function PrimaryNavigation({
         ? JSON.stringify(
             validateCategorySearch(Object.fromEntries(target.searchParams)),
           ) === JSON.stringify(location.search)
-        : target.search === location.searchStr
+        : target.pathname === '/brands'
+          ? JSON.stringify(
+              validateBrandSearch(Object.fromEntries(target.searchParams)),
+            ) === JSON.stringify(location.search)
+          : target.search === location.searchStr
     if (
       target.pathname === location.pathname &&
       sameSearch &&
@@ -166,6 +172,29 @@ export function PrimaryNavigation({
           </li>
         </ul>
       </div>
+      <Link
+        activeOptions={{ exact: true }}
+        activeProps={{ className: activeNavLinkClass }}
+        className={navLinkClass}
+        onClick={trackNavigation}
+        aria-label={t('navigation.brands')}
+        title={collapsed ? t('navigation.brands') : undefined}
+        to="/brands"
+        search={{
+          page: 0,
+          size: 20,
+          sortBy: 'createdAt',
+          sortDirection: 'desc',
+        }}
+      >
+        <Tag
+          className="size-[1.125rem] shrink-0 stroke-[1.8]"
+          aria-hidden="true"
+        />
+        <span className={collapsed ? 'hidden' : undefined}>
+          {t('navigation.brands')}
+        </span>
+      </Link>
     </nav>
   )
 }

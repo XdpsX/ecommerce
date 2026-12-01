@@ -45,9 +45,14 @@ describe('CategoryImageThumbnail', () => {
       </TestQueryProvider>,
     )
 
-    expect(
-      await screen.findByRole('img', { name: 'Category thumbnail' }),
-    ).toHaveAttribute('src', 'https://api.cloudinary.com/private-thumbnail')
+    const thumbnail = await screen.findByRole('img', {
+      name: 'Category thumbnail',
+    })
+    expect(thumbnail).toHaveAttribute(
+      'src',
+      'https://api.cloudinary.com/private-thumbnail',
+    )
+    expect(thumbnail).toHaveClass('object-cover')
     expect(variant).toBe('CATEGORY_THUMBNAIL')
   })
 

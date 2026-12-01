@@ -22,19 +22,25 @@ import type {
 } from '@tanstack/react-query'
 
 import type {
+  Brand,
+  BrandPage,
   Category,
   CategoryPage,
+  CreateBrand,
   CreateCategory,
   CreateMediaDownloadLinkParams,
   CreateUploadIntentBatch,
   CreateUploadIntentBatchResult,
   CsrfInvalidResponse,
+  DeleteBrandParams,
   DeleteCategoryParams,
   DownloadLink,
   FindCategoryParentCandidatesParams,
+  ForbiddenOrCsrfInvalidResponse,
   ForbiddenResponse,
   GetCsrf200,
   GetSession200,
+  ListBrandsParams,
   ListCategoriesParams,
   LogoutBody,
   LogoutCallbackParams,
@@ -46,10 +52,13 @@ import type {
   Structure,
   StructureBatch,
   StructureResult,
+  SuggestBrandSlug200,
+  SuggestBrandSlugParams,
   SuggestCategorySlug200,
   SuggestCategorySlugParams,
   UnauthenticatedResponse,
   UnavailableResponse,
+  UpdateBrand,
   UpdateCategory,
   UploadIntentBatchResult,
   UploadIntentIds,
@@ -554,6 +563,772 @@ export function useLogoutCallback<
   > & { queryKey: DataTag<QueryKey, TData, TError> }
 
   return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Requires a session and Brand read permission; upstream 403 remains a permission denial. Results are not cached.
+ */
+export const listBrands = (
+  params?: ListBrandsParams,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<BrandPage>(
+    { url: `/api/ecommerce/admin/brands`, method: 'GET', params, signal },
+    options,
+  )
+}
+
+export const getListBrandsQueryKey = (params?: ListBrandsParams) => {
+  return [`/api/ecommerce/admin/brands`, ...(params ? [params] : [])] as const
+}
+
+export const getListBrandsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listBrands>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListBrandsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listBrands>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey = queryOptions?.queryKey ?? getListBrandsQueryKey(params)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listBrands>>> = ({
+    signal,
+  }) => listBrands(params, requestOptions, signal)
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listBrands>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListBrandsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listBrands>>
+>
+export type ListBrandsQueryError =
+  Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useListBrands<
+  TData = Awaited<ReturnType<typeof listBrands>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params: undefined | ListBrandsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listBrands>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBrands>>,
+          TError,
+          Awaited<ReturnType<typeof listBrands>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListBrands<
+  TData = Awaited<ReturnType<typeof listBrands>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListBrandsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listBrands>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBrands>>,
+          TError,
+          Awaited<ReturnType<typeof listBrands>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListBrands<
+  TData = Awaited<ReturnType<typeof listBrands>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListBrandsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listBrands>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useListBrands<
+  TData = Awaited<ReturnType<typeof listBrands>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListBrandsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listBrands>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getListBrandsQueryOptions(params, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Unsafe session request; requires Brand write permission. BFF adds CSRF.
+ */
+export const createBrand = (
+  createBrandBody: CreateBrand,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<Brand>(
+    {
+      url: `/api/ecommerce/admin/brands`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: createBrandBody,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getCreateBrandMutationKey = () => ['createBrand'] as const
+
+export const getCreateBrandMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createBrand>>,
+    TError,
+    CreateBrandMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createBrand>>,
+  TError,
+  CreateBrandMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateBrandMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createBrand>>,
+    CreateBrandMutationVariables
+  > = (props) => {
+    const { data } = props ?? {}
+
+    return createBrand(data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type CreateBrandMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createBrand>>
+>
+export type CreateBrandMutationBody = CreateBrand
+export type CreateBrandMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type CreateBrandMutationVariables = { data: CreateBrand }
+
+export const useCreateBrand = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createBrand>>,
+      TError,
+      CreateBrandMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof createBrand>>,
+  TError,
+  CreateBrandMutationVariables,
+  TContext
+> => {
+  return useMutation(getCreateBrandMutationOptions(options), queryClient)
+}
+
+export const suggestBrandSlug = (
+  params: SuggestBrandSlugParams,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<SuggestBrandSlug200>(
+    {
+      url: `/api/ecommerce/admin/brands/slug-suggestion`,
+      method: 'GET',
+      params,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getSuggestBrandSlugQueryKey = (
+  params?: SuggestBrandSlugParams,
+) => {
+  return [
+    `/api/ecommerce/admin/brands/slug-suggestion`,
+    ...(params ? [params] : []),
+  ] as const
+}
+
+export const getSuggestBrandSlugQueryOptions = <
+  TData = Awaited<ReturnType<typeof suggestBrandSlug>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params: SuggestBrandSlugParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof suggestBrandSlug>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey = queryOptions?.queryKey ?? getSuggestBrandSlugQueryKey(params)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof suggestBrandSlug>>
+  > = ({ signal }) => suggestBrandSlug(params, requestOptions, signal)
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof suggestBrandSlug>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type SuggestBrandSlugQueryResult = NonNullable<
+  Awaited<ReturnType<typeof suggestBrandSlug>>
+>
+export type SuggestBrandSlugQueryError =
+  Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useSuggestBrandSlug<
+  TData = Awaited<ReturnType<typeof suggestBrandSlug>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params: SuggestBrandSlugParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof suggestBrandSlug>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof suggestBrandSlug>>,
+          TError,
+          Awaited<ReturnType<typeof suggestBrandSlug>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useSuggestBrandSlug<
+  TData = Awaited<ReturnType<typeof suggestBrandSlug>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params: SuggestBrandSlugParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof suggestBrandSlug>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof suggestBrandSlug>>,
+          TError,
+          Awaited<ReturnType<typeof suggestBrandSlug>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useSuggestBrandSlug<
+  TData = Awaited<ReturnType<typeof suggestBrandSlug>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params: SuggestBrandSlugParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof suggestBrandSlug>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useSuggestBrandSlug<
+  TData = Awaited<ReturnType<typeof suggestBrandSlug>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params: SuggestBrandSlugParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof suggestBrandSlug>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getSuggestBrandSlugQueryOptions(params, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+export const getBrand = (
+  id: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<Brand>(
+    { url: `/api/ecommerce/admin/brands/${id}`, method: 'GET', signal },
+    options,
+  )
+}
+
+export const getGetBrandQueryKey = (id: string) => {
+  return [`/api/ecommerce/admin/brands/${id}`] as const
+}
+
+export const getGetBrandQueryOptions = <
+  TData = Awaited<ReturnType<typeof getBrand>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getBrand>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey = queryOptions?.queryKey ?? getGetBrandQueryKey(id)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getBrand>>> = ({
+    signal,
+  }) => getBrand(id, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getBrand>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>
+  }
+}
+
+export type GetBrandQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getBrand>>
+>
+export type GetBrandQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse
+
+export function useGetBrand<
+  TData = Awaited<ReturnType<typeof getBrand>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getBrand>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBrand>>,
+          TError,
+          Awaited<ReturnType<typeof getBrand>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetBrand<
+  TData = Awaited<ReturnType<typeof getBrand>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getBrand>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBrand>>,
+          TError,
+          Awaited<ReturnType<typeof getBrand>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetBrand<
+  TData = Awaited<ReturnType<typeof getBrand>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getBrand>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetBrand<
+  TData = Awaited<ReturnType<typeof getBrand>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getBrand>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetBrandQueryOptions(id, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Unsafe full metadata replacement; requires entity version. BFF adds CSRF.
+ */
+export const updateBrand = (
+  id: string,
+  updateBrandBody: UpdateBrand,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<Brand>(
+    {
+      url: `/api/ecommerce/admin/brands/${id}`,
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      data: updateBrandBody,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getUpdateBrandMutationKey = () => ['updateBrand'] as const
+
+export const getUpdateBrandMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateBrand>>,
+    TError,
+    UpdateBrandMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateBrand>>,
+  TError,
+  UpdateBrandMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateBrandMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateBrand>>,
+    UpdateBrandMutationVariables
+  > = (props) => {
+    const { id, data } = props ?? {}
+
+    return updateBrand(id, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type UpdateBrandMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateBrand>>
+>
+export type UpdateBrandMutationBody = UpdateBrand
+export type UpdateBrandMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type UpdateBrandMutationVariables = { id: string; data: UpdateBrand }
+
+export const useUpdateBrand = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateBrand>>,
+      TError,
+      UpdateBrandMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateBrand>>,
+  TError,
+  UpdateBrandMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateBrandMutationOptions(options), queryClient)
+}
+
+/**
+ * Unsafe session request; requires entity version. BFF adds CSRF.
+ */
+export const deleteBrand = (
+  id: string,
+  params: DeleteBrandParams,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<void>(
+    {
+      url: `/api/ecommerce/admin/brands/${id}`,
+      method: 'DELETE',
+      params,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getDeleteBrandMutationKey = () => ['deleteBrand'] as const
+
+export const getDeleteBrandMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteBrand>>,
+    TError,
+    DeleteBrandMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteBrand>>,
+  TError,
+  DeleteBrandMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteBrandMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteBrand>>,
+    DeleteBrandMutationVariables
+  > = (props) => {
+    const { id, params } = props ?? {}
+
+    return deleteBrand(id, params, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type DeleteBrandMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteBrand>>
+>
+
+export type DeleteBrandMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type DeleteBrandMutationVariables = {
+  id: string
+  params: DeleteBrandParams
+}
+
+export const useDeleteBrand = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteBrand>>,
+      TError,
+      DeleteBrandMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteBrand>>,
+  TError,
+  DeleteBrandMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeleteBrandMutationOptions(options), queryClient)
 }
 
 /**
@@ -2200,7 +2975,7 @@ export const useGetMediaUploadIntentStatuses = <
 }
 
 /**
- * Unsafe session request for the current or proposed Category image only. Optional variant is a server-owned bounded profile; no asset lookup. BFF adds CSRF.
+ * Unsafe session request for a current or proposed Category image or Brand logo. Optional variant is a server-owned bounded profile; no asset lookup. BFF adds CSRF.
  */
 export const createMediaDownloadLink = (
   id: string,
