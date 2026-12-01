@@ -160,16 +160,29 @@ public class ResourceServerSecurityConfiguration {
     Customizer<AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry>
             categoryAuthorizationRules() {
         return rules -> rules.requestMatchers(HttpMethod.GET, "/api/admin/categories", "/api/admin/categories/**")
-                .access(categoryPermission("category:read"))
+                .access(ecommercePermission("category:read"))
                 .requestMatchers(HttpMethod.POST, "/api/admin/categories", "/api/admin/categories/*/move")
-                .access(categoryPermission("category:write"))
+                .access(ecommercePermission("category:write"))
                 .requestMatchers(HttpMethod.PUT, "/api/admin/categories/*", "/api/admin/categories/sibling-order")
-                .access(categoryPermission("category:write"))
+                .access(ecommercePermission("category:write"))
                 .requestMatchers(HttpMethod.DELETE, "/api/admin/categories/*")
-                .access(categoryPermission("category:delete"));
+                .access(ecommercePermission("category:delete"));
     }
 
-    private AuthorizationManager<RequestAuthorizationContext> categoryPermission(String permission) {
+    @Bean
+    Customizer<AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry>
+            brandAuthorizationRules() {
+        return rules -> rules.requestMatchers(HttpMethod.GET, "/api/admin/brands", "/api/admin/brands/**")
+                .access(ecommercePermission("brand:read"))
+                .requestMatchers(HttpMethod.POST, "/api/admin/brands")
+                .access(ecommercePermission("brand:write"))
+                .requestMatchers(HttpMethod.PUT, "/api/admin/brands/*")
+                .access(ecommercePermission("brand:write"))
+                .requestMatchers(HttpMethod.DELETE, "/api/admin/brands/*")
+                .access(ecommercePermission("brand:delete"));
+    }
+
+    private AuthorizationManager<RequestAuthorizationContext> ecommercePermission(String permission) {
         return (authentication, context) -> {
             var authorities = authentication.get().getAuthorities();
             boolean hasScope =

@@ -69,9 +69,24 @@ class GlobalExceptionHandlerTest {
     void unknownCategoryPersistenceConstraintIsAnInternalErrorNotAClientConflict() {
         var request = new ServletWebRequest(new MockHttpServletRequest("PUT", "/api/admin/categories/123"));
         var response = new GlobalExceptionHandler()
-                .categoryPersistenceConflict(new DataIntegrityViolationException("unexpected constraint"), request);
+                .persistenceConflict(new DataIntegrityViolationException("unexpected constraint"), request);
 
         assertThat(response.getStatusCode().value()).isEqualTo(500);
         assertThat(((ProblemDetail) response.getBody()).getProperties()).containsEntry("code", "INTERNAL_ERROR");
+    }
+
+    @Test
+    void mapsHibernateOptimisticFailureWrappedAtTransactionCommitToBrandVersionConflict() throws Exception {
+        var request = new ServletWebRequest(new MockHttpServletRequest("PUT", "/api/admin/brands/123"));
+        var failure = new IllegalStateException(
+                "Transaction commit failed.", new jakarta.persistence.OptimisticLockException("private diagnostics"));
+
+        var response = new GlobalExceptionHandler().unexpected(failure, request);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(409);
+        assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+        assertThat(((ProblemDetail) response.getBody()).getProperties())
+                .containsEntry("code", "BRAND_VERSION_CONFLICT");
+        assertThat(((ProblemDetail) response.getBody()).getDetail()).doesNotContain("private diagnostics");
     }
 }
