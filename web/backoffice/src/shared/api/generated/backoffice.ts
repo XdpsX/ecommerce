@@ -31,6 +31,8 @@ import type {
   CreateMediaDownloadLinkParams,
   CreateUploadIntentBatch,
   CreateUploadIntentBatchResult,
+  CreateVariantOption,
+  CreateVariantValue,
   CsrfInvalidResponse,
   DeleteBrandParams,
   DeleteCategoryParams,
@@ -42,6 +44,7 @@ import type {
   GetSession200,
   ListBrandsParams,
   ListCategoriesParams,
+  ListVariantOptionsParams,
   LogoutBody,
   LogoutCallbackParams,
   MoveCategoryBody,
@@ -49,6 +52,7 @@ import type {
   Problem,
   RateLimitedResponse,
   ReorderCategorySiblingsBody,
+  ReorderVariantValues,
   Structure,
   StructureBatch,
   StructureResult,
@@ -60,8 +64,12 @@ import type {
   UnavailableResponse,
   UpdateBrand,
   UpdateCategory,
+  UpdateVariantOption,
+  UpdateVariantValue,
   UploadIntentBatchResult,
   UploadIntentIds,
+  VariantOption,
+  VariantOptionPage,
 } from './model'
 
 import { apiClient } from '../client'
@@ -1329,6 +1337,895 @@ export const useDeleteBrand = <
   TContext
 > => {
   return useMutation(getDeleteBrandMutationOptions(options), queryClient)
+}
+
+/**
+ * Requires a session and Variant Option read permission; upstream 403 remains a permission denial. Results are not cached.
+ */
+export const listVariantOptions = (
+  params?: ListVariantOptionsParams,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<VariantOptionPage>(
+    {
+      url: `/api/ecommerce/admin/variant-options`,
+      method: 'GET',
+      params,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getListVariantOptionsQueryKey = (
+  params?: ListVariantOptionsParams,
+) => {
+  return [
+    `/api/ecommerce/admin/variant-options`,
+    ...(params ? [params] : []),
+  ] as const
+}
+
+export const getListVariantOptionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listVariantOptions>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListVariantOptionsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listVariantOptions>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListVariantOptionsQueryKey(params)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listVariantOptions>>
+  > = ({ signal }) => listVariantOptions(params, requestOptions, signal)
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listVariantOptions>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListVariantOptionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listVariantOptions>>
+>
+export type ListVariantOptionsQueryError =
+  Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useListVariantOptions<
+  TData = Awaited<ReturnType<typeof listVariantOptions>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params: undefined | ListVariantOptionsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listVariantOptions>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listVariantOptions>>,
+          TError,
+          Awaited<ReturnType<typeof listVariantOptions>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListVariantOptions<
+  TData = Awaited<ReturnType<typeof listVariantOptions>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListVariantOptionsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listVariantOptions>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listVariantOptions>>,
+          TError,
+          Awaited<ReturnType<typeof listVariantOptions>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListVariantOptions<
+  TData = Awaited<ReturnType<typeof listVariantOptions>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListVariantOptionsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listVariantOptions>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useListVariantOptions<
+  TData = Awaited<ReturnType<typeof listVariantOptions>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListVariantOptionsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listVariantOptions>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getListVariantOptionsQueryOptions(params, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Unsafe session request; BFF adds CSRF. Omit code to request the bounded server allocation; the returned code is authoritative.
+ */
+export const createVariantOption = (
+  createVariantOptionBody: CreateVariantOption,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<VariantOption>(
+    {
+      url: `/api/ecommerce/admin/variant-options`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: createVariantOptionBody,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getCreateVariantOptionMutationKey = () =>
+  ['createVariantOption'] as const
+
+export const getCreateVariantOptionMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createVariantOption>>,
+    TError,
+    CreateVariantOptionMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createVariantOption>>,
+  TError,
+  CreateVariantOptionMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateVariantOptionMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createVariantOption>>,
+    CreateVariantOptionMutationVariables
+  > = (props) => {
+    const { data } = props ?? {}
+
+    return createVariantOption(data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type CreateVariantOptionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createVariantOption>>
+>
+export type CreateVariantOptionMutationBody = CreateVariantOption
+export type CreateVariantOptionMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type CreateVariantOptionMutationVariables = { data: CreateVariantOption }
+
+export const useCreateVariantOption = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createVariantOption>>,
+      TError,
+      CreateVariantOptionMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof createVariantOption>>,
+  TError,
+  CreateVariantOptionMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getCreateVariantOptionMutationOptions(options),
+    queryClient,
+  )
+}
+
+/**
+ * Requires Variant Option read permission; returns one consistent aggregate snapshot.
+ */
+export const getVariantOption = (
+  optionId: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<VariantOption>(
+    {
+      url: `/api/ecommerce/admin/variant-options/${optionId}`,
+      method: 'GET',
+      signal,
+    },
+    options,
+  )
+}
+
+export const getGetVariantOptionQueryKey = (optionId: string) => {
+  return [`/api/ecommerce/admin/variant-options/${optionId}`] as const
+}
+
+export const getGetVariantOptionQueryOptions = <
+  TData = Awaited<ReturnType<typeof getVariantOption>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  optionId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getVariantOption>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetVariantOptionQueryKey(optionId)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getVariantOption>>
+  > = ({ signal }) => getVariantOption(optionId, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: optionId !== null && optionId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getVariantOption>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetVariantOptionQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getVariantOption>>
+>
+export type GetVariantOptionQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse
+
+export function useGetVariantOption<
+  TData = Awaited<ReturnType<typeof getVariantOption>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  optionId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getVariantOption>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVariantOption>>,
+          TError,
+          Awaited<ReturnType<typeof getVariantOption>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetVariantOption<
+  TData = Awaited<ReturnType<typeof getVariantOption>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  optionId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getVariantOption>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVariantOption>>,
+          TError,
+          Awaited<ReturnType<typeof getVariantOption>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetVariantOption<
+  TData = Awaited<ReturnType<typeof getVariantOption>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  optionId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getVariantOption>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetVariantOption<
+  TData = Awaited<ReturnType<typeof getVariantOption>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  optionId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getVariantOption>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetVariantOptionQueryOptions(optionId, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Unsafe full metadata replacement; BFF adds CSRF.
+ */
+export const updateVariantOption = (
+  optionId: string,
+  updateVariantOptionBody: UpdateVariantOption,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<VariantOption>(
+    {
+      url: `/api/ecommerce/admin/variant-options/${optionId}`,
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      data: updateVariantOptionBody,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getUpdateVariantOptionMutationKey = () =>
+  ['updateVariantOption'] as const
+
+export const getUpdateVariantOptionMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateVariantOption>>,
+    TError,
+    UpdateVariantOptionMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateVariantOption>>,
+  TError,
+  UpdateVariantOptionMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateVariantOptionMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateVariantOption>>,
+    UpdateVariantOptionMutationVariables
+  > = (props) => {
+    const { optionId, data } = props ?? {}
+
+    return updateVariantOption(optionId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type UpdateVariantOptionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateVariantOption>>
+>
+export type UpdateVariantOptionMutationBody = UpdateVariantOption
+export type UpdateVariantOptionMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type UpdateVariantOptionMutationVariables = {
+  optionId: string
+  data: UpdateVariantOption
+}
+
+export const useUpdateVariantOption = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateVariantOption>>,
+      TError,
+      UpdateVariantOptionMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateVariantOption>>,
+  TError,
+  UpdateVariantOptionMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getUpdateVariantOptionMutationOptions(options),
+    queryClient,
+  )
+}
+
+/**
+ * Unsafe session request; BFF adds CSRF. Omit code for bounded allocation within the option.
+ */
+export const createVariantValue = (
+  optionId: string,
+  createVariantValueBody: CreateVariantValue,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<VariantOption>(
+    {
+      url: `/api/ecommerce/admin/variant-options/${optionId}/values`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: createVariantValueBody,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getCreateVariantValueMutationKey = () =>
+  ['createVariantValue'] as const
+
+export const getCreateVariantValueMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createVariantValue>>,
+    TError,
+    CreateVariantValueMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createVariantValue>>,
+  TError,
+  CreateVariantValueMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateVariantValueMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createVariantValue>>,
+    CreateVariantValueMutationVariables
+  > = (props) => {
+    const { optionId, data } = props ?? {}
+
+    return createVariantValue(optionId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type CreateVariantValueMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createVariantValue>>
+>
+export type CreateVariantValueMutationBody = CreateVariantValue
+export type CreateVariantValueMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type CreateVariantValueMutationVariables = {
+  optionId: string
+  data: CreateVariantValue
+}
+
+export const useCreateVariantValue = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createVariantValue>>,
+      TError,
+      CreateVariantValueMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof createVariantValue>>,
+  TError,
+  CreateVariantValueMutationVariables,
+  TContext
+> => {
+  return useMutation(getCreateVariantValueMutationOptions(options), queryClient)
+}
+
+/**
+ * Unsafe full-order replacement; every value, including inactive values, must appear exactly once. BFF adds CSRF.
+ */
+export const reorderVariantValues = (
+  optionId: string,
+  reorderVariantValuesBody: ReorderVariantValues,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<VariantOption>(
+    {
+      url: `/api/ecommerce/admin/variant-options/${optionId}/values/order`,
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      data: reorderVariantValuesBody,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getReorderVariantValuesMutationKey = () =>
+  ['reorderVariantValues'] as const
+
+export const getReorderVariantValuesMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof reorderVariantValues>>,
+    TError,
+    ReorderVariantValuesMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof reorderVariantValues>>,
+  TError,
+  ReorderVariantValuesMutationVariables,
+  TContext
+> => {
+  const mutationKey = getReorderVariantValuesMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof reorderVariantValues>>,
+    ReorderVariantValuesMutationVariables
+  > = (props) => {
+    const { optionId, data } = props ?? {}
+
+    return reorderVariantValues(optionId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type ReorderVariantValuesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof reorderVariantValues>>
+>
+export type ReorderVariantValuesMutationBody = ReorderVariantValues
+export type ReorderVariantValuesMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type ReorderVariantValuesMutationVariables = {
+  optionId: string
+  data: ReorderVariantValues
+}
+
+export const useReorderVariantValues = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof reorderVariantValues>>,
+      TError,
+      ReorderVariantValuesMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof reorderVariantValues>>,
+  TError,
+  ReorderVariantValuesMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getReorderVariantValuesMutationOptions(options),
+    queryClient,
+  )
+}
+
+/**
+ * Unsafe full metadata replacement; BFF adds CSRF.
+ */
+export const updateVariantValue = (
+  optionId: string,
+  valueId: string,
+  updateVariantValueBody: UpdateVariantValue,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<VariantOption>(
+    {
+      url: `/api/ecommerce/admin/variant-options/${optionId}/values/${valueId}`,
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      data: updateVariantValueBody,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getUpdateVariantValueMutationKey = () =>
+  ['updateVariantValue'] as const
+
+export const getUpdateVariantValueMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateVariantValue>>,
+    TError,
+    UpdateVariantValueMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateVariantValue>>,
+  TError,
+  UpdateVariantValueMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateVariantValueMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateVariantValue>>,
+    UpdateVariantValueMutationVariables
+  > = (props) => {
+    const { optionId, valueId, data } = props ?? {}
+
+    return updateVariantValue(optionId, valueId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type UpdateVariantValueMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateVariantValue>>
+>
+export type UpdateVariantValueMutationBody = UpdateVariantValue
+export type UpdateVariantValueMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type UpdateVariantValueMutationVariables = {
+  optionId: string
+  valueId: string
+  data: UpdateVariantValue
+}
+
+export const useUpdateVariantValue = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateVariantValue>>,
+      TError,
+      UpdateVariantValueMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateVariantValue>>,
+  TError,
+  UpdateVariantValueMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateVariantValueMutationOptions(options), queryClient)
 }
 
 /**
