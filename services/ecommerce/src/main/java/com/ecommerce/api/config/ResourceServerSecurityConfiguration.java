@@ -182,6 +182,19 @@ public class ResourceServerSecurityConfiguration {
                 .access(ecommercePermission("brand:delete"));
     }
 
+    @Bean
+    Customizer<AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry>
+            variantOptionAuthorizationRules() {
+        return rules -> rules.requestMatchers(
+                        HttpMethod.GET, "/api/admin/variant-options", "/api/admin/variant-options/**")
+                .access(ecommercePermission("variant-option:read"))
+                .requestMatchers(HttpMethod.POST, "/api/admin/variant-options", "/api/admin/variant-options/*/values")
+                .access(ecommercePermission("variant-option:write"))
+                .requestMatchers(
+                        HttpMethod.PUT, "/api/admin/variant-options/*", "/api/admin/variant-options/*/values/**")
+                .access(ecommercePermission("variant-option:write"));
+    }
+
     private AuthorizationManager<RequestAuthorizationContext> ecommercePermission(String permission) {
         return (authentication, context) -> {
             var authorities = authentication.get().getAuthorities();

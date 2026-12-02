@@ -30,6 +30,10 @@ Issue #23 implements Category persistence in Ecommerce with Spring Data JPA + Hi
 
 Issue #32 adds independent flat Brand management, Unicode case-folded unique names, audience-scoped permissions and versioned mutations. See the [Brand architecture](ecommerce-brand.md), [OpenAPI contract](../../contracts/openapi/ecommerce.yaml) and [Ecommerce README](../../services/ecommerce/README.md). Identity V8 provides the Brand permissions. Product reference protection and association rules remain P3 work.
 
+## Ecommerce Variant Option definitions
+
+Issue #36 adds reusable options and ordered values with immutable canonical codes, creation-only bounded code allocation and per-option compare-and-set mutations. See the [Variant Option architecture](ecommerce-variant-options.md), [OpenAPI contract](../../contracts/openapi/ecommerce.yaml) and [Ecommerce README](../../services/ecommerce/README.md). Identity V9 provides read/write permissions. Product-specific variation and selection behavior remains deferred.
+
 ## Media design
 
 [Media Service](media-service.md) documents the implemented private image-storage boundary, Identity-issued entitlements, authenticated provider assets, cleanup recovery and the approved [independent consumer image-reference policy](media-service.md#consumer-image-references). Ecommerce stores `imageAssetId`; Media may delete assets independently of those references, and consumers display placeholders for unavailable images. Attachment reservation, reference tracking, deletion protection and Media Library UI are outside Issue #23. Asset code remains feature-owned; the backend package convention above defines the placement of service-wide technical components. Deployed-account provider smoke checks remain release requirements. [ADR-0003](adr/0003-media-direct-upload-cloudinary-a1.md) selects the A1 direct-upload direction; its [security and operations specification](media-direct-upload-security-operations.md) preserves failed/unresolved gates and policy decisions after spike closure.

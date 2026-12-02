@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Ecommerce API
   version: 1.0.0
-  description: Administrator category and Brand management. Media asset IDs are independent references and can become unavailable.
+  description: Administrator category, Brand and Variant Option management. Media asset IDs are independent references and can become unavailable.
 servers:
   - url: /api/admin
 paths:
@@ -118,6 +118,144 @@ paths:
         '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
         '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
         '409': { $ref: 'common/problem.yaml#/components/responses/Conflict', description: BRAND_VERSION_CONFLICT. P3 will add the in-use restriction. }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /variant-options:
+    get:
+      operationId: listVariantOptions
+      description: Requires variant-option:read. Search is a literal case-insensitive substring match on code or folded name. Default order is folded name ascending, with id ascending as a tie-breaker; all sorting is applied before pagination.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/Status' } }
+        - { name: sortBy, in: query, schema: { type: string, enum: [code, name, createdAt, updatedAt], default: name } }
+        - { name: sortDirection, in: query, schema: { type: string, enum: [asc, desc], default: asc } }
+      responses:
+        '200':
+          description: Paged option summaries without embedded values; no-store.
+          headers: { Cache-Control: { schema: { type: string, const: no-store } } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/VariantOptionPage' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+    post:
+      operationId: createVariantOption
+      description: Requires variant-option:write. Omit code to allocate the normalized base, then suffixes _1 through _100 using a constraint-targeted insert; simultaneous requests are database-ordered. Explicit null or invalid code is rejected. Allocation is bounded and non-reserving; exhaustion returns VARIANT_OPTION_CODE_CONFLICT. The returned code is authoritative and remains immutable after rename.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateVariantOption' } } }
+      responses:
+        '201':
+          description: Created option and aggregate snapshot with the authoritative code.
+          headers:
+            Location: { schema: { type: string, format: uri-reference } }
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/VariantOption' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /variant-options/{optionId}:
+    parameters:
+      - { name: optionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getVariantOption
+      description: Requires variant-option:read. Returns the option and a single consistent snapshot of all values, including inactive values, ordered by position then id.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      responses:
+        '200':
+          description: Complete aggregate snapshot; no-store.
+          headers: { Cache-Control: { schema: { type: string, const: no-store } } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/VariantOption' } } }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+    put:
+      operationId: updateVariantOption
+      description: Requires variant-option:write. Replaces name and status. Every accepted command advances the option version once, including an unchanged command; code is immutable.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UpdateVariantOption' } } }
+      responses:
+        '200':
+          description: Updated aggregate snapshot; no-store.
+          headers: { Cache-Control: { schema: { type: string, const: no-store } } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/VariantOption' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /variant-options/{optionId}/values:
+    parameters:
+      - { name: optionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: createVariantValue
+      description: Requires variant-option:write. Omit code to allocate within this option using the same bounded suffix policy; explicit null or invalid code is rejected. The root expectedVersion is advanced once and the returned code is authoritative and immutable. Allocation exhaustion returns VARIANT_VALUE_CODE_CONFLICT.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateVariantValue' } } }
+      responses:
+        '201':
+          description: Updated aggregate with the new appended value; no-store.
+          headers: { Cache-Control: { schema: { type: string, const: no-store } } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/VariantOption' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /variant-options/{optionId}/values/order:
+    parameters:
+      - { name: optionId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: reorderVariantValues
+      description: Requires variant-option:write. orderedIds must contain every current value, including inactive values, exactly once. Position swaps are applied atomically under the option version.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReorderVariantValues' } } }
+      responses:
+        '200':
+          description: Updated aggregate snapshot; no-store.
+          headers: { Cache-Control: { schema: { type: string, const: no-store } } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/VariantOption' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /variant-options/{optionId}/values/{valueId}:
+    parameters:
+      - { name: optionId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: valueId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: updateVariantValue
+      description: Requires variant-option:write. Replaces the value name and status without changing its position; ownership is checked under the option version.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UpdateVariantValue' } } }
+      responses:
+        '200':
+          description: Updated aggregate snapshot; no-store.
+          headers: { Cache-Control: { schema: { type: string, const: no-store } } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/VariantOption' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
         '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
   /categories:
     get:
@@ -358,6 +496,100 @@ components:
           tokenUrl: http://localhost:9000/oauth2/token
           scopes: { ecommerce.api: Ecommerce API access }
   schemas:
+    CanonicalVariantCode:
+      type: string
+      minLength: 1
+      maxLength: 64
+      pattern: '^[a-z][a-z0-9]*(_[a-z0-9]+)*$'
+    CreateVariantOption:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        code: { $ref: '#/components/schemas/CanonicalVariantCode', description: Omit to allocate the normalized base and bounded suffixes. Explicit null or invalid codes are rejected. }
+        status: { $ref: '#/components/schemas/Status', default: INACTIVE }
+    UpdateVariantOption:
+      type: object
+      required: [name, status, expectedVersion]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        status: { $ref: '#/components/schemas/Status' }
+        expectedVersion: { type: integer, minimum: 0 }
+    CreateVariantValue:
+      type: object
+      required: [name, expectedVersion]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        code: { $ref: '#/components/schemas/CanonicalVariantCode', description: Omit to allocate within the owning option. Explicit null or invalid codes are rejected. }
+        status: { $ref: '#/components/schemas/Status', default: INACTIVE }
+        expectedVersion: { type: integer, minimum: 0 }
+    UpdateVariantValue:
+      type: object
+      required: [name, status, expectedVersion]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        status: { $ref: '#/components/schemas/Status' }
+        expectedVersion: { type: integer, minimum: 0 }
+    ReorderVariantValues:
+      type: object
+      required: [orderedIds, expectedVersion]
+      additionalProperties: false
+      properties:
+        orderedIds: { type: array, items: { type: string, format: uuid } }
+        expectedVersion: { type: integer, minimum: 0 }
+    VariantOption:
+      type: object
+      required: [id, code, name, status, version, createdAt, createdBy, updatedAt, updatedBy, values]
+      properties:
+        id: { type: string, format: uuid }
+        code: { $ref: '#/components/schemas/CanonicalVariantCode' }
+        name: { type: string }
+        status: { $ref: '#/components/schemas/Status' }
+        version: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string, format: uuid }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string, format: uuid }
+        values: { type: array, items: { $ref: '#/components/schemas/VariantValue' } }
+    VariantValue:
+      type: object
+      required: [id, code, name, status, position, createdAt, createdBy, updatedAt, updatedBy]
+      properties:
+        id: { type: string, format: uuid }
+        code: { $ref: '#/components/schemas/CanonicalVariantCode' }
+        name: { type: string }
+        status: { $ref: '#/components/schemas/Status' }
+        position: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string, format: uuid }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string, format: uuid }
+    VariantOptionPage:
+      type: object
+      required: [content, totalElements, totalPages, number, size]
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/VariantOptionSummary' } }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+        number: { type: integer }
+        size: { type: integer }
+    VariantOptionSummary:
+      type: object
+      required: [id, code, name, status, version, createdAt, createdBy, updatedAt, updatedBy]
+      properties:
+        id: { type: string, format: uuid }
+        code: { $ref: '#/components/schemas/CanonicalVariantCode' }
+        name: { type: string }
+        status: { $ref: '#/components/schemas/Status' }
+        version: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string, format: uuid }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string, format: uuid }
     CreateBrand:
       type: object
       required: [name]

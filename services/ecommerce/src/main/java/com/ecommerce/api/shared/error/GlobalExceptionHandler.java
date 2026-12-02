@@ -27,6 +27,7 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 
 import com.ecommerce.api.brand.application.exception.BrandException;
 import com.ecommerce.api.category.application.exception.CategoryException;
+import com.ecommerce.api.variantoption.application.exception.VariantOptionException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -56,15 +57,34 @@ public class GlobalExceptionHandler {
                 ApiProblems.create(status, exception.code(), exception.getMessage(), path(request)), new HttpHeaders());
     }
 
+    @ExceptionHandler(VariantOptionException.class)
+    ResponseEntity<Object> variantOption(VariantOptionException exception, WebRequest request) {
+        HttpStatus status = switch (exception.code()) {
+            case BAD_REQUEST, VALIDATION_FAILED -> HttpStatus.BAD_REQUEST;
+            case VARIANT_OPTION_NOT_FOUND, VARIANT_VALUE_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case VARIANT_OPTION_CODE_CONFLICT,
+                    VARIANT_OPTION_NAME_CONFLICT,
+                    VARIANT_VALUE_CODE_CONFLICT,
+                    VARIANT_VALUE_NAME_CONFLICT,
+                    VARIANT_OPTION_VERSION_CONFLICT -> HttpStatus.CONFLICT;
+        };
+        return response(
+                ApiProblems.create(status, exception.code().name(), exception.getMessage(), path(request)),
+                new HttpHeaders());
+    }
+
     @ExceptionHandler({DataIntegrityViolationException.class, ObjectOptimisticLockingFailureException.class})
     ResponseEntity<Object> persistenceConflict(RuntimeException exception, WebRequest request) {
         String requestPath = path(request);
         boolean categoryPath = requestPath.contains("/api/admin/categories");
         boolean brandPath = requestPath.contains("/api/admin/brands");
-        if (!categoryPath && !brandPath) throw exception;
+        boolean variantOptionPath = requestPath.contains("/api/admin/variant-options");
+        if (!categoryPath && !brandPath && !variantOptionPath) throw exception;
         String code;
         if (exception instanceof ObjectOptimisticLockingFailureException) {
-            code = categoryPath ? "CATEGORY_VERSION_CONFLICT" : "BRAND_VERSION_CONFLICT";
+            code = categoryPath
+                    ? "CATEGORY_VERSION_CONFLICT"
+                    : brandPath ? "BRAND_VERSION_CONFLICT" : "VARIANT_OPTION_VERSION_CONFLICT";
         } else {
             String constraint = constraintName(exception);
             if (categoryPath && constraint.equals("categories_slug_unique")) {
@@ -75,6 +95,16 @@ public class GlobalExceptionHandler {
                 code = "BRAND_NAME_CONFLICT";
             } else if (brandPath && constraint.equals("brands_slug_unique")) {
                 code = "BRAND_SLUG_CONFLICT";
+            } else if (variantOptionPath && constraint.equals("variant_options_code_unique")) {
+                code = "VARIANT_OPTION_CODE_CONFLICT";
+            } else if (variantOptionPath && constraint.equals("variant_options_name_unique")) {
+                code = "VARIANT_OPTION_NAME_CONFLICT";
+            } else if (variantOptionPath && constraint.equals("variant_option_values_code_unique")) {
+                code = "VARIANT_VALUE_CODE_CONFLICT";
+            } else if (variantOptionPath && constraint.equals("variant_option_values_name_unique")) {
+                code = "VARIANT_VALUE_NAME_CONFLICT";
+            } else if (variantOptionPath && constraint.equals("variant_option_values_position_unique")) {
+                code = "VALIDATION_FAILED";
             } else {
                 LOGGER.log(System.Logger.Level.ERROR, "Unexpected persistence constraint: " + constraint);
                 return response(
@@ -82,11 +112,13 @@ public class GlobalExceptionHandler {
             }
         }
         ProblemDetail problem = ApiProblems.create(
-                HttpStatus.CONFLICT,
+                "VALIDATION_FAILED".equals(code) ? HttpStatus.BAD_REQUEST : HttpStatus.CONFLICT,
                 code,
-                brandPath
-                        ? "The Brand conflicts with a concurrent or existing value."
-                        : "The category conflicts with a concurrent or existing value.",
+                variantOptionPath
+                        ? "The Variant Option conflicts with a concurrent or existing value."
+                        : brandPath
+                                ? "The Brand conflicts with a concurrent or existing value."
+                                : "The category conflicts with a concurrent or existing value.",
                 path(request));
         return response(problem, new HttpHeaders());
     }
@@ -96,6 +128,12 @@ public class GlobalExceptionHandler {
         while (current != null) {
             if (current instanceof org.hibernate.exception.ConstraintViolationException violation) {
                 return violation.getConstraintName() == null ? "unknown" : violation.getConstraintName();
+            }
+            if (current instanceof java.sql.SQLException sqlException) {
+                java.util.regex.Matcher matcher = java.util.regex.Pattern.compile(
+                                "constraint [\\\"']([^\\\"']+)[\\\"']")
+                        .matcher(sqlException.getMessage() == null ? "" : sqlException.getMessage());
+                if (matcher.find()) return matcher.group(1);
             }
             current = current.getCause();
         }
@@ -115,6 +153,15 @@ public class GlobalExceptionHandler {
             return response(
                     ApiProblems.create(
                             HttpStatus.CONFLICT, "BRAND_VERSION_CONFLICT", "The Brand has changed.", path(request)),
+                    new HttpHeaders());
+        }
+        if (path(request).contains("/api/admin/variant-options") && isOptimisticFailure(exception)) {
+            return response(
+                    ApiProblems.create(
+                            HttpStatus.CONFLICT,
+                            "VARIANT_OPTION_VERSION_CONFLICT",
+                            "The Variant Option has changed.",
+                            path(request)),
                     new HttpHeaders());
         }
         if (exception instanceof ErrorResponse error) {

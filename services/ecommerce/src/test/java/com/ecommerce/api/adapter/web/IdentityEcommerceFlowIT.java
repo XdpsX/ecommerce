@@ -113,7 +113,7 @@ class IdentityEcommerceFlowIT {
         var firstClaims = SignedJWT.parse(firstToken).getJWTClaimsSet();
         assertThat(firstClaims.getAudience()).contains("ecommerce-api");
         assertThat(firstClaims.getStringListClaim("permissions"))
-                .contains("brand:read", "brand:write", "brand:delete")
+                .contains("brand:read", "brand:write", "brand:delete", "variant-option:read", "variant-option:write")
                 .noneMatch(permission -> permission.startsWith("media:"));
         mvc.perform(get("/api/test/security-probe").header("Authorization", "Bearer " + firstToken))
                 .andExpect(status().isOk());
@@ -241,7 +241,7 @@ class IdentityEcommerceFlowIT {
                 throw new IllegalStateException(
                         "Build the Identity JAR before running Ecommerce integration tests: " + jar);
             }
-            ProcessBuilder process = new ProcessBuilder("java", "-jar", jar.toString());
+            ProcessBuilder process = new ProcessBuilder("java", "-Duser.timezone=UTC", "-jar", jar.toString());
             process.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
             process.environment().put("IDENTITY_DB_URL", jdbcUrl);
             process.environment().put("IDENTITY_DB_USERNAME", dbUsername);
