@@ -187,6 +187,134 @@ paths:
         '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
         '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/admin/variant-options:
+    get:
+      operationId: listVariantOptions
+      description: Requires a session and Variant Option read permission; upstream 403 remains a permission denial. Results are not cached.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: status, in: query, schema: { $ref: 'ecommerce.yaml#/components/schemas/Status' } }
+        - { name: sortBy, in: query, schema: { type: string, enum: [code, name, createdAt, updatedAt], default: name } }
+        - { name: sortDirection, in: query, schema: { type: string, enum: [asc, desc], default: asc } }
+      responses:
+        '200':
+          description: Paged option summaries; no-store.
+          content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/VariantOptionPage' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createVariantOption
+      description: Unsafe session request; BFF adds CSRF. Omit code to request the bounded server allocation; the returned code is authoritative.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/CreateVariantOption' } } }
+      responses:
+        '201':
+          description: Created aggregate; no-store.
+          headers: { Location: { schema: { type: string, format: uri-reference } } }
+          content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/VariantOption' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/admin/variant-options/{optionId}:
+    parameters:
+      - { name: optionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getVariantOption
+      description: Requires Variant Option read permission; returns one consistent aggregate snapshot.
+      responses:
+        '200':
+          description: Full option definition; no-store.
+          content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/VariantOption' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    put:
+      operationId: updateVariantOption
+      description: Unsafe full metadata replacement; BFF adds CSRF.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/UpdateVariantOption' } } }
+      responses:
+        '200':
+          description: Updated aggregate; no-store.
+          content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/VariantOption' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/admin/variant-options/{optionId}/values:
+    parameters:
+      - { name: optionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: createVariantValue
+      description: Unsafe session request; BFF adds CSRF. Omit code for bounded allocation within the option.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/CreateVariantValue' } } }
+      responses:
+        '201':
+          description: Updated aggregate containing the created value; no-store.
+          content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/VariantOption' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/admin/variant-options/{optionId}/values/order:
+    parameters:
+      - { name: optionId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: reorderVariantValues
+      description: Unsafe full-order replacement; every value, including inactive values, must appear exactly once. BFF adds CSRF.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ReorderVariantValues' } } }
+      responses:
+        '200':
+          description: Updated aggregate snapshot; no-store.
+          content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/VariantOption' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/admin/variant-options/{optionId}/values/{valueId}:
+    parameters:
+      - { name: optionId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: valueId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: updateVariantValue
+      description: Unsafe full metadata replacement; BFF adds CSRF.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/UpdateVariantValue' } } }
+      responses:
+        '200':
+          description: Updated aggregate; no-store.
+          content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/VariantOption' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/ecommerce/admin/categories:
     get:
       operationId: listCategories

@@ -56,6 +56,8 @@ public class BffFlowIT {
             new java.util.concurrent.atomic.AtomicReference<>();
     static java.util.concurrent.atomic.AtomicReference<String> receivedPath =
             new java.util.concurrent.atomic.AtomicReference<>();
+    static java.util.concurrent.atomic.AtomicReference<String> receivedBody =
+            new java.util.concurrent.atomic.AtomicReference<>();
     static HttpClient browser;
     static CookieManager cookies;
     static String[] settings;
@@ -250,6 +252,38 @@ public class BffFlowIT {
             exchange.getResponseBody().write(body);
             exchange.close();
         });
+        downstream.createContext("/api/admin/variant-options", exchange -> {
+            Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            exchange.getRequestHeaders().forEach((name, values) -> headers.put(name, String.join(",", values)));
+            received.set(headers);
+            receivedPath.set(exchange.getRequestURI().toString());
+            receivedBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            int status;
+            String response;
+            try {
+                var jwt = decoder.decode(headers.get("Authorization").substring(7));
+                String requiredPermission =
+                        exchange.getRequestMethod().equals("GET") ? "variant-option:read" : "variant-option:write";
+                status = jwt.getClaimAsStringList("permissions").contains(requiredPermission)
+                        ? (exchange.getRequestMethod().equals("GET") ? 200 : 201)
+                        : 403;
+                response = status == 200 || status == 201
+                        ? "{\"accepted\":true}"
+                        : "{\"type\":\"urn:ecommerce:problem:forbidden\",\"title\":\"Forbidden\",\"status\":403,\"detail\":\"Denied\",\"code\":\"FORBIDDEN\"}";
+            } catch (Exception error) {
+                status = 401;
+                response =
+                        "{\"type\":\"urn:ecommerce:problem:unauthorized\",\"title\":\"Unauthorized\",\"status\":401,\"detail\":\"Denied\",\"code\":\"UNAUTHENTICATED\"}";
+            }
+            byte[] body = response.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders()
+                    .add("Content-Type", status < 400 ? "application/json" : "application/problem+json");
+            exchange.getResponseHeaders().add("Cache-Control", "no-store");
+            exchange.getResponseHeaders().add("Set-Cookie", "variant-option=must-not-relay");
+            exchange.sendResponseHeaders(status, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
         downstream.start();
         settings = new String[] {
             "--server.port=" + bffPort,
@@ -411,6 +445,25 @@ public class BffFlowIT {
         assertThat(received.get()).doesNotContainKeys("Cookie", "X-CSRF-TOKEN", "X-User-Id");
         assertThat(relay.headers().allValues("Set-Cookie")).noneMatch(value -> value.contains("downstream="));
         assertThat(get("/api/ecommerce/probe?forbidden").statusCode()).isEqualTo(403);
+        var variantList = get("/api/ecommerce/admin/variant-options?q=color&sortBy=code");
+        assertThat(variantList.statusCode()).isEqualTo(200);
+        assertThat(receivedPath.get()).isEqualTo("/api/admin/variant-options?q=color&sortBy=code");
+        assertThat(received.get().get("Authorization")).startsWith("Bearer ");
+        assertThat(variantList.headers().allValues("Set-Cookie")).noneMatch(value -> value.contains("variant-option="));
+        String csrfForOption = field(get("/bff/csrf").body(), "token");
+        var createOption = send(HttpRequest.newBuilder(URI.create(base + "/api/ecommerce/admin/variant-options"))
+                .header("Content-Type", "application/json")
+                .header("X-CSRF-TOKEN", csrfForOption)
+                .POST(HttpRequest.BodyPublishers.ofString("{\"name\":\"Color\"}"))
+                .build());
+        assertThat(createOption.statusCode()).isEqualTo(201);
+        assertThat(receivedBody.get()).isEqualTo("{\"name\":\"Color\"}");
+        assertThat(received.get()).doesNotContainKeys("Cookie", "X-CSRF-TOKEN");
+        var missingCsrf = send(HttpRequest.newBuilder(URI.create(base + "/api/ecommerce/admin/variant-options"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"name\":\"Color\"}"))
+                .build());
+        assertThat(missingCsrf.statusCode()).isEqualTo(403);
         assertThat(get("/bff/session").statusCode()).isEqualTo(200);
         restart();
         assertThat(get("/bff/session").statusCode()).isEqualTo(200);
