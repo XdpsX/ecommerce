@@ -1,10 +1,19 @@
+import { BrandRoute } from './BrandRoutes'
+import { CategoryListRoute, CategoryStructureRoute } from './CategoryRoutes'
 import { NotFound, RouteError } from './RouteStates'
+import {
+  VariantOptionDetailRoute,
+  VariantOptionListRoute,
+} from './VariantOptionRoutes'
 import { createAppHistory } from '@/app/config/router'
 import { RequireAuth } from '@/app/guards/RequireAuth'
 import { RequireGuest } from '@/app/guards/RequireGuest'
 import { AppShell } from '@/app/layout/AppShell'
 import { LoginPage } from '@/features/auth/pages/LoginPage'
+import { validateBrandSearch } from '@/features/brands/model/brandSearch'
+import { validateCategorySearch } from '@/features/categories/model/categorySearch'
 import { HomePage } from '@/features/home/pages/HomePage'
+import { validateVariantOptionSearch } from '@/features/variant-options/model/variantOptionSearch'
 import { getSafeReturnPath } from '@/shared/lib/returnPath'
 import {
   createRootRoute,
@@ -33,12 +42,19 @@ const loginRoute = createRoute({
   path: '/login',
   validateSearch: (
     search: Record<string, unknown>,
-  ): { returnTo?: string; error?: string } => {
+  ): {
+    returnTo?: string
+    error?: string
+    logout?: 'complete' | 'unconfirmed'
+  } => {
     const returnTo = getSafeReturnPath(search.returnTo)
 
     return {
       ...(returnTo !== '/' ? { returnTo } : {}),
       ...(search.error === 'authentication' ? { error: 'authentication' } : {}),
+      ...(search.logout === 'complete' || search.logout === 'unconfirmed'
+        ? { logout: search.logout }
+        : {}),
     }
   },
   component: () => (
@@ -48,7 +64,53 @@ const loginRoute = createRoute({
   ),
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, loginRoute])
+const categoryListRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/categories',
+  validateSearch: (search: Record<string, unknown>) =>
+    validateCategorySearch(search),
+  component: CategoryListRoute,
+})
+
+const categoryStructureRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/categories/structure',
+  component: CategoryStructureRoute,
+})
+
+const brandRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/brands',
+  validateSearch: (search: Record<string, unknown>) =>
+    validateBrandSearch(search),
+  component: BrandRoute,
+})
+
+const variantOptionListRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/variant-options',
+  validateSearch: (search: Record<string, unknown>) =>
+    validateVariantOptionSearch(search),
+  component: VariantOptionListRoute,
+})
+
+const variantOptionDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/variant-options/$optionId',
+  validateSearch: (search: Record<string, unknown>) =>
+    validateVariantOptionSearch(search),
+  component: VariantOptionDetailRoute,
+})
+
+const routeTree = rootRoute.addChildren([
+  indexRoute,
+  categoryListRoute,
+  categoryStructureRoute,
+  brandRoute,
+  variantOptionListRoute,
+  variantOptionDetailRoute,
+  loginRoute,
+])
 
 export function createAppRouter(initialPath?: string) {
   return createRouter({ routeTree, history: createAppHistory(initialPath) })

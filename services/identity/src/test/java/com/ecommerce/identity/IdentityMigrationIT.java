@@ -129,18 +129,51 @@ class IdentityMigrationIT {
 
     private void assertCatalogIsMigrated() {
         assertThat(jdbcTemplate.queryForObject(
+                        "SELECT is_nullable = 'NO' AND character_maximum_length = 100 "
+                                + "FROM information_schema.columns WHERE table_schema = current_schema() "
+                                + "AND table_name = 'administrators' AND column_name = 'display_name'",
+                        Boolean.class))
+                .isTrue();
+        assertThat(jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '6' AND success = TRUE",
+                        Integer.class))
+                .isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '7' AND success = TRUE",
+                        Integer.class))
+                .isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '8' AND success = TRUE",
+                        Integer.class))
+                .isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '9' AND success = TRUE",
                         Integer.class))
                 .isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM roles", Integer.class))
                 .isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM permissions", Integer.class))
-                .isEqualTo(7);
+                .isEqualTo(15);
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id "
                                 + "WHERE p.audience = 'media-api'",
                         Integer.class))
                 .isEqualTo(3);
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id "
+                                + "WHERE p.audience = 'ecommerce-api' AND p.code LIKE 'category:%'",
+                        Integer.class))
+                .isEqualTo(3);
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT p.code FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id "
+                                + "WHERE p.audience = 'ecommerce-api' AND p.code LIKE 'brand:%' ORDER BY p.code",
+                        String.class))
+                .containsExactly("brand:delete", "brand:read", "brand:write");
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT p.code FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id "
+                                + "WHERE p.audience = 'ecommerce-api' AND p.code LIKE 'variant-option:%' ORDER BY p.code",
+                        String.class))
+                .containsExactly("variant-option:read", "variant-option:write");
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = current_schema() "
                                 + "AND table_name IN ('oauth2_registered_client', 'oauth2_authorization', "

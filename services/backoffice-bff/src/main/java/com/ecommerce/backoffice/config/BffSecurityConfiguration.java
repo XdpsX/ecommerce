@@ -2,24 +2,29 @@ package com.ecommerce.backoffice.config;
 
 import java.net.URI;
 import java.time.Clock;
+import java.time.Duration;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.*;
 import org.springframework.http.*;
 import org.springframework.security.config.web.server.*;
 import org.springframework.security.oauth2.client.*;
+import org.springframework.security.oauth2.client.oidc.web.server.logout.OidcClientInitiatedServerLogoutSuccessHandler;
 import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
-import org.springframework.security.oauth2.client.web.server.*;
+import org.springframework.security.oauth2.client.web.server.ServerOAuth2AuthorizedClientRepository;
 import org.springframework.security.web.server.*;
 import org.springframework.security.web.server.csrf.*;
 import org.springframework.security.web.server.savedrequest.NoOpServerRequestCache;
 import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers;
-import org.springframework.web.filter.reactive.ServerWebExchangeContextFilter;
-import org.springframework.web.server.*;
 
 import com.ecommerce.backoffice.shared.error.ApiProblems;
+import com.ecommerce.backoffice.shared.security.JwtExpiryBoundAuthorizedClientRepository;
 import com.ecommerce.backoffice.shared.security.LocaleAwareAuthorizationRequestResolver;
+import com.ecommerce.backoffice.shared.security.LogoutCorrelationStore;
+import com.ecommerce.backoffice.shared.security.RefreshAwareAuthorizedClientManager;
+import com.ecommerce.backoffice.shared.security.SessionAuthorizedClientRepository;
 import com.ecommerce.backoffice.shared.security.SessionExpiryFilter;
+import com.ecommerce.backoffice.shared.security.StatefulOidcLogoutRedirectStrategy;
 
 import reactor.core.publisher.Mono;
 
@@ -31,17 +36,31 @@ public class BffSecurityConfiguration {
     }
 
     @Bean
-    ServerOAuth2AuthorizedClientRepository authorizedClients() {
-        return new WebSessionServerOAuth2AuthorizedClientRepository();
+    SessionAuthorizedClientRepository authorizedClients(
+            ReactiveClientRegistrationRepository registrations,
+            org.springframework.data.redis.core.ReactiveStringRedisTemplate redis,
+            tools.jackson.databind.ObjectMapper objectMapper) {
+        return new SessionAuthorizedClientRepository(registrations, redis, objectMapper);
     }
     // Gateway TokenRelay supplies a principal but no exchange. Resolve the exchange
     // from Reactor context and read the same session repository used by OAuth login.
     @Bean
-    ReactiveOAuth2AuthorizedClientManager relayManager(ServerOAuth2AuthorizedClientRepository clients) {
-        return request -> Mono.deferContextual(context -> clients.loadAuthorizedClient(
-                request.getClientRegistrationId(),
-                request.getPrincipal(),
-                ServerWebExchangeContextFilter.getExchange(context).orElseThrow()));
+    ReactiveOAuth2AuthorizedClientManager relayManager(
+            ReactiveClientRegistrationRepository registrations,
+            SessionAuthorizedClientRepository clients,
+            Clock clock) {
+        var manager = new org.springframework.security.oauth2.client.web.DefaultReactiveOAuth2AuthorizedClientManager(
+                registrations, new JwtExpiryBoundAuthorizedClientRepository(clients));
+        manager.setAuthorizedClientProvider(
+                org.springframework.security.oauth2.client.ReactiveOAuth2AuthorizedClientProviderBuilder.builder()
+                        .refreshToken(refresh ->
+                                // The coordinator calls this manager only inside its 30-second
+                                // effective-expiry window. One extra second ensures Spring's
+                                // strict boundary comparison also refreshes at exact equality.
+                                refresh.clockSkew(Duration.ofSeconds(31)).clock(clock))
+                        .build());
+        manager.setAuthorizationFailureHandler((error, principal, attributes) -> Mono.error(error));
+        return new RefreshAwareAuthorizedClientManager(manager, clients, clock);
     }
 
     @Bean
@@ -65,6 +84,9 @@ public class BffSecurityConfiguration {
             ReactiveClientRegistrationRepository registrations,
             ServerOAuth2AuthorizedClientRepository clients,
             ApiProblems problems,
+            LogoutCorrelationStore logoutCorrelation,
+            SessionAuthorizedClientRepository authorizedClients,
+            ReactiveOAuth2AuthorizedClientManager relayManager,
             Clock clock,
             @Value("${bff.public-origin}") String origin) {
         URI publicOrigin = URI.create(origin);
@@ -76,22 +98,43 @@ public class BffSecurityConfiguration {
                     "A trusted HTTPS public origin is required (localhost:3000 allowed locally).");
         }
         var resolver = new LocaleAwareAuthorizationRequestResolver(registrations);
-        var expiry = new SessionExpiryFilter(clients, problems, clock);
+        var expiry = new SessionExpiryFilter(relayManager, authorizedClients, problems, clock);
         var csrfRepository = new WebSessionServerCsrfTokenRepository();
         var csrfHandler = new ServerCsrfTokenRequestAttributeHandler();
+        ServerCsrfTokenRequestHandler logoutFormCsrf = new ServerCsrfTokenRequestHandler() {
+            @Override
+            public void handle(org.springframework.web.server.ServerWebExchange exchange, Mono<CsrfToken> csrfToken) {
+                csrfHandler.handle(exchange, csrfToken);
+            }
+
+            @Override
+            public Mono<String> resolveCsrfTokenValue(
+                    org.springframework.web.server.ServerWebExchange exchange, CsrfToken token) {
+                if (exchange.getRequest().getPath().value().equals("/bff/logout")) {
+                    return exchange.getFormData().flatMap(form -> Mono.justOrEmpty(form.getFirst("_csrf")));
+                }
+                return csrfHandler.resolveCsrfTokenValue(exchange, token);
+            }
+        };
+        var oidcLogout = new OidcClientInitiatedServerLogoutSuccessHandler(registrations);
+        oidcLogout.setPostLogoutRedirectUri(origin + "/bff/logout/callback");
+        oidcLogout.setLogoutSuccessUrl(URI.create(origin + "/login?logout=unconfirmed"));
+        oidcLogout.setRedirectStrategy(new StatefulOidcLogoutRedirectStrategy(
+                logoutCorrelation, URI.create(origin + "/login?logout=unconfirmed")));
 
         return http.requestCache(cache -> cache.requestCache(NoOpServerRequestCache.getInstance()))
                 .csrf(csrf -> csrf.csrfTokenRepository(csrfRepository)
-                        .csrfTokenRequestHandler(csrfHandler)
+                        .csrfTokenRequestHandler(logoutFormCsrf)
                         .accessDeniedHandler(
                                 (exchange, error) -> problems.write(exchange, HttpStatus.FORBIDDEN, "CSRF_INVALID")))
                 .authorizeExchange(auth -> auth.pathMatchers(
                                 "/bff/csrf",
                                 "/bff/logout",
+                                "/bff/logout/callback",
                                 "/oauth2/authorization/identity",
                                 "/login/oauth2/code/identity")
                         .permitAll()
-                        .pathMatchers("/bff/session", "/api/ecommerce/**")
+                        .pathMatchers("/bff/session", "/api/ecommerce/**", "/api/media/admin/media/**")
                         .authenticated()
                         .anyExchange()
                         .denyAll())
@@ -120,17 +163,12 @@ public class BffSecurityConfiguration {
                         }))
                 .logout(logout -> logout.requiresLogout(
                                 ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/bff/logout"))
-                        .logoutSuccessHandler((filterExchange, auth) -> filterExchange
+                        .logoutSuccessHandler((webFilterExchange, authentication) -> webFilterExchange
                                 .getExchange()
                                 .getSession()
-                                .flatMap(WebSession::invalidate)
-                                .then(Mono.defer(() -> {
-                                    filterExchange.getExchange().getResponse().setStatusCode(HttpStatus.NO_CONTENT);
-                                    return filterExchange
-                                            .getExchange()
-                                            .getResponse()
-                                            .setComplete();
-                                }))))
+                                .flatMap(session -> authorizedClients
+                                        .invalidateSession(session.getId())
+                                        .then(oidcLogout.onLogoutSuccess(webFilterExchange, authentication)))))
                 .addFilterBefore(expiry, SecurityWebFiltersOrder.AUTHORIZATION)
                 .build();
     }

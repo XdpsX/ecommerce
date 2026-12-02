@@ -81,9 +81,10 @@ class RefreshTokenLineageIT {
                 new TransactionTemplate(transactionManager));
         administratorId = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO administrators(id, username, password_hash, enabled) VALUES (?, ?, ?, TRUE)",
+                "INSERT INTO administrators(id, username, display_name, password_hash, enabled) VALUES (?, ?, ?, ?, TRUE)",
                 administratorId,
                 USERNAME,
+                "Lineage Admin",
                 passwordEncoder.encode("lineage-admin-password"));
         client = RegisteredClient.withId(UUID.randomUUID().toString())
                 .clientId("lineage-test-client")

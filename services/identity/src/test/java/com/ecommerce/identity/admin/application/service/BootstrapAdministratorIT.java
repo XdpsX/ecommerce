@@ -58,8 +58,10 @@ class BootstrapAdministratorIT {
         char[] original = "first-bootstrap-password".toCharArray();
         char[] repeated = "different-bootstrap-password".toCharArray();
 
-        assertThat(bootstrapService.bootstrap("root.operator", original)).isTrue();
-        assertThat(bootstrapService.bootstrap("replacement.operator", repeated)).isFalse();
+        assertThat(bootstrapService.bootstrap("root.operator", "Root Operator", original))
+                .isTrue();
+        assertThat(bootstrapService.bootstrap("replacement.operator", "Replacement", repeated))
+                .isFalse();
 
         assertThat(original).containsOnly('\0');
         assertThat(repeated).containsOnly('\0');
@@ -67,6 +69,8 @@ class BootstrapAdministratorIT {
                 .isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("SELECT username FROM administrators", String.class))
                 .isEqualTo("root.operator");
+        assertThat(jdbcTemplate.queryForObject("SELECT display_name FROM administrators", String.class))
+                .isEqualTo("Root Operator");
         String hash = jdbcTemplate.queryForObject("SELECT password_hash FROM administrators", String.class);
         assertThat(passwordEncoder.matches("first-bootstrap-password", hash)).isTrue();
         assertThat(jdbcTemplate.queryForObject(
@@ -97,14 +101,34 @@ class BootstrapAdministratorIT {
     }
 
     @Test
+    void rejectsInvalidDisplayNameWithoutCreatingAnAdministrator() {
+        char[] password = "valid-bootstrap-password".toCharArray();
+        assertThatThrownBy(() -> bootstrapService.bootstrap("new.operator", "   ", password))
+                .isInstanceOf(AdministratorException.class)
+                .hasMessageContaining("Display name");
+        assertThat(password).containsOnly('\0');
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM administrators", Integer.class))
+                .isZero();
+
+        assertThatThrownBy(() -> bootstrapService.bootstrap(
+                        "new.operator", "x".repeat(101), "valid-bootstrap-password".toCharArray()))
+                .isInstanceOf(AdministratorException.class)
+                .hasMessageContaining("Display name");
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM administrators", Integer.class))
+                .isZero();
+    }
+
+    @Test
     void refusesToAdoptAnExistingAdministratorWhenMarkerIsMissing() {
         jdbcTemplate.update(
-                "INSERT INTO administrators(id, username, password_hash) VALUES (?, ?, ?)",
+                "INSERT INTO administrators(id, username, display_name, password_hash) VALUES (?, ?, ?, ?)",
                 UUID.randomUUID(),
                 "existing.operator",
+                "Existing Operator",
                 "already-hashed");
 
-        assertThatThrownBy(() -> bootstrapService.bootstrap("new.operator", "new-admin-password".toCharArray()))
+        assertThatThrownBy(() ->
+                        bootstrapService.bootstrap("new.operator", "New Operator", "new-admin-password".toCharArray()))
                 .isInstanceOf(AdministratorException.class)
                 .hasMessageContaining("without a completed bootstrap marker");
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM administrators", Integer.class))
@@ -115,6 +139,7 @@ class BootstrapAdministratorIT {
             throws InterruptedException {
         ready.countDown();
         assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
-        return bootstrapService.bootstrap(username, (username + "-bootstrap-password").toCharArray());
+        return bootstrapService.bootstrap(
+                username, username + " Operator", (username + "-bootstrap-password").toCharArray());
     }
 }

@@ -15,7 +15,8 @@ public interface AdministratorQueries {
 
     List<Permission> permissions();
 
-    public record AdministratorView(UUID id, String username, boolean enabled, Set<String> roleCodes) {}
+    public record AdministratorView(
+            UUID id, String username, String displayName, boolean enabled, Set<String> roleCodes) {}
 
     public record Page(List<AdministratorView> items, int page, int size, long total) {}
 }

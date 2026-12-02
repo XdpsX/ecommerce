@@ -7,7 +7,7 @@ public interface BootstrapAdministratorStore {
 
     int administratorCount();
 
-    void create(UUID administratorId, String username, String passwordHash);
+    void create(UUID administratorId, String username, String displayName, String passwordHash);
 
     record Marker(boolean completed, UUID administratorId) {}
 }

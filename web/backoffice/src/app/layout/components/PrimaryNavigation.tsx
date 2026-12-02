@@ -1,62 +1,221 @@
-import { useSession } from '@/features/auth/session'
-import { Button, buttonVariants } from '@/shared/components/ui/button'
-import { Link } from '@tanstack/react-router'
+import { validateBrandSearch } from '@/features/brands/model/brandSearch'
+import { validateCategorySearch } from '@/features/categories/model/categorySearch'
+import { cn } from '@/shared/utils'
+import { Link, useRouterState } from '@tanstack/react-router'
+import {
+  ChevronDown,
+  LayoutDashboard,
+  List,
+  ListTree,
+  SlidersHorizontal,
+  Tag,
+  Tags,
+} from 'lucide-react'
+import type { MouseEvent } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-type PrimaryNavigationProps = { className?: string; onNavigate: () => void }
-const navLinkClass = buttonVariants({ variant: 'ghost', className: 'nav-link' })
-const activeNavLinkClass = buttonVariants({
-  variant: 'ghost',
-  className: 'nav-link is-active',
-})
+type PrimaryNavigationProps = {
+  className?: string
+  onNavigate: () => void
+  collapsed?: boolean
+}
+
+const navLinkClass =
+  'inline-flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-[0.8125rem] font-medium text-muted-foreground hover:bg-secondary hover:text-secondary-foreground'
+const activeNavLinkClass = `${navLinkClass} bg-secondary text-secondary-foreground`
 
 export function PrimaryNavigation({
   className,
   onNavigate,
+  collapsed = false,
 }: PrimaryNavigationProps) {
   const { t } = useTranslation('common')
-  const session = useSession()
-  const { t: authT } = useTranslation('auth')
+  const location = useRouterState({ select: (state) => state.location })
+  const { href: currentHref, pathname: path } = location
+  const categoryRoute =
+    path === '/categories' || path.startsWith('/categories/')
+  const [expanded, setExpanded] = useState(categoryRoute && !collapsed)
+  const pendingFromHref = useRef<string | undefined>(undefined)
+  const listId = useId()
+
+  useEffect(() => {
+    if (
+      pendingFromHref.current !== undefined &&
+      pendingFromHref.current !== currentHref
+    ) {
+      pendingFromHref.current = undefined
+      onNavigate()
+    }
+  }, [currentHref, onNavigate])
+
+  function trackNavigation(event: MouseEvent<HTMLAnchorElement>) {
+    const target = new URL(event.currentTarget.href)
+    const sameSearch =
+      target.pathname === '/categories'
+        ? JSON.stringify(
+            validateCategorySearch(Object.fromEntries(target.searchParams)),
+          ) === JSON.stringify(location.search)
+        : target.pathname === '/brands'
+          ? JSON.stringify(
+              validateBrandSearch(Object.fromEntries(target.searchParams)),
+            ) === JSON.stringify(location.search)
+          : target.pathname === '/variant-options'
+            ? target.search === location.searchStr
+            : target.search === location.searchStr
+    if (
+      target.pathname === location.pathname &&
+      sameSearch &&
+      target.hash === location.hash
+    ) {
+      pendingFromHref.current = undefined
+      onNavigate()
+
+      return
+    }
+    pendingFromHref.current = currentHref
+  }
 
   return (
     <nav
       aria-label={t('navigation.label')}
-      className={`primary-navigation ${className ?? ''}`}
+      className={cn('ml-0 grid h-auto items-stretch gap-6', className)}
     >
       <Link
         activeOptions={{ exact: true }}
         activeProps={{ className: activeNavLinkClass }}
         className={navLinkClass}
-        onClick={onNavigate}
+        onClick={trackNavigation}
+        aria-label={t('navigation.dashboard')}
+        title={collapsed ? t('navigation.dashboard') : undefined}
         to="/"
       >
-        {t('navigation.dashboard')}
+        <LayoutDashboard
+          className="size-[1.125rem] shrink-0 stroke-[1.8]"
+          aria-hidden="true"
+        />
+        <span className={collapsed ? 'hidden' : undefined}>
+          {t('navigation.dashboard')}
+        </span>
       </Link>
-      {session.status === 'authenticated' || session.logoutPending ? (
-        <Button
+      <Link
+        activeOptions={{ exact: false }}
+        activeProps={{ className: activeNavLinkClass }}
+        className={navLinkClass}
+        onClick={trackNavigation}
+        aria-label={t('navigation.variantOptions')}
+        title={collapsed ? t('navigation.variantOptions') : undefined}
+        to="/variant-options"
+        search={{ page: 0, size: 20, sortBy: 'name', sortDirection: 'asc' }}
+      >
+        <SlidersHorizontal
+          className="size-[1.125rem] shrink-0 stroke-[1.8]"
+          aria-hidden="true"
+        />
+        <span className={collapsed ? 'hidden' : undefined}>
+          {t('navigation.variantOptions')}
+        </span>
+      </Link>
+      <div
+        className={cn('grid content-start gap-0.5', collapsed && 'relative')}
+      >
+        <button
           type="button"
-          className="nav-link"
-          variant="ghost"
-          disabled={session.logoutPending}
-          onClick={() => {
-            onNavigate()
-            void session.logout()
-          }}
-        >
-          {authT(
-            session.logoutPending ? 'session.loggingOut' : 'session.logout',
+          className={cn(
+            navLinkClass,
+            'justify-start aria-expanded:bg-muted aria-expanded:text-foreground',
+            categoryRoute &&
+              'bg-[color-mix(in_srgb,var(--primary)_7%,var(--card))] text-primary',
+            collapsed && 'justify-center px-2',
           )}
-        </Button>
-      ) : (
-        <Link
-          activeProps={{ className: activeNavLinkClass }}
-          className={navLinkClass}
-          onClick={onNavigate}
-          to="/login"
+          aria-expanded={expanded}
+          aria-controls={listId}
+          aria-label={t('navigation.categories')}
+          title={collapsed ? t('navigation.categories') : undefined}
+          onClick={() => setExpanded((value) => !value)}
         >
-          {t('navigation.signIn')}
-        </Link>
-      )}
+          <Tags
+            className="size-[1.125rem] shrink-0 stroke-[1.8]"
+            aria-hidden="true"
+          />
+          <span className={cn('flex-1', collapsed && 'hidden')}>
+            {t('navigation.categories')}
+          </span>
+          <ChevronDown
+            className={cn(
+              'size-4 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none',
+              collapsed && 'hidden',
+              expanded && 'rotate-180',
+            )}
+            aria-hidden="true"
+          />
+        </button>
+        <ul
+          id={listId}
+          className={cn(
+            'mt-0.5 ml-5 grid list-none gap-0.5 border-l border-border py-0 pl-2.5',
+            collapsed &&
+              'absolute top-0 left-[calc(100%+0.75rem)] z-30 mt-0 ml-0 w-56 rounded-md border bg-card p-2 shadow-[0_0.75rem_2rem_rgb(24_34_31_/_16%)]',
+          )}
+          hidden={!expanded}
+        >
+          <li>
+            <Link
+              activeOptions={{ exact: true }}
+              activeProps={{ className: activeNavLinkClass }}
+              className={`${navLinkClass} min-h-10 gap-2.5 px-2.5 text-[0.8rem]`}
+              onClick={trackNavigation}
+              aria-label={t('navigation.categoryList')}
+              to="/categories"
+            >
+              <List
+                className="size-[1.125rem] shrink-0 stroke-[1.8]"
+                aria-hidden="true"
+              />
+              <span>{t('navigation.categoryList')}</span>
+            </Link>
+          </li>
+          <li>
+            <Link
+              activeOptions={{ exact: true }}
+              activeProps={{ className: activeNavLinkClass }}
+              className={`${navLinkClass} min-h-10 gap-2.5 px-2.5 text-[0.8rem]`}
+              onClick={trackNavigation}
+              aria-label={t('navigation.categoryStructure')}
+              to="/categories/structure"
+            >
+              <ListTree
+                className="size-[1.125rem] shrink-0 stroke-[1.8]"
+                aria-hidden="true"
+              />
+              <span>{t('navigation.categoryStructure')}</span>
+            </Link>
+          </li>
+        </ul>
+      </div>
+      <Link
+        activeOptions={{ exact: true }}
+        activeProps={{ className: activeNavLinkClass }}
+        className={navLinkClass}
+        onClick={trackNavigation}
+        aria-label={t('navigation.brands')}
+        title={collapsed ? t('navigation.brands') : undefined}
+        to="/brands"
+        search={{
+          page: 0,
+          size: 20,
+          sortBy: 'createdAt',
+          sortDirection: 'desc',
+        }}
+      >
+        <Tag
+          className="size-[1.125rem] shrink-0 stroke-[1.8]"
+          aria-hidden="true"
+        />
+        <span className={collapsed ? 'hidden' : undefined}>
+          {t('navigation.brands')}
+        </span>
+      </Link>
     </nav>
   )
 }

@@ -1,5 +1,124 @@
-# Full local environment: infrastructure + containerized applications.
-# TODO: Add application services when they are implemented.
+# Development dependencies in Docker; Ecommerce and Backoffice run on the host.
+name: ecommerce
 
 include:
   - path: compose.yml
+
+services:
+  identity:
+    build:
+      context: ../..
+      dockerfile: infra/docker/service.Dockerfile
+      args:
+        SERVICE: identity
+    restart: unless-stopped
+    environment:
+      IDENTITY_DB_URL: jdbc:postgresql://postgres:5432/identity
+      IDENTITY_DB_USERNAME: ${IDENTITY_DB_USERNAME:-ecommerce}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in .env}
+      IDENTITY_PORT: 9000
+      IDENTITY_ISSUER: ${IDENTITY_ISSUER:-http://localhost:9000}
+      IDENTITY_BACKOFFICE_URL: ${IDENTITY_BACKOFFICE_URL:-http://localhost:3000}
+      IDENTITY_JWK_SET_PATH: /run/identity/signing-keys.jwks
+      IDENTITY_ACTIVE_KEY_ID: ${IDENTITY_ACTIVE_KEY_ID:?Set IDENTITY_ACTIVE_KEY_ID in .env}
+      IDENTITY_CLIENT_ID: ${IDENTITY_CLIENT_ID:-backoffice-bff}
+      IDENTITY_CLIENT_NAME: ${IDENTITY_CLIENT_NAME:-Backoffice BFF}
+      IDENTITY_CLIENT_REDIRECT_URIS: ${IDENTITY_CLIENT_REDIRECT_URIS:-http://localhost:3000/login/oauth2/code/identity}
+      IDENTITY_CLIENT_POST_LOGOUT_REDIRECT_URIS: ${IDENTITY_CLIENT_POST_LOGOUT_REDIRECT_URIS:-http://localhost:3000/bff/logout/callback}
+      IDENTITY_REFRESH_GRANT_ENABLED: ${IDENTITY_REFRESH_GRANT_ENABLED:-false}
+    ports:
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - type: bind
+        source: ../../secrets/identity/signing-keys.jwks
+        target: /run/identity/signing-keys.jwks
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:9000/.well-known/openid-configuration"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks: [backend]
+
+  backoffice-bff:
+    build:
+      context: ../..
+      dockerfile: infra/docker/service.Dockerfile
+      args:
+        SERVICE: backoffice-bff
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: local-container
+      IDENTITY_ISSUER: ${IDENTITY_ISSUER:-http://localhost:9000}
+      BFF_IDENTITY_INTERNAL_URI: http://identity:9000
+      BFF_CLIENT_ID: ${BFF_CLIENT_ID:-backoffice-bff}
+      BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?Set BFF_CLIENT_SECRET in .env}
+      BFF_PUBLIC_ORIGIN: ${BFF_PUBLIC_ORIGIN:-http://localhost:3000}
+      BFF_PORT: 8081
+      BFF_REDIS_HOST: redis
+      BFF_REDIS_PORT: 6379
+      BFF_REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+      BFF_ECOMMERCE_URI: http://host.docker.internal:8080
+      BFF_MEDIA_URI: http://media:9001
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8081:8081"
+    depends_on:
+      identity:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "code=$$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:8081/bff/session); [ \"$$code\" = 200 ] || [ \"$$code\" = 401 ]"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks: [backend]
+
+  media:
+    profiles: [media]
+    build:
+      context: ../..
+      dockerfile: infra/docker/service.Dockerfile
+      args:
+        SERVICE: media
+    restart: unless-stopped
+    environment:
+      MEDIA_DB_URL: jdbc:postgresql://postgres:5432/media
+      MEDIA_DB_USERNAME: ${MEDIA_DB_USERNAME:-ecommerce}
+      MEDIA_DB_PASSWORD: ${MEDIA_DB_PASSWORD:?Set MEDIA_DB_PASSWORD in .env}
+      MEDIA_PORT: 9001
+      IDENTITY_ISSUER: ${IDENTITY_ISSUER:-http://localhost:9000}
+      IDENTITY_JWK_SET_URI: http://identity:9000/oauth2/jwks
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      CLOUDINARY_FOLDER: ${CLOUDINARY_FOLDER:-ecommerce-media}
+      CLOUDINARY_NOTIFICATION_URL: ${CLOUDINARY_NOTIFICATION_URL:-}
+      CLOUDINARY_NOTIFICATION_KEY: ${CLOUDINARY_NOTIFICATION_KEY:-}
+      MEDIA_DIRECT_UPLOAD_ENABLED: ${MEDIA_DIRECT_UPLOAD_ENABLED:-false}
+      MEDIA_DIRECT_UPLOAD_ISSUANCE_ENABLED: ${MEDIA_DIRECT_UPLOAD_ISSUANCE_ENABLED:-true}
+      MEDIA_DIRECT_UPLOAD_WEBHOOK_ENABLED: ${MEDIA_DIRECT_UPLOAD_WEBHOOK_ENABLED:-false}
+      MEDIA_CLEANUP_ENABLED: ${MEDIA_CLEANUP_ENABLED:-true}
+    ports:
+      - "127.0.0.1:9001:9001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      identity:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "code=$$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:9001/api/admin/media/00000000-0000-4000-8000-000000000000); [ \"$$code\" = 401 ]"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks: [backend]

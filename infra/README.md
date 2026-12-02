@@ -12,14 +12,33 @@ docker compose --env-file .env -f infra/compose/compose.yml up -d
 docker compose --env-file .env -f infra/compose/compose.yml ps
 ```
 
-## Local — containerized applications
+## Local — containerized dependencies
 
-`compose.local.yml` includes `compose.yml`. It currently starts the same infrastructure; application services will be added when images are ready.
+When editing Ecommerce and Backoffice, keep those two applications on the host and run Identity, Backoffice BFF, PostgreSQL and Redis in Docker. Media is optional under the `media` profile. `compose.local.yml` includes the base infrastructure and explicitly uses the same `ecommerce` project name, network and volumes. Existing users, OAuth clients and application data are reused.
 
 ```bash
 docker compose --env-file .env -f infra/compose/compose.local.yml config
-docker compose --env-file .env -f infra/compose/compose.local.yml up -d
+docker compose --env-file .env -f infra/compose/compose.local.yml up -d --build --wait
 ```
+
+On Windows, run the short command from the repository root (the script resolves its resources from its own location):
+
+```powershell
+.\tooling\scripts\dev-deps.ps1 up
+# Include Media when working on category images:
+.\tooling\scripts\dev-deps.ps1 up -WithMedia
+.\tooling\scripts\dev-deps.ps1 status
+.\tooling\scripts\dev-deps.ps1 logs
+.\tooling\scripts\dev-deps.ps1 stop
+```
+
+The first start builds Java 25 images using each service's Maven wrapper; later builds reuse Docker/Maven caches. The image build does not run tests. Stop any host processes using ports 9000, 8081 or 9001 before switching. This local stack fixes those service ports; the browser continues to use `http://localhost:3000`, and Ecommerce runs on host port 8080. Keep Vite's existing BFF proxy at `http://localhost:8081`. BFF routes Ecommerce requests to `host.docker.internal:8080`; on native Linux, Ecommerce must listen on an interface reachable from the Docker bridge.
+
+Supply the existing Identity signing key at `secrets/identity/signing-keys.jwks`; it is mounted read-only, never copied into the image. On Linux, ensure container user 10001 can read it. The stack does not generate keys, bootstrap administrators or register/update OAuth clients automatically. A fresh environment still follows the [demo setup guide](../docs/06-development/local-demo-setup.md); existing initialized databases need no new registration. Identity's public issuer remains `http://localhost:9000`. The BFF `local-container` profile keeps that issuer, login redirect, PKCE and logout URL, while token/JWKS/userinfo calls use `http://identity:9000` on the private network.
+
+Without Media, category metadata and login remain available; image operations need `up -WithMedia` and valid Cloudinary credentials. The Media container receives the direct-upload and cleanup switches from root `.env`; webhook tests still need the configured public HTTPS receiver. Optional Media tuning not listed in `compose.local.yml` uses the service defaults; add an explicit mapping when testing a nondefault tuning value.
+
+Use `stop` to stop the stack while preserving containers and data. To remove containers, use the `down` command below without `-v`. Health checks establish basic startup readiness, not a full authenticated application flow. To rebuild only one dependency after editing it, use `docker compose --env-file .env -f infra/compose/compose.local.yml up -d --build backoffice-bff` (substitute the service name; include `--profile media` for Media).
 
 Use only **one** `-f` file for either mode. Both use Compose project name `ecommerce`, sharing infrastructure containers and named volumes. The `include` feature requires Docker Compose v2.20.0+.
 
@@ -38,10 +57,18 @@ Identity, Ecommerce and Media use separate databases on the same local PostgreSQ
 
 ```powershell
 docker compose --env-file .env -f infra/compose/compose.yml up -d postgres
-docker compose --env-file .env -f infra/compose/compose.yml exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /docker-entrypoint-initdb.d/10-init.sql'
-docker compose --env-file .env -f infra/compose/compose.yml exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "ALTER DATABASE identity OWNER TO $POSTGRES_USER"'
-docker compose --env-file .env -f infra/compose/compose.yml exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "ALTER DATABASE ecommerce OWNER TO $POSTGRES_USER"'
-docker compose --env-file .env -f infra/compose/compose.yml exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "ALTER DATABASE media OWNER TO $POSTGRES_USER"'
+$compose = @('--env-file', '.env', '-f', 'infra/compose/compose.yml')
+$postgresUser = (docker compose @compose exec -T postgres printenv POSTGRES_USER).Trim()
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($postgresUser)) { throw 'Could not read POSTGRES_USER from the local PostgreSQL container.' }
+docker compose @compose exec -T postgres psql -U $postgresUser -d postgres -f /docker-entrypoint-initdb.d/10-init.sql
+if ($LASTEXITCODE -ne 0) { throw 'Could not run the database initialization script.' }
+@'
+SELECT format('ALTER DATABASE %I OWNER TO %I', name, current_user)
+FROM (VALUES ('identity'), ('ecommerce'), ('media')) AS databases(name)
+WHERE EXISTS (SELECT 1 FROM pg_database WHERE datname = name)
+\gexec
+'@ | docker compose @compose exec -T postgres psql -U $postgresUser -d postgres
+if ($LASTEXITCODE -ne 0) { throw 'Could not initialize the local service databases.' }
 ```
 
 Set `IDENTITY_DB_URL=jdbc:postgresql://localhost:5432/identity`, `IDENTITY_DB_USERNAME` to the same value as `POSTGRES_USER`, and `IDENTITY_DB_PASSWORD` to the same value as `POSTGRES_PASSWORD`. The example values are `ecommerce` for both username and password. When running from the repository root, the Identity `local` Spring profile imports root `.env`; Spring Boot otherwise does not load it automatically. Replace the local passwords and supply a valid local signing-key file before starting the authorization server. Never use these local values in a shared environment.

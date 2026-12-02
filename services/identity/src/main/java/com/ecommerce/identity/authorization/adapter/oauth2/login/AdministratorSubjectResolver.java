@@ -27,8 +27,8 @@ public class AdministratorSubjectResolver {
                 .filter(Administrator::enabled)
                 .orElseThrow(() -> new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.INVALID_GRANT)));
         Entitlements entitlements = administrators.entitlements(administrator.id());
-        return new Identity(administrator.id(), entitlements);
+        return new Identity(administrator.id(), administrator.username(), administrator.displayName(), entitlements);
     }
 
-    public record Identity(UUID subject, Entitlements entitlements) {}
+    public record Identity(UUID subject, String username, String displayName, Entitlements entitlements) {}
 }

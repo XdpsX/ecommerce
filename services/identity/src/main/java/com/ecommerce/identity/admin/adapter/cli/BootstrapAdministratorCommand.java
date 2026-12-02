@@ -29,13 +29,14 @@ public class BootstrapAdministratorCommand implements ApplicationRunner {
             throw new AdministratorException("Bootstrap requires an interactive terminal console.");
         }
         String username = console.readLine("Initial administrator username: ");
+        String displayName = console.readLine("Initial administrator display name: ");
         char[] password = console.readPassword("Initial administrator password: ");
         char[] confirmation = console.readPassword("Confirm password: ");
         try {
             if (password == null || confirmation == null || !Arrays.equals(password, confirmation)) {
                 throw new AdministratorException("Passwords do not match.");
             }
-            boolean created = service.bootstrap(username, password);
+            boolean created = service.bootstrap(username, displayName, password);
             console.printf(
                     created
                             ? "Initial administrator created.%n"

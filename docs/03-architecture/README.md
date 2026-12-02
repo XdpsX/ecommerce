@@ -10,7 +10,7 @@ The monorepo has Ecommerce and Identity foundations, a Media image-storage servi
 
 The target is an Ecommerce modular monolith with separate Identity, Notification and Media capabilities, Backoffice and Storefront frontends, and an approved Backoffice BFF/API Gateway direction. Storefront BFF remains deferred.
 
-[ADR-0001](adr/0001-backoffice-bff-as-api-gateway.md) approves Spring Cloud Gateway (WebFlux) as the Backoffice BFF, with OAuth2/OIDC confidential-client login and Redis-backed sessions. Issue #14 implements this browser boundary with no refresh-token support and local BFF logout; Identity SSO may remain active. The [browser contract](../../contracts/openapi/backoffice-bff.yaml) defines session, CSRF and logout. Business modules and production deployment remain future work.
+[ADR-0001](adr/0001-backoffice-bff-as-api-gateway.md) approves Spring Cloud Gateway (WebFlux) as the Backoffice BFF, with OAuth2/OIDC confidential-client login and Redis-backed sessions. The BFF implements rotating refresh-token support server-side, coordinated across instances in Redis and bounded by its session idle timeout. The current browser logout also ends its Identity SSO session through RP-initiated logout; already issued resource-server JWTs remain valid until expiry. The [browser contract](../../contracts/openapi/backoffice-bff.yaml) defines session, CSRF, logout and callback behavior. Business modules and production deployment remain future work.
 
 ## Backend package organization
 
@@ -22,9 +22,21 @@ Implementation status: service-wide HTTP error handling now lives in each servic
 
 [Identity Service — Admin Authentication and Authorization](identity-service.md) documents the Issue #11 implementation, including JWT claims, admin bootstrap and security data ownership. [ADR-0002](adr/0002-admin-authorization-rbac.md) records the RBAC-with-permissions decision and deferred ABAC evaluation.
 
+## Ecommerce Category persistence direction
+
+Issue #23 implements Category persistence in Ecommerce with Spring Data JPA + Hibernate and Flyway-owned DDL. Category uses JPA `@Version`; hierarchy and order changes use an optimistic structure revision without an explicit global pessimistic lock. Create does not require a client structure revision; the backend retries bounded revision contention. See the [Category architecture](ecommerce-category.md), [OpenAPI contract](../../contracts/openapi/ecommerce.yaml) and [Ecommerce README](../../services/ecommerce/README.md). Identity V7 provides the required audience-scoped permissions. Identity and Media persistence technology are unchanged.
+
+## Ecommerce Brand master data
+
+Issue #32 adds independent flat Brand management, Unicode case-folded unique names, audience-scoped permissions and versioned mutations. See the [Brand architecture](ecommerce-brand.md), [OpenAPI contract](../../contracts/openapi/ecommerce.yaml) and [Ecommerce README](../../services/ecommerce/README.md). Identity V8 provides the Brand permissions. Product reference protection and association rules remain P3 work.
+
+## Ecommerce Variant Option definitions
+
+Issue #36 adds reusable options and ordered values with immutable canonical codes, creation-only bounded code allocation and per-option compare-and-set mutations. See the [Variant Option architecture](ecommerce-variant-options.md), [OpenAPI contract](../../contracts/openapi/ecommerce.yaml) and [Ecommerce README](../../services/ecommerce/README.md). Identity V9 provides read/write permissions. Product-specific variation and selection behavior remains deferred.
+
 ## Media design
 
-[Media Service](media-service.md) documents the implemented private image-storage boundary, Identity-issued entitlements, authenticated provider assets, cleanup recovery and deferred consumer attachment rules. Asset code remains feature-owned; the backend package convention above defines the target placement of service-wide technical components. Deployed-account provider smoke checks remain release requirements. [ADR-0003](adr/0003-media-direct-upload-cloudinary-a1.md) selects the A1 direct-upload direction; its [security and operations specification](media-direct-upload-security-operations.md) preserves failed/unresolved gates and policy decisions after spike closure.
+[Media Service](media-service.md) documents the implemented private image-storage boundary, Identity-issued entitlements, authenticated provider assets, cleanup recovery and the approved [independent consumer image-reference policy](media-service.md#consumer-image-references). Ecommerce stores `imageAssetId`; Media may delete assets independently of those references, and consumers display placeholders for unavailable images. Attachment reservation, reference tracking, deletion protection and Media Library UI are outside Issue #23. Asset code remains feature-owned; the backend package convention above defines the placement of service-wide technical components. Deployed-account provider smoke checks remain release requirements. [ADR-0003](adr/0003-media-direct-upload-cloudinary-a1.md) selects the A1 direct-upload direction; its [security and operations specification](media-direct-upload-security-operations.md) preserves failed/unresolved gates and policy decisions after spike closure.
 
 ## Organization
 

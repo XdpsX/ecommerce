@@ -5,6 +5,8 @@ on:
     paths:
       - 'web/backoffice/**'
       - 'contracts/openapi/backoffice-bff.yaml'
+      - 'contracts/openapi/ecommerce.yaml'
+      - 'contracts/openapi/media.yaml'
       - 'contracts/openapi/common/**'
       - '!web/backoffice/**/*.md'
       - '.github/workflows/backoffice-ci.yml'
@@ -13,6 +15,8 @@ on:
     paths:
       - 'web/backoffice/**'
       - 'contracts/openapi/backoffice-bff.yaml'
+      - 'contracts/openapi/ecommerce.yaml'
+      - 'contracts/openapi/media.yaml'
       - 'contracts/openapi/common/**'
       - '!web/backoffice/**/*.md'
       - '.github/workflows/backoffice-ci.yml'

@@ -21,9 +21,13 @@ public class JdbcAdministratorQueries implements AdministratorQueries {
     public Page list(int page, int size) {
         long total = jdbc.queryForObject("SELECT COUNT(*) FROM administrators", Long.class);
         List<AdministratorView> items = jdbc.query(
-                "SELECT id, username, enabled FROM administrators ORDER BY username, id LIMIT ? OFFSET ?",
+                "SELECT id, username, display_name, enabled FROM administrators ORDER BY username, id LIMIT ? OFFSET ?",
                 (rs, row) -> new AdministratorView(
-                        rs.getObject("id", UUID.class), rs.getString("username"), rs.getBoolean("enabled"), Set.of()),
+                        rs.getObject("id", UUID.class),
+                        rs.getString("username"),
+                        rs.getString("display_name"),
+                        rs.getBoolean("enabled"),
+                        Set.of()),
                 size,
                 (long) page * size);
         return new Page(items, page, size, total);
@@ -31,9 +35,13 @@ public class JdbcAdministratorQueries implements AdministratorQueries {
 
     public AdministratorView find(UUID id) {
         List<AdministratorView> result = jdbc.query(
-                "SELECT id, username, enabled FROM administrators WHERE id = ?",
+                "SELECT id, username, display_name, enabled FROM administrators WHERE id = ?",
                 (rs, row) -> new AdministratorView(
-                        rs.getObject("id", UUID.class), rs.getString("username"), rs.getBoolean("enabled"), Set.of()),
+                        rs.getObject("id", UUID.class),
+                        rs.getString("username"),
+                        rs.getString("display_name"),
+                        rs.getBoolean("enabled"),
+                        Set.of()),
                 id);
         if (result.isEmpty()) {
             return null;
@@ -44,7 +52,7 @@ public class JdbcAdministratorQueries implements AdministratorQueries {
                 (rs, row) -> rs.getString(1),
                 id));
         AdministratorView row = result.getFirst();
-        return new AdministratorView(row.id(), row.username(), row.enabled(), roles);
+        return new AdministratorView(row.id(), row.username(), row.displayName(), row.enabled(), roles);
     }
 
     public List<String> roles() {

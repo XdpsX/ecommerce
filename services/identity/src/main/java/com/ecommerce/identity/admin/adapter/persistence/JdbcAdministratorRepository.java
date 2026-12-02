@@ -29,9 +29,12 @@ public class JdbcAdministratorRepository implements AdministratorRepository {
     public Optional<Administrator> find(UUID id) {
         return jdbc
                 .query(
-                        "SELECT id, username, enabled FROM administrators WHERE id = ?",
+                        "SELECT id, username, display_name, enabled FROM administrators WHERE id = ?",
                         (rs, row) -> new Administrator(
-                                rs.getObject("id", UUID.class), rs.getString("username"), rs.getBoolean("enabled")),
+                                rs.getObject("id", UUID.class),
+                                rs.getString("username"),
+                                rs.getString("display_name"),
+                                rs.getBoolean("enabled")),
                         id)
                 .stream()
                 .findFirst();
@@ -40,9 +43,12 @@ public class JdbcAdministratorRepository implements AdministratorRepository {
     public Optional<Administrator> findByUsername(String username) {
         return jdbc
                 .query(
-                        "SELECT id, username, enabled FROM administrators WHERE username = ?",
+                        "SELECT id, username, display_name, enabled FROM administrators WHERE username = ?",
                         (rs, row) -> new Administrator(
-                                rs.getObject("id", UUID.class), rs.getString("username"), rs.getBoolean("enabled")),
+                                rs.getObject("id", UUID.class),
+                                rs.getString("username"),
+                                rs.getString("display_name"),
+                                rs.getBoolean("enabled")),
                         username)
                 .stream()
                 .findFirst();
@@ -86,11 +92,12 @@ public class JdbcAdministratorRepository implements AdministratorRepository {
                 administratorId));
     }
 
-    public void insert(UUID id, String username, String passwordHash) {
+    public void insert(UUID id, String username, String displayName, String passwordHash) {
         jdbc.update(
-                "INSERT INTO administrators(id, username, password_hash, enabled) VALUES (?, ?, ?, TRUE)",
+                "INSERT INTO administrators(id, username, display_name, password_hash, enabled) VALUES (?, ?, ?, ?, TRUE)",
                 id,
                 username,
+                displayName,
                 passwordHash);
     }
 
@@ -187,6 +194,16 @@ public class JdbcAdministratorRepository implements AdministratorRepository {
                 UUID.randomUUID(),
                 clientId,
                 "MEDIA_SCOPE_ADDED_TO_CLIENT",
+                "APPLIED");
+    }
+
+    @Override
+    public void auditClientPostLogoutUriChange(String clientId) {
+        jdbc.update(
+                "INSERT INTO administrator_audit(id, target_client_id, action, outcome) VALUES (?, ?, ?, ?)",
+                UUID.randomUUID(),
+                clientId,
+                "BFF_POST_LOGOUT_URI_ADDED",
                 "APPLIED");
     }
 }

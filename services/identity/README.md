@@ -1,6 +1,6 @@
 # Identity Service
 
-Identity owns administrator credentials, role and permission assignments, OAuth/OIDC authorizations, refresh-token lineage, and security audit records. It serves Authorization Code with PKCE and signs RS256 JWTs. Ecommerce validates those JWTs independently as a resource server. The Backoffice BFF and its browser session remain outside this change.
+Identity owns administrator credentials, role and permission assignments, OAuth/OIDC authorizations, refresh-token lineage, and security audit records. It serves Authorization Code with PKCE and signs RS256 JWTs. Ecommerce validates those JWTs independently as a resource server. The Backoffice BFF owns the browser session and coordinates refresh-token rotation server-side; OAuth credentials never enter browser code.
 
 ## Code organization
 
@@ -21,6 +21,8 @@ Package moves do not change endpoint paths, JWT claims, configuration keys, SQL 
 
 Provision a PostgreSQL database named `identity`; local Compose creates it owned by `POSTGRES_USER`. Set `IDENTITY_DB_URL` (default `jdbc:postgresql://localhost:5432/identity`), `IDENTITY_DB_USERNAME` to `POSTGRES_USER`, and `IDENTITY_DB_PASSWORD` to `POSTGRES_PASSWORD` in the process environment. Flyway uses that account to apply the versioned schema and role/permission catalog; it never seeds administrator credentials.
 
+Identity V1 includes the required administrator `display_name` for the resettable local demo baseline. This is an explicitly approved development exception to the immutable-applied-migration convention; existing databases with the previous V1 checksum must be reset using the opt-in procedure in the [local demo guide](../../docs/06-development/local-demo-setup.md#5-reset-a-disposable-local-identity-database-when-v1-changed). Do not use `flyway repair` or roll this V1 rewrite into a shared/persistent deployment.
+
 From the repository root, build and verify with `./services/identity/mvnw -f services/identity/pom.xml verify` (or `services\identity\mvnw.cmd` on Windows). The integration suite uses Testcontainers and needs Docker. The service CI workflow runs the same Maven verification and uploads Surefire and Failsafe reports.
 
 The `identity_security_state` singleton serializes bootstrap and privileged administrator mutations. Mutations recheck the actor's enabled state, `SUPER_ADMIN` role and current permission in the database, and roll back if they would remove the last enabled administrator with the required management permissions.
@@ -35,17 +37,31 @@ Configure exact callback allowlists with `IDENTITY_CLIENT_REDIRECT_URIS` and `ID
 java -jar services/identity/target/identity-0.0.1-SNAPSHOT.jar --identity.command=register-client
 ```
 
-The command prompts for the secret and stores only its password hash. Repeating registration is a no-op only when the existing settings match; mismatches fail without overwriting the client. Authorization Code with PKCE S256 is the default. Refresh grant registration is disabled unless `IDENTITY_REFRESH_GRANT_ENABLED=true`; enabled refresh grants rotate tokens and revoke a family when a consumed ancestor is replayed.
+The command prompts for the secret and stores only its password hash. Repeating registration is a no-op when settings match; mismatches fail without overwriting the client, except for the explicit audited authorization-code client upgrade that adds the configured refresh-token grant while preserving secret, callbacks, scopes and logout allowlist. Authorization Code with PKCE S256 remains the browser grant. Set `IDENTITY_REFRESH_GRANT_ENABLED=true` before running the interactive registration command to enable server-side refresh. Existing BFF sessions do not gain refresh tokens retroactively; sign in again after the client upgrade. Identity refresh tokens rotate on use, have an eight-hour sliding lifetime, and replay revokes the family.
 
 For local `.env` settings, run from `services/identity` after packaging:
 
 ```powershell
-java -Duser.timezone=UTC -jar target/identity-0.0.1-SNAPSHOT.jar --spring.profiles.active=local --identity.command=register-client
+java "-Duser.timezone=UTC" -jar target/identity-0.0.1-SNAPSHOT.jar --spring.profiles.active=local --identity.command=register-client
 ```
 
 Enter the same secret configured as `BFF_CLIENT_SECRET`. Setting `IDENTITY_CLIENT_*` in `.env` does not register the client automatically. Confirm the callback matches the BFF browser callback before starting sign-in.
 
-Migration V6 adds the `media:read`, `media:upload` and `media:delete` permissions for audience `media-api`, initially assigned to `SUPER_ADMIN`. New registrations may request the `media.api` scope. To add that scope to one existing client without replacing its secret, callback URIs, grants or other scopes, run the explicit interactive operator command after migration:
+For current-browser logout, set `IDENTITY_CLIENT_POST_LOGOUT_REDIRECT_URIS=http://localhost:3000/bff/logout/callback` before registering the client. Existing registrations keep their stored allowlists when `.env` changes. Add only the approved Backoffice callback with the interactive, audited and idempotent command:
+
+```sh
+java -jar services/identity/target/identity-0.0.1-SNAPSHOT.jar --identity.server-enabled=false --identity.command=add-bff-post-logout-uri --client-id=backoffice-bff
+```
+
+When using the local profile, run from `services/identity` after packaging:
+
+```powershell
+java "-Duser.timezone=UTC" -jar target/identity-0.0.1-SNAPSHOT.jar --spring.profiles.active=local --identity.server-enabled=false --identity.command=add-bff-post-logout-uri --client-id=backoffice-bff
+```
+
+Review the exact callback shown by the command before confirming. It changes only `post_logout_redirect_uris` and writes an audit event; it does not replace credentials, grants, scopes or login callbacks.
+
+Migration V6 adds the `media:read`, `media:upload` and `media:delete` permissions for audience `media-api`, initially assigned to `SUPER_ADMIN`. Migration V7 adds `category:read`, `category:write` and `category:delete` for `ecommerce-api` to `SUPER_ADMIN`. Migration V8 adds `brand:read`, `brand:write` and `brand:delete` to the same audience and role. Migration V9 adds `variant-option:read` and `variant-option:write` to that audience and role. Existing tokens remain snapshots and must be reissued to include new Category, Brand or Variant Option permissions. New registrations may request the `media.api` scope. To add that scope to one existing client without replacing its secret, callback URIs, grants or other scopes, run the explicit interactive operator command after migration:
 
 ```sh
 java -jar services/identity/target/identity-0.0.1-SNAPSHOT.jar --identity.server-enabled=false --identity.command=add-media-scope --client-id=backoffice-bff
@@ -63,11 +79,21 @@ After migrations have run, invoke the one-time command from an interactive termi
 java -jar services/identity/target/identity-0.0.1-SNAPSHOT.jar --identity.command=bootstrap-admin
 ```
 
-The command prompts for a username and password, stores a password hash, assigns `SUPER_ADMIN`, and writes the bootstrap marker and audit record in one transaction. Repeating it after successful bootstrap makes no changes. If administrator rows exist without a matching marker, it fails safely. Passwords are never accepted as command-line arguments; the command requires a real console and exits without starting HTTP services.
+The command prompts for a username, display name, password and confirmation, stores a password hash, assigns `SUPER_ADMIN`, and writes the bootstrap marker and audit record in one transaction. Display name is trimmed Unicode text of 1 to 100 characters; username remains the immutable login name. Repeating it after successful bootstrap makes no changes. If administrator rows exist without a matching marker, it fails safely. Passwords are never accepted as command-line arguments; the command requires a real console and exits without starting HTTP services.
+
+For administrator API clients, `displayName` may be omitted for compatibility. Identity then uses the normalized username, truncating that fallback to 100 Unicode code points when the username is longer. The username itself retains its existing 190-character limit. An explicitly supplied blank or overlong `displayName` is rejected.
+
+For local root `.env` settings, package the application first, then run from `services/identity` in a real terminal:
+
+```powershell
+java "-Duser.timezone=UTC" -jar target/identity-0.0.1-SNAPSHOT.jar --spring.profiles.active=local --identity.command=bootstrap-admin
+```
+
+Ensure `IDENTITY_DB_URL` points to the `identity` database. The password must contain at least 12 characters and at most 72 UTF-8 bytes. This command does not reset an existing administrator's password or register the BFF OAuth client.
 
 ## HTTP and token behavior
 
-The OAuth/OIDC server publishes discovery metadata, authorization, token, revocation, JWKS, UserInfo and logout endpoints. `/login` is a server-rendered, CSRF-protected English/Vietnamese form; a supported OIDC `ui_locales` hint takes precedence for that login, followed by the Identity session preference, a supported `Accept-Language`, then English. The locale survives failed credential attempts and session fixation. Login HTML is not cached, and its stylesheet is served from `/login-assets/**`. The request cache preserves only original GET authorization requests, so browser favicon or error requests cannot replace the pending OAuth callback flow. The administrator API is bearer-only under `/api/admin/**`; it requires an access token with `identity-api` audience and the matching permission claim. Browser session cookies do not authenticate these API routes. Backoffice uses the separate [BFF](../backoffice-bff/README.md) for its browser session; local BFF logout does not end Identity SSO.
+The OAuth/OIDC server publishes discovery metadata, authorization, token, revocation, JWKS, UserInfo and logout endpoints. `/login` is a server-rendered, CSRF-protected English/Vietnamese form; a supported OIDC `ui_locales` hint takes precedence for that login, followed by the Identity session preference, a supported `Accept-Language`, then English. The locale survives failed credential attempts and session fixation. Login HTML is not cached, and its stylesheet is served from `/login-assets/**`. The request cache preserves only original GET authorization requests, so browser favicon or error requests cannot replace the pending OAuth callback flow. The administrator API is bearer-only under `/api/admin/**`; it requires an access token with `identity-api` audience and the matching permission claim. Browser session cookies do not authenticate these API routes. Backoffice uses the separate [BFF](../backoffice-bff/README.md) for its browser session. RP-initiated logout ends the current Identity browser session and BFF session; already issued access JWTs remain valid until expiry under the resource-server policy.
 
 ## Login presentation
 
@@ -75,6 +101,6 @@ The login logo links back to the configured `IDENTITY_BACKOFFICE_URL`, independe
 
 The standalone Thymeleaf login page uses the restrained green/light Backoffice palette and Geist Variable font. Its matching tokens are kept in `src/main/resources/static/login-assets/identity.css`; self-hosted Latin, extended Latin and Vietnamese font subsets plus their license are beside that stylesheet. This page does not load Backoffice JavaScript or build output. The [Backoffice README](../../web/backoffice/README.md#ui-primitives-and-visual-tokens) documents the corresponding semantic theme source.
 
-Access tokens live for five minutes and carry the administrator UUID as `sub`, audience-scoped effective permissions, roles, scopes, issuer and expiry. Permissions are a token snapshot; Ecommerce accepts an already-issued JWT until expiry plus its configured clock skew. Account disable blocks old browser sessions and new token/refresh use, revokes active refresh families, and invalidates outstanding authorization codes and refresh tokens. Re-enabling an account does not revive old grants. Refresh tokens rotate on use with an eight-hour sliding lifetime; replay revokes the token family. This is not an absolute session lifetime limit.
+Access tokens live for five minutes and carry the administrator UUID as `sub`, audience-scoped effective permissions, roles, scopes, issuer and expiry. The OIDC `profile` scope exposes display name as standard `name` and immutable login as `preferred_username` in the ID token and UserInfo; neither profile claim is added to access tokens. Permissions are a token snapshot; Ecommerce accepts an already-issued JWT until expiry plus its configured clock skew. Account disable blocks old browser sessions and new token/refresh use, revokes active refresh families, and invalidates outstanding authorization codes and refresh tokens. Re-enabling an account does not revive old grants. Refresh tokens rotate on use with an eight-hour sliding lifetime; replay revokes the token family. This is not an absolute session lifetime limit. The Backoffice BFF uses server-side rotation; its separate 30-minute Redis idle session bound is not extended by refresh.
 
-Management endpoints are described in [`contracts/openapi/identity.yaml`](../../contracts/openapi/identity.yaml). The current permission catalog contains Identity management permissions; Ecommerce business permissions and business endpoints are not seeded here.
+Management endpoints are described in [`contracts/openapi/identity.yaml`](../../contracts/openapi/identity.yaml). Identity owns permission definitions and grants. Migrations V7 and V8 seed Category and Brand permissions for the `ecommerce-api` audience; Ecommerce owns those business endpoints and checks the exact permission together with the `ecommerce.api` scope.

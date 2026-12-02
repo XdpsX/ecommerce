@@ -1,0 +1,4 @@
+# Local Docker/host split: public redirects stay on localhost; token/JWKS calls
+# use the private Compose network. No root .env import inside the image.
+bff:
+  secure-cookie: false

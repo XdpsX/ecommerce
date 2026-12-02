@@ -116,13 +116,52 @@ class AdministratorInvariantIT {
         first = insertPrivilegedAdmin("operator");
         String rawPassword = "a-long-admin-password";
 
-        var created = administratorService.create(first, "  New.Admin  ", rawPassword);
+        var created = administratorService.create(first, "  New.Admin  ", "  New Administrator  ", rawPassword);
 
         assertThat(created.username()).isEqualTo("new.admin");
+        assertThat(created.displayName()).isEqualTo("New Administrator");
         String storedHash = jdbcTemplate.queryForObject(
                 "SELECT password_hash FROM administrators WHERE id = ?", String.class, created.id());
         assertThat(storedHash).isNotEqualTo(rawPassword);
         assertThat(passwordEncoder.matches(rawPassword, storedHash)).isTrue();
+
+        var legacyRequest = administratorService.create(first, "Legacy.Name", null, "another-long-admin-password");
+        assertThat(legacyRequest.displayName()).isEqualTo("legacy.name");
+    }
+
+    @Test
+    void omittedDisplayNameAcceptsMaximumLengthUsernamesWithBoundedFallback() {
+        first = insertPrivilegedAdmin("long-name-operator");
+
+        var username101 = "A".repeat(101);
+        var created101 = administratorService.create(first, username101, null, "valid-password-for-admin-101");
+
+        assertThat(created101.username()).isEqualTo(username101.toLowerCase(java.util.Locale.ROOT));
+        assertThat(created101.displayName()).isEqualTo("a".repeat(100));
+
+        var username190 = "B".repeat(190);
+        var created190 = administratorService.create(first, username190, null, "valid-password-for-admin-190");
+
+        assertThat(created190.username()).isEqualTo(username190.toLowerCase(java.util.Locale.ROOT));
+        assertThat(created190.displayName()).isEqualTo("b".repeat(100));
+    }
+
+    @Test
+    void explicitlyInvalidDisplayNamesAreRejectedWithoutCreatingAccounts() {
+        first = insertPrivilegedAdmin("invalid-name-operator");
+        int initialCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM administrators", Integer.class);
+
+        assertThatThrownBy(
+                        () -> administratorService.create(first, "blank-name", "   ", "valid-password-for-admin-blank"))
+                .isInstanceOf(AdministratorException.class)
+                .hasMessageContaining("Display name");
+        assertThatThrownBy(() -> administratorService.create(
+                        first, "oversized-name", "x".repeat(101), "valid-password-for-admin-long"))
+                .isInstanceOf(AdministratorException.class)
+                .hasMessageContaining("Display name");
+
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM administrators", Integer.class))
+                .isEqualTo(initialCount);
     }
 
     private boolean changeAfterBarrier(
@@ -141,8 +180,9 @@ class AdministratorInvariantIT {
     private UUID insertPrivilegedAdmin(String username) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update(
-                "INSERT INTO administrators(id, username, password_hash, enabled) VALUES (?, ?, ?, TRUE)",
+                "INSERT INTO administrators(id, username, display_name, password_hash, enabled) VALUES (?, ?, ?, ?, TRUE)",
                 id,
+                username,
                 username,
                 passwordEncoder.encode("fixture-password"));
         jdbcTemplate.update(

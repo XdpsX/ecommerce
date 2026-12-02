@@ -305,7 +305,7 @@ class IdentityMediaFlowIT {
     private static void provisionIdentity() throws Exception {
         try (Connection connection = DriverManager.getConnection(identityJdbcUrl, dbUsername, dbPassword);
                 PreparedStatement admin = connection.prepareStatement(
-                        "INSERT INTO administrators(id, username, password_hash, enabled) VALUES (?, ?, ?, TRUE)");
+                        "INSERT INTO administrators(id, username, display_name, password_hash, enabled) VALUES (?, ?, ?, ?, TRUE)");
                 PreparedStatement roleQuery =
                         connection.prepareStatement("SELECT id FROM roles WHERE code = 'SUPER_ADMIN'");
                 PreparedStatement roleAssignment = connection.prepareStatement(
@@ -313,8 +313,9 @@ class IdentityMediaFlowIT {
             UUID administratorId = UUID.randomUUID();
             admin.setObject(1, administratorId);
             admin.setString(2, USERNAME);
+            admin.setString(3, "Media Demo");
             admin.setString(
-                    3,
+                    4,
                     PasswordEncoderFactories.createDelegatingPasswordEncoder().encode(PASSWORD));
             admin.executeUpdate();
             UUID roleId;

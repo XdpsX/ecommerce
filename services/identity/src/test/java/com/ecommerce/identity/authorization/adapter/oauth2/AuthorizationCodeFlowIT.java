@@ -156,9 +156,10 @@ class AuthorizationCodeFlowIT {
 
         administratorId = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO administrators(id, username, password_hash, enabled) VALUES (?, ?, ?, TRUE)",
+                "INSERT INTO administrators(id, username, display_name, password_hash, enabled) VALUES (?, ?, ?, ?, TRUE)",
                 administratorId,
                 USERNAME,
+                "Demo Administrator",
                 passwordEncoder.encode(PASSWORD));
         jdbc.update(
                 "INSERT INTO administrator_roles(administrator_id, role_id) "
@@ -166,9 +167,10 @@ class AuthorizationCodeFlowIT {
                 administratorId);
         operatorAdministratorId = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO administrators(id, username, password_hash, enabled) VALUES (?, ?, ?, TRUE)",
+                "INSERT INTO administrators(id, username, display_name, password_hash, enabled) VALUES (?, ?, ?, ?, TRUE)",
                 operatorAdministratorId,
                 "operator.admin",
+                "Operator Admin",
                 passwordEncoder.encode(PASSWORD));
         jdbc.update(
                 "INSERT INTO administrator_roles(administrator_id, role_id) "
@@ -262,12 +264,26 @@ class AuthorizationCodeFlowIT {
         assertThat(accessClaims.getSubject()).isEqualTo(administratorId.toString());
         assertThat(accessClaims.getAudience()).containsExactlyInAnyOrder("ecommerce-api", "identity-api");
         assertThat(accessClaims.getStringListClaim("roles")).contains("SUPER_ADMIN");
-        assertThat(accessClaims.getStringListClaim("permissions")).contains("administrator:read", "entitlement:write");
+        assertThat(accessClaims.getStringListClaim("permissions"))
+                .contains(
+                        "administrator:read",
+                        "entitlement:write",
+                        "category:read",
+                        "category:write",
+                        "category:delete",
+                        "variant-option:read",
+                        "variant-option:write")
+                .doesNotContain("media:read", "media:upload", "media:delete");
         assertThat(accessClaims.getStringClaim("scope")).isEqualTo("ecommerce.api identity.admin openid profile");
 
         SignedJWT idToken = SignedJWT.parse(tokenBody.getString("id_token"));
         assertThat(idToken.getJWTClaimsSet().getSubject()).isEqualTo(accessClaims.getSubject());
         assertThat(idToken.getJWTClaimsSet().getAudience()).contains(CLIENT_ID);
+        assertThat(idToken.getJWTClaimsSet().getStringClaim("sid")).isNotBlank();
+        assertThat(idToken.getJWTClaimsSet().getStringClaim("name")).isEqualTo("Demo Administrator");
+        assertThat(idToken.getJWTClaimsSet().getStringClaim("preferred_username"))
+                .isEqualTo(USERNAME);
+        assertThat(accessClaims.getClaims()).doesNotContainKey("name").doesNotContainKey("preferred_username");
 
         HttpResponse<String> userInfo = http.send(
                 HttpRequest.newBuilder(URI.create(baseUrl + "/userinfo"))
@@ -277,12 +293,35 @@ class AuthorizationCodeFlowIT {
                 HttpResponse.BodyHandlers.ofString());
         assertThat(userInfo.statusCode()).isEqualTo(200);
         assertThat(new JSONObject(userInfo.body()).getString("sub")).isEqualTo(administratorId.toString());
+        assertThat(new JSONObject(userInfo.body()).getString("preferred_username"))
+                .isEqualTo(USERNAME);
+        assertThat(new JSONObject(userInfo.body()).getString("name")).isEqualTo("Demo Administrator");
 
         HttpResponse<String> jwks = get(baseUrl + "/oauth2/jwks");
         JSONArray keys = new JSONObject(jwks.body()).getJSONArray("keys");
         assertThat(keys.length()).isEqualTo(1);
         assertThat(keys.getJSONObject(0).getString("kid")).isEqualTo(KEY_ID);
         assertThat(keys.getJSONObject(0).has("d")).isFalse();
+    }
+
+    @Test
+    void userInfoOnlyExposesProfileClaimsWhenProfileWasAuthorized() throws Exception {
+        JSONObject token = issueTokenForState("without-profile", "openid ecommerce.api");
+        SignedJWT idToken = SignedJWT.parse(token.getString("id_token"));
+        assertThat(idToken.getJWTClaimsSet().getClaims())
+                .doesNotContainKey("name")
+                .doesNotContainKey("preferred_username");
+        HttpResponse<String> userInfo = http.send(
+                HttpRequest.newBuilder(URI.create(baseUrl + "/userinfo"))
+                        .header("Authorization", "Bearer " + token.getString("access_token"))
+                        .GET()
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(userInfo.statusCode()).isEqualTo(200);
+        assertThat(new JSONObject(userInfo.body()).has("preferred_username")).isFalse();
+        assertThat(new JSONObject(userInfo.body()).has("name")).isFalse();
+        assertThat(new JSONObject(userInfo.body()).getString("sub")).isEqualTo(administratorId.toString());
     }
 
     @Test
@@ -592,11 +631,27 @@ class AuthorizationCodeFlowIT {
                 accessToken,
                 new JSONObject()
                         .put("username", "managed.creation")
+                        .put("displayName", "Managed Administrator")
                         .put("password", "Managed-test-password-123")
                         .toString());
         assertThat(created.statusCode()).isEqualTo(201);
         assertThat(created.body()).contains("managed.creation").doesNotContain("password");
+        assertThat(new JSONObject(created.body()).getString("displayName")).isEqualTo("Managed Administrator");
         UUID createdId = UUID.fromString(new JSONObject(created.body()).getString("id"));
+
+        HttpResponse<String> invalidDisplayName = sendJson(
+                "POST",
+                baseUrl + "/api/admin/administrators",
+                accessToken,
+                new JSONObject()
+                        .put("username", "managed.invalid-name")
+                        .put("displayName", "   ")
+                        .put("password", "Managed-test-password-456")
+                        .toString());
+        assertProblem(invalidDisplayName, 400, "INVALID_ADMINISTRATOR");
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM administrators WHERE username = 'managed.invalid-name'", Integer.class))
+                .isZero();
 
         HttpResponse<String> disabled = sendJson(
                 "PUT",

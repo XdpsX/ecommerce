@@ -4,11 +4,12 @@ import {
   ApiError,
   onUnauthorized,
 } from '@/shared/api/client'
-import {
-  getSession,
-  logout as endSession,
-} from '@/shared/api/generated/backoffice'
+import { getCsrf, getSession } from '@/shared/api/generated/backoffice'
 import type { GetSession200 } from '@/shared/api/generated/model'
+import {
+  approveCurrentNavigation,
+  confirmPendingNavigation,
+} from '@/shared/lib/navigationGuard'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
@@ -26,6 +27,22 @@ async function loadSession({
       !/^[0-9a-f-]{36}$/i.test(result.subject)
     )
       throw new Error('Invalid session')
+    if (
+      result.displayName !== undefined &&
+      (typeof result.displayName !== 'string' ||
+        !result.displayName.trim() ||
+        [...result.displayName].length > 100)
+    ) {
+      throw new Error('Invalid session profile')
+    }
+    if (
+      result.username !== undefined &&
+      (typeof result.username !== 'string' ||
+        !result.username.trim() ||
+        [...result.username].length > 100)
+    ) {
+      throw new Error('Invalid session profile')
+    }
 
     return result
   } catch (error) {
@@ -43,8 +60,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const cache = useQueryClient()
   const [logoutPending, setLogoutPending] = useState(false)
   const [logoutFailed, setLogoutFailed] = useState(false)
-  const [reconcilingUnauthorized, setReconcilingUnauthorized] = useState(false)
   const unauthorizedReconciliation = useRef(false)
+  const logoutAttempt = useRef(false)
   const clearSensitive = useCallback(async () => {
     advanceSessionGeneration()
     await cache.cancelQueries({
@@ -81,17 +98,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     refetchOnWindowFocus: 'always',
   })
   const subject = session.data?.subject
-  const revalidate = useCallback(async () => {
-    await cache.query({ ...sessionOptions, queryFn: checkSession })
-  }, [cache, checkSession])
+  const username =
+    typeof session.data?.username === 'string' && session.data.username.trim()
+      ? session.data.username
+      : undefined
+  const displayName =
+    typeof session.data?.displayName === 'string' &&
+    session.data.displayName.trim()
+      ? session.data.displayName
+      : undefined
   useEffect(() => {
     onUnauthorized(() => {
       if (!unauthorizedReconciliation.current) {
         unauthorizedReconciliation.current = true
-        setReconcilingUnauthorized(true)
         void cache.invalidateQueries({ queryKey: ['session'] }).finally(() => {
           unauthorizedReconciliation.current = false
-          setReconcilingUnauthorized(false)
         })
       }
     })
@@ -99,48 +120,69 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => onUnauthorized(undefined)
   }, [cache])
   const performLogout = async () => {
-    if (logoutPending) return
+    if (logoutAttempt.current || logoutPending) return
+    logoutAttempt.current = true
+    const navigationAllowed = await confirmPendingNavigation().catch(
+      () => false,
+    )
+    if (!navigationAllowed) {
+      logoutAttempt.current = false
+
+      return
+    }
+
     setLogoutPending(true)
     setLogoutFailed(false)
-    await clearSensitive()
     try {
-      await endSession()
+      const csrf = await getCsrf()
+      if (csrf.headerName !== 'X-CSRF-TOKEN' || !csrf.token)
+        throw new Error('Invalid logout CSRF response')
       await clearSensitive()
-      cache.setQueryData(['session'], null)
+      const form = document.createElement('form')
+      form.method = 'post'
+      form.action = '/bff/logout'
+      form.hidden = true
+      const token = document.createElement('input')
+      token.type = 'hidden'
+      token.name = '_csrf'
+      token.value = csrf.token
+      form.append(token)
+      document.body.append(form)
+      const restoreProtection = approveCurrentNavigation()
+      try {
+        form.submit()
+      } catch (error) {
+        restoreProtection()
+        throw error
+      }
     } catch {
       setLogoutFailed(true)
-      try {
-        await cache.query({ ...sessionOptions, queryFn: checkSession })
-      } catch {
-        /* unavailable is held by the query */
-      }
-    } finally {
       setLogoutPending(false)
+      logoutAttempt.current = false
     }
   }
-  const status: SessionStatus =
-    logoutPending ||
-    session.isPending ||
-    (session.isFetching && !(reconcilingUnauthorized && session.data))
-      ? 'loading'
-      : session.isError
-        ? 'unavailable'
-        : session.data
-          ? 'authenticated'
-          : 'unauthenticated'
+  const status: SessionStatus = session.isPending
+    ? 'loading'
+    : session.isError
+      ? 'unavailable'
+      : session.data
+        ? 'authenticated'
+        : 'unauthenticated'
 
   return (
     <SessionContext.Provider
       value={{
         status,
+        hasSessionSnapshot: Boolean(session.data?.subject),
         subject,
+        displayName,
+        username,
         logoutPending,
         logoutFailed,
         logout: performLogout,
         retry: () => {
           void session.refetch()
         },
-        revalidate,
       }}
     >
       {children}

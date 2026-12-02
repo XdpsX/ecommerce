@@ -51,6 +51,7 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jwt.SignedJWT;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -109,7 +110,14 @@ class IdentityEcommerceFlowIT {
     @Test
     void realIdentityAuthorizationCodeTokenIsValidatedAndPermissionChangesApplyToNewTokens() throws Exception {
         String firstToken = authorizeAndExchange();
+        var firstClaims = SignedJWT.parse(firstToken).getJWTClaimsSet();
+        assertThat(firstClaims.getAudience()).contains("ecommerce-api");
+        assertThat(firstClaims.getStringListClaim("permissions"))
+                .contains("brand:read", "brand:write", "brand:delete", "variant-option:read", "variant-option:write")
+                .noneMatch(permission -> permission.startsWith("media:"));
         mvc.perform(get("/api/test/security-probe").header("Authorization", "Bearer " + firstToken))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/admin/brands").header("Authorization", "Bearer " + firstToken))
                 .andExpect(status().isOk());
 
         try (Connection connection = DriverManager.getConnection(jdbcUrl, dbUsername, dbPassword);
@@ -118,10 +126,18 @@ class IdentityEcommerceFlowIT {
             statement.setObject(1, superAdminRoleId);
             statement.setObject(2, testPermissionId);
             statement.executeUpdate();
+            try (PreparedStatement brandGrant = connection.prepareStatement(
+                    "DELETE FROM role_permissions WHERE role_id = ? AND permission_id = "
+                            + "(SELECT id FROM permissions WHERE code = 'brand:read' AND audience = 'ecommerce-api')")) {
+                brandGrant.setObject(1, superAdminRoleId);
+                assertThat(brandGrant.executeUpdate()).isEqualTo(1);
+            }
         }
 
         String nextToken = authorizeAndExchange();
         mvc.perform(get("/api/test/security-probe").header("Authorization", "Bearer " + nextToken))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/brands").header("Authorization", "Bearer " + nextToken))
                 .andExpect(status().isForbidden());
     }
 
@@ -225,7 +241,7 @@ class IdentityEcommerceFlowIT {
                 throw new IllegalStateException(
                         "Build the Identity JAR before running Ecommerce integration tests: " + jar);
             }
-            ProcessBuilder process = new ProcessBuilder("java", "-jar", jar.toString());
+            ProcessBuilder process = new ProcessBuilder("java", "-Duser.timezone=UTC", "-jar", jar.toString());
             process.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
             process.environment().put("IDENTITY_DB_URL", jdbcUrl);
             process.environment().put("IDENTITY_DB_USERNAME", dbUsername);
@@ -294,7 +310,7 @@ class IdentityEcommerceFlowIT {
         try (Connection connection = DriverManager.getConnection(jdbcUrl, dbUsername, dbPassword)) {
             connection.setAutoCommit(false);
             try (PreparedStatement admin = connection.prepareStatement(
-                            "INSERT INTO administrators(id, username, password_hash, enabled) VALUES (?, ?, ?, TRUE)");
+                            "INSERT INTO administrators(id, username, display_name, password_hash, enabled) VALUES (?, ?, ?, ?, TRUE)");
                     PreparedStatement findRole =
                             connection.prepareStatement("SELECT id FROM roles WHERE code = 'SUPER_ADMIN'");
                     PreparedStatement permission = connection.prepareStatement(
@@ -305,8 +321,9 @@ class IdentityEcommerceFlowIT {
                             "INSERT INTO role_permissions(role_id, permission_id) VALUES (?, ?)")) {
                 admin.setObject(1, administratorId);
                 admin.setString(2, USERNAME);
+                admin.setString(3, "Ecommerce Demo");
                 admin.setString(
-                        3,
+                        4,
                         PasswordEncoderFactories.createDelegatingPasswordEncoder()
                                 .encode(PASSWORD));
                 admin.executeUpdate();

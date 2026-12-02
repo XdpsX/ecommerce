@@ -33,7 +33,7 @@ corepack pnpm build
 corepack pnpm dev
 ```
 
-The `dev` command starts Vite on port 3000 and proxies browser API/OAuth paths to BFF port 8081. Configure Identity, Redis and the confidential client using the [BFF guide](../../services/backoffice-bff/README.md). `generate:api` consumes the checked-in browser OpenAPI contract without a running backend; generation drift is checked in CI. See the [Backoffice README](../../web/backoffice/README.md).
+The `dev` command starts Vite on port 3000 and proxies browser API/OAuth paths to BFF port 8081. Configure Identity, Redis and the confidential client using the [BFF guide](../../services/backoffice-bff/README.md). `generate:api` consumes the checked-in browser OpenAPI contract without a running backend; generation drift is checked in CI. See the [Backoffice README](../../web/backoffice/README.md). Enable the Identity refresh grant with `IDENTITY_REFRESH_GRANT_ENABLED=true` and the audited client registration upgrade when long-lived server-side Backoffice sessions are required; sign in again after upgrade.
 
 ## CI
 

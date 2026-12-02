@@ -3,7 +3,6 @@ import { AppProvider } from './app/providers/AppProvider'
 import { server } from './test/server'
 import {
   cleanup,
-  fireEvent,
   render,
   screen,
   waitFor,
@@ -11,7 +10,7 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 let authenticated = true
 let logoutCalls = 0
@@ -20,8 +19,26 @@ const subject = '11111111-1111-4111-8111-111111111111'
 function renderApp(initialPath = '/') {
   return render(<AppProvider initialPath={initialPath} />)
 }
+async function clickSignOut(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(
+    await screen.findByRole('button', { name: /Account menu for/ }),
+  )
+  await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }))
+}
 beforeEach(async () => {
   await i18n.changeLanguage('en')
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+    configurable: true,
+    value: vi.fn(function (this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    }),
+  })
+  Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+    configurable: true,
+    value: vi.fn(function (this: HTMLDialogElement) {
+      this.removeAttribute('open')
+    }),
+  })
   localStorage.clear()
   authenticated = true
   logoutCalls = 0
@@ -31,27 +48,31 @@ beforeEach(async () => {
       sessionCalls++
 
       return authenticated
-        ? HttpResponse.json({ subject })
+        ? HttpResponse.json({
+            subject,
+            displayName: 'Commerce Administrator',
+            username: 'commerce.admin',
+          })
         : new HttpResponse(null, { status: 401 })
     }),
     http.get('*/bff/csrf', () =>
       HttpResponse.json({ token: 'csrf-test', headerName: 'X-CSRF-TOKEN' }),
     ),
-    http.post('*/bff/logout', ({ request }) => {
-      logoutCalls++
-      expect(request.headers.get('X-CSRF-TOKEN')).toBe('csrf-test')
-      authenticated = false
-
-      return new HttpResponse(null, { status: 204 })
-    }),
+    http.get('*/api/ecommerce/admin/categories/slug-suggestion', () =>
+      HttpResponse.json({ slug: 'suggested-category' }),
+    ),
   )
+  vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {
+    logoutCalls++
+  })
 })
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   window.history.replaceState({}, '', '/')
 })
 describe('Backoffice authentication foundation', () => {
-  it('opens the authenticated dashboard and signs out with CSRF', async () => {
+  it('opens the authenticated dashboard and starts top-level OIDC sign-out with CSRF', async () => {
     const user = userEvent.setup()
     renderApp()
     expect(
@@ -60,14 +81,19 @@ describe('Backoffice authentication foundation', () => {
     expect(
       screen.getByRole('link', { name: 'Skip to content' }),
     ).toHaveAttribute('href', '#main-content')
-    await user.click(screen.getByRole('button', { name: 'Sign out' }))
-    expect(
-      await screen.findByRole('heading', { name: 'Sign in to your workspace' }),
-    ).toBeInTheDocument()
+    await clickSignOut(user)
     expect(logoutCalls).toBe(1)
+    const form = document.querySelector<HTMLFormElement>(
+      'form[action="/bff/logout"]',
+    )
+    expect(form?.method).toBe('post')
     expect(
-      screen.getByText(/Identity SSO may remain active/),
+      form?.querySelector<HTMLInputElement>('input[name="_csrf"]')?.value,
+    ).toBe('csrf-test')
+    expect(
+      screen.getByRole('heading', { name: 'Dashboard' }),
     ).toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
   it('protects the dashboard and omits the default return path', async () => {
     authenticated = false
@@ -85,26 +111,162 @@ describe('Backoffice authentication foundation', () => {
         .find((link) => link.getAttribute('href')?.startsWith('/oauth2/')),
     ).toHaveAttribute('href', '/oauth2/authorization/identity?ui_locales=en')
   })
-  it('revalidates the session when entering the protected dashboard again', async () => {
-    authenticated = false
-    renderApp('/login')
-
-    expect(
-      await screen.findByRole('heading', {
-        name: 'Sign in to your workspace',
-      }),
-    ).toBeInTheDocument()
+  it('keeps the checked session across protected route navigation', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await screen.findByRole('heading', { name: 'Dashboard' })
     expect(sessionCalls).toBe(1)
 
-    authenticated = true
-    fireEvent.click(
-      screen.getByRole('link', { name: 'Commerce Backoffice home' }),
-    )
+    await user.click(screen.getByRole('button', { name: 'Categories' }))
+    await user.click(screen.getByRole('link', { name: 'List' }))
 
     expect(
-      await screen.findByRole('heading', { name: 'Dashboard' }),
+      await screen.findByRole('heading', { name: 'Categories' }),
     ).toBeInTheDocument()
-    expect(sessionCalls).toBeGreaterThan(1)
+    expect(sessionCalls).toBe(1)
+  })
+  it('uses the trusted display name and never renders the subject in the account menu', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    const trigger = await screen.findByRole('button', {
+      name: 'Account menu for Commerce Administrator',
+    })
+    expect(trigger).toHaveTextContent('Commerce Administrator')
+    await user.click(trigger)
+    await screen.findByRole('menuitem', { name: 'Sign out' })
+    expect(document.body).toHaveTextContent('Commerce Administrator')
+    expect(document.body).toHaveTextContent('commerce.admin')
+    expect(document.body).not.toHaveTextContent(subject)
+  })
+  it('uses the translated generic account label when older sessions have no profile claims', async () => {
+    const user = userEvent.setup()
+    server.use(http.get('*/bff/session', () => HttpResponse.json({ subject })))
+    renderApp()
+    const trigger = await screen.findByRole('button', {
+      name: 'Account menu for Administrator',
+    })
+    await user.click(trigger)
+    await screen.findByRole('menuitem', { name: 'Sign out' })
+    expect(document.body).toHaveTextContent('Administrator')
+    expect(document.body).not.toHaveTextContent(subject)
+  })
+  it('opens the Categories disclosure on direct child navigation and marks only that child active', async () => {
+    server.use(
+      http.get('*/api/ecommerce/admin/categories/structure', () =>
+        HttpResponse.json({
+          structureRevision: 1,
+          maxDepth: 8,
+          categories: [],
+        }),
+      ),
+    )
+    renderApp('/categories/structure')
+    await screen.findByRole('heading', { name: 'Category structure' })
+    const disclosure = screen.getByRole('button', { name: 'Categories' })
+    expect(disclosure).toHaveAttribute('aria-expanded', 'true')
+    const navigation = screen.getByRole('navigation', {
+      name: 'Primary navigation',
+    })
+    expect(
+      within(navigation).getByRole('link', { name: 'Category structure' }),
+    ).toHaveAttribute('aria-current', 'page')
+    expect(
+      within(navigation).getByRole('link', { name: 'List' }),
+    ).not.toHaveAttribute('aria-current', 'page')
+  })
+  it('keeps the mobile drawer open when toggling Categories', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    await user.click(screen.getByRole('button', { name: 'Open navigation' }))
+    const dialog = await screen.findByRole('dialog')
+    const categories = within(dialog).getByRole('button', {
+      name: 'Categories',
+    })
+    await user.click(categories)
+    expect(categories).toHaveAttribute('aria-expanded', 'true')
+    expect(dialog).toBeInTheDocument()
+  })
+  it.each([
+    ['Dashboard', '/'],
+    ['List', '/categories'],
+  ])(
+    'closes the mobile drawer when choosing the current %s destination',
+    async (label, path) => {
+      const user = userEvent.setup()
+      server.use(
+        http.get('*/api/ecommerce/admin/categories', () =>
+          HttpResponse.json({
+            content: [],
+            totalElements: 0,
+            totalPages: 0,
+            number: 0,
+            size: 20,
+          }),
+        ),
+        http.get('*/api/ecommerce/admin/categories/structure', () =>
+          HttpResponse.json({
+            structureRevision: 1,
+            maxDepth: 8,
+            categories: [],
+          }),
+        ),
+      )
+      renderApp(path)
+      await screen.findByRole('heading', {
+        name: path === '/' ? 'Dashboard' : 'Categories',
+      })
+      await user.click(screen.getByRole('button', { name: 'Open navigation' }))
+      const dialog = await screen.findByRole('dialog')
+      await user.click(within(dialog).getByRole('link', { name: label }))
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+      )
+      expect(
+        screen.getByRole('heading', {
+          name: path === '/' ? 'Dashboard' : 'Categories',
+        }),
+      ).toBeInTheDocument()
+    },
+  )
+  it('keeps the mobile drawer open when dirty-form navigation is rejected', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get('*/api/ecommerce/admin/categories', () =>
+        HttpResponse.json({
+          content: [],
+          totalElements: 0,
+          totalPages: 0,
+          number: 0,
+          size: 20,
+        }),
+      ),
+      http.get('*/api/ecommerce/admin/categories/structure', () =>
+        HttpResponse.json({
+          structureRevision: 1,
+          maxDepth: 8,
+          categories: [],
+        }),
+      ),
+    )
+    renderApp('/categories')
+    await screen.findByRole('heading', { name: 'Categories' })
+    await user.click(
+      await screen.findByRole('button', { name: 'New category' }),
+    )
+    const name = await screen.findByRole('textbox', { name: 'Name' })
+    await user.type(name, 'Unsaved draft')
+    await user.click(screen.getByRole('button', { name: 'Open navigation' }))
+    const drawer = await screen.findByRole('dialog', {
+      name: 'Primary navigation',
+    })
+    await user.click(within(drawer).getByRole('link', { name: 'Dashboard' }))
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(
+      'Discard unsaved changes?',
+    )
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }))
+    expect(drawer).toBeInTheDocument()
+    expect(name).toHaveValue('Unsaved draft')
   })
   it('keeps authenticated users out of guest-only login', async () => {
     renderApp('/login')
@@ -192,7 +354,7 @@ describe('Backoffice authentication foundation', () => {
       }),
     )
     renderApp()
-    expect(await screen.findByRole('status')).toHaveTextContent(
+    expect(await screen.findByRole('status')).toHaveAccessibleName(
       'Checking your session…',
     )
     expect(
@@ -223,45 +385,78 @@ describe('Backoffice authentication foundation', () => {
       await screen.findByRole('heading', { name: 'Dashboard' }),
     ).toBeInTheDocument()
   })
-  it('shows failed logout and reconciles the still-authenticated session without replay', async () => {
+  it('keeps the current session when obtaining the logout CSRF token fails', async () => {
     const user = userEvent.setup()
     server.use(
-      http.post('*/bff/logout', () => {
-        logoutCalls++
-
-        return new HttpResponse(null, { status: 503 })
-      }),
+      http.get('*/bff/csrf', () => new HttpResponse(null, { status: 503 })),
     )
     renderApp()
-    await user.click(await screen.findByRole('button', { name: 'Sign out' }))
+    await clickSignOut(user)
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Sign-out was not confirmed',
     )
     expect(
       await screen.findByRole('heading', { name: 'Dashboard' }),
     ).toBeInTheDocument()
-    expect(logoutCalls).toBe(1)
+    expect(logoutCalls).toBe(0)
   })
-  it('reconciles an uncertain logout which actually invalidated the server session', async () => {
+  it('preserves the dirty category draft when sign-out navigation is cancelled', async () => {
     const user = userEvent.setup()
     server.use(
-      http.post('*/bff/logout', () => {
-        authenticated = false
-        logoutCalls++
-
-        return HttpResponse.error()
-      }),
+      http.get('*/api/ecommerce/admin/categories', () =>
+        HttpResponse.json({
+          content: [],
+          totalElements: 0,
+          totalPages: 0,
+          number: 0,
+          size: 20,
+        }),
+      ),
+      http.get('*/api/ecommerce/admin/categories/structure', () =>
+        HttpResponse.json({
+          structureRevision: 1,
+          maxDepth: 8,
+          categories: [],
+        }),
+      ),
     )
-    renderApp()
-    await user.click(await screen.findByRole('button', { name: 'Sign out' }))
-    expect(
-      await screen.findByRole('heading', { name: 'Sign in to your workspace' }),
-    ).toBeInTheDocument()
-    expect(screen.getByRole('alert')).toBeInTheDocument()
-    expect(logoutCalls).toBe(1)
+    renderApp('/categories')
+    await user.click(
+      await screen.findByRole('button', { name: 'New category' }),
+    )
+    const name = await screen.findByRole('textbox', { name: 'Name' })
+    await user.type(name, 'Unsaved draft')
+    await user.click(
+      await screen.findByRole('button', { name: /Account menu for/ }),
+    )
+    await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }))
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(
+      'Discard unsaved changes?',
+    )
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }))
+    expect(name).toHaveValue('Unsaved draft')
+    expect(logoutCalls).toBe(0)
   })
   it('supports accessible mobile navigation and English/Vietnamese persistence', async () => {
     const user = userEvent.setup()
+    server.use(
+      http.get('*/api/ecommerce/admin/categories', () =>
+        HttpResponse.json({
+          content: [],
+          totalElements: 0,
+          totalPages: 0,
+          number: 0,
+          size: 20,
+        }),
+      ),
+      http.get('*/api/ecommerce/admin/categories/structure', () =>
+        HttpResponse.json({
+          structureRevision: 1,
+          maxDepth: 8,
+          categories: [],
+        }),
+      ),
+    )
     renderApp()
     await screen.findByRole('heading', { name: 'Dashboard' })
     const toggle = screen.getByRole('button', { name: 'Open navigation' })
@@ -280,14 +475,21 @@ describe('Backoffice authentication foundation', () => {
     expect(toggle).toHaveFocus()
     await user.click(toggle)
     await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: 'Categories',
+      }),
+    )
+    await user.click(
       within(await screen.findByRole('dialog')).getByRole('link', {
-        name: 'Dashboard',
+        name: 'List',
       }),
     )
     await waitFor(() =>
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
     )
-    expect(toggle).toHaveFocus()
+    expect(
+      await screen.findByRole('heading', { name: 'Categories' }),
+    ).toBeInTheDocument()
     await user.click(screen.getByRole('combobox', { name: 'Language' }))
     await waitFor(() =>
       expect(screen.getByRole('option', { name: 'English' })).toHaveFocus(),
@@ -297,11 +499,8 @@ describe('Backoffice authentication foundation', () => {
       expect(screen.getByRole('option', { name: 'Vietnamese' })).toHaveFocus(),
     )
     await user.keyboard('{Enter}')
-    expect(
-      await screen.findByRole('heading', {
-        name: 'Chào mừng bạn đến với trang quản trị.',
-      }),
-    ).toBeInTheDocument()
+    await waitFor(() => expect(i18n.language).toBe('vi'))
+    expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('vi')
     expect(
       screen.getByRole('combobox', { name: 'Ngôn ngữ' }),
     ).toHaveTextContent('Tiếng Việt')
@@ -309,19 +508,12 @@ describe('Backoffice authentication foundation', () => {
     expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('vi')
     expect(getPreferredLanguage(localStorage)).toBe('vi')
     await user.click(screen.getByRole('button', { name: 'Mở điều hướng' }))
-    await user.click(
-      within(await screen.findByRole('dialog')).getByRole('button', {
-        name: 'Đăng xuất',
-      }),
-    )
+    await user.keyboard('{Escape}')
     await waitFor(() =>
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
     )
-    expect(
-      await screen.findByRole('heading', {
-        name: 'Đăng nhập vào không gian làm việc',
-      }),
-    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Danh mục tài khoản/ }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Đăng xuất' }))
     expect(logoutCalls).toBe(1)
     localStorage.setItem(LANGUAGE_STORAGE_KEY, 'fr')
     expect(getPreferredLanguage(localStorage)).toBe('en')

@@ -29,7 +29,9 @@ class ArchitectureBoundaryTest {
                                     ".adapter.",
                                     ".config.",
                                     ".domain.",
-                                    ".application.");
+                                    ".application.service.",
+                                    ".application.port.",
+                                    ".application.model.");
                 }
                 if (!composition
                         && !relative.startsWith("shared/error/")
@@ -38,6 +40,27 @@ class ArchitectureBoundaryTest {
                                 || source.contains("org.springframework.security.web.")
                                 || source.contains("jakarta.servlet."))) {
                     assertThat(relative).as("HTTP boundary: %s", relative).matches("[^/]+/adapter/web/.*");
+                }
+                if (relative.startsWith("category/domain/") || relative.startsWith("category/application/")) {
+                    assertThat(source)
+                            .as("Category domain/application dependency boundary: %s", relative)
+                            .doesNotContain(".adapter.", "jakarta.persistence", "org.springframework.jdbc");
+                }
+                if (relative.startsWith("brand/domain/") || relative.startsWith("brand/application/")) {
+                    assertThat(source)
+                            .as("Brand domain/application dependency boundary: %s", relative)
+                            .doesNotContain(
+                                    ".adapter.", "jakarta.persistence", "org.springframework.jdbc", ".category.");
+                }
+                if (relative.startsWith("variantoption/domain/") || relative.startsWith("variantoption/application/")) {
+                    assertThat(source)
+                            .as("Variant Option domain/application dependency boundary: %s", relative)
+                            .doesNotContain(
+                                    ".adapter.",
+                                    "jakarta.persistence",
+                                    "org.springframework.jdbc",
+                                    ".brand.",
+                                    ".category.");
                 }
                 String packageSuffix = relative.contains("/")
                         ? "." + relative.substring(0, relative.lastIndexOf('/')).replace('/', '.')
