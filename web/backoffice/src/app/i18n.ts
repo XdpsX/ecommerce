@@ -6,6 +6,8 @@ import categoriesEn from '@/features/categories/locales/en.json'
 import categoriesVi from '@/features/categories/locales/vi.json'
 import homeEn from '@/features/home/locales/en.json'
 import homeVi from '@/features/home/locales/vi.json'
+import variantOptionsEn from '@/features/variant-options/locales/en.json'
+import variantOptionsVi from '@/features/variant-options/locales/vi.json'
 import commonEn from '@/shared/locales/en/common.json'
 import commonVi from '@/shared/locales/vi/common.json'
 import i18n from 'i18next'
@@ -22,6 +24,7 @@ const resources = {
     home: homeEn,
     categories: categoriesEn,
     brands: brandsEn,
+    variantOptions: variantOptionsEn,
   },
   vi: {
     common: commonVi,
@@ -29,6 +32,7 @@ const resources = {
     home: homeVi,
     categories: categoriesVi,
     brands: brandsVi,
+    variantOptions: variantOptionsVi,
   },
 } as const
 
@@ -73,7 +77,7 @@ void i18n.use(initReactI18next).init({
   lng: readStoredLanguage(),
   fallbackLng: 'en',
   defaultNS: 'common',
-  ns: ['common', 'auth', 'home', 'categories', 'brands'],
+  ns: ['common', 'auth', 'home', 'categories', 'brands', 'variantOptions'],
   interpolation: { escapeValue: false },
 })
 
