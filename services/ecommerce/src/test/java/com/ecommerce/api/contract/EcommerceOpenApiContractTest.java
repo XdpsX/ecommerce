@@ -24,6 +24,67 @@ import io.swagger.v3.parser.core.models.ParseOptions;
 
 class EcommerceOpenApiContractTest {
     @Test
+    void declaresVariantOptionAggregateOperationsOptionalCreateCodesAndBrowserReuse() {
+        Path contract = Path.of("../../contracts/openapi/ecommerce.yaml")
+                .toAbsolutePath()
+                .normalize();
+        ParseOptions options = new ParseOptions();
+        options.setResolve(true);
+        options.setResolveFully(true);
+        OpenAPI api = new OpenAPIV3Parser().read(contract.toUri().toString(), null, options);
+
+        assertThat(api).isNotNull();
+        assertThat(api.getPaths().keySet())
+                .contains(
+                        "/variant-options",
+                        "/variant-options/{optionId}",
+                        "/variant-options/{optionId}/values",
+                        "/variant-options/{optionId}/values/order",
+                        "/variant-options/{optionId}/values/{valueId}");
+        var schemas = api.getComponents().getSchemas();
+        assertThat(schemas.get("CreateVariantOption").getRequired()).containsExactly("name");
+        assertThat(schemas.get("CreateVariantOption").getRequired()).doesNotContain("code");
+        assertThat(((Schema<?>) schemas.get("CreateVariantOption")
+                                .getProperties()
+                                .get("code"))
+                        .getNullable())
+                .isNotEqualTo(true);
+        Schema<?> createCode =
+                (Schema<?>) schemas.get("CreateVariantOption").getProperties().get("code");
+        assertThat(createCode.getMinLength()).isEqualTo(1);
+        assertThat(createCode.getMaxLength()).isEqualTo(64);
+        assertThat(createCode.getPattern()).isEqualTo("^[a-z][a-z0-9]*(_[a-z0-9]+)*$");
+        assertThat(schemas.get("CreateVariantValue").getRequired())
+                .containsExactlyInAnyOrder("name", "expectedVersion");
+        assertThat(schemas.get("VariantOption").getRequired()).contains("code", "values");
+        Schema<?> pageContent =
+                (Schema<?>) schemas.get("VariantOptionPage").getProperties().get("content");
+        assertThat(pageContent.getItems().getRequired())
+                .contains("code", "name")
+                .doesNotContain("values");
+        assertThat(api.getPaths()
+                        .get("/variant-options/{optionId}/values/order")
+                        .getPut()
+                        .getRequestBody())
+                .isNotNull();
+
+        Path bffContract = Path.of("../../contracts/openapi/backoffice-bff.yaml")
+                .toAbsolutePath()
+                .normalize();
+        OpenAPI bff = new OpenAPIV3Parser().read(bffContract.toUri().toString(), null, options);
+        assertThat(bff).isNotNull();
+        assertThat(bff.getPaths().keySet())
+                .contains(
+                        "/api/ecommerce/admin/variant-options",
+                        "/api/ecommerce/admin/variant-options/{optionId}/values/order");
+        assertThat(bff.getPaths()
+                        .get("/api/ecommerce/admin/variant-options")
+                        .getPost()
+                        .getExtensions())
+                .containsEntry("x-csrf-protected", true);
+    }
+
+    @Test
     void parsesBrandContractLimitsSecurityAndOptimisticMutationRequirements() {
         Path contract = Path.of("../../contracts/openapi/ecommerce.yaml")
                 .toAbsolutePath()

@@ -2,7 +2,7 @@
 
 Ecommerce is configured as a stateless OAuth 2.0 resource server. It validates JWT signatures with the Identity JWKS, checks the configured issuer and `ecommerce-api` audience, restricts signatures to RS256, and maps the `permissions` and `scope` claims to authorities. Role and scope authorities do not grant application permissions.
 
-Configure `IDENTITY_ISSUER`, `IDENTITY_JWK_SET_URI`, and `IDENTITY_AUDIENCE` for the environment. Defaults target the local Identity service. The production application exposes the Category administrator API described below; unknown routes are denied. The security probe exists only in test sources.
+Configure `IDENTITY_ISSUER`, `IDENTITY_JWK_SET_URI`, and `IDENTITY_AUDIENCE` for the environment. Defaults target the local Identity service. The production application exposes the Category, Brand and Variant Option administrator APIs described below; unknown routes are denied. The security probe exists only in test sources.
 
 Ecommerce owns its PostgreSQL database and Flyway history. It uses Spring Data JPA + Hibernate, Bean Validation, Flyway and the PostgreSQL driver. Flyway owns all DDL; Hibernate runs with `ddl-auto=validate` and Open Session in View disabled. Configure `ECOMMERCE_DB_URL` (default `jdbc:postgresql://localhost:5432/ecommerce`), `ECOMMERCE_DB_USERNAME` (default `ecommerce`) and the required `ECOMMERCE_DB_PASSWORD`. The `local` profile imports the repository `.env` when the process working directory is `services/ecommerce`; Maven `spring-boot:run` uses that directory by default. IDEs should use the same working directory, or provide the variables directly. Other profiles do not import `.env`.
 
@@ -21,6 +21,12 @@ Brand names are trimmed and NFC-normalized, limited to 100 Unicode code points a
 Brand defaults to `INACTIVE` and `PRIVATE`; only the `ACTIVE`/`PUBLIC` combination is effectively visible. Optional `logoAssetId` is an independent UUID reference. Brand never calls Media or deletes an asset. Update and delete require `expectedVersion`; unchanged updates preserve the version and audit fields while checking the optimistic version at transaction completion. Errors use `BRAND_NOT_FOUND`, `BRAND_NAME_CONFLICT`, `BRAND_SLUG_CONFLICT`, `BRAND_VERSION_CONFLICT` and `BRAND_SLUG_SUGGESTION_UNAVAILABLE` as documented in the [Brand architecture](../../docs/03-architecture/ecommerce-brand.md).
 
 Brand migration V3 requires PostgreSQL 18 or newer, UTF8 and the built-in `pg_unicode_fast` collation. It deliberately fails if those prerequisites are unavailable rather than weakening name identity. Product associations, reference protection on delete and assignment-versus-disable coordination are P3 responsibilities. P2 does not implement or claim those guarantees. The Category image and hierarchy behavior above remains separate.
+
+## Variant Option definitions
+
+Issue #36 adds `/api/admin/variant-options` and its nested values operations. Ecommerce owns option/value identity and ordered values. Codes are immutable canonical snake_case identifiers; create may omit a code for bounded, database-arbitrated generation from the name. Explicit null or invalid codes fail. Names use the Brand-compatible PostgreSQL case-fold uniqueness, and the database constraint remains authoritative under concurrent writes. New options and values default to INACTIVE.
+
+Every mutation uses an explicit option-version compare-and-set. Value create/edit and full reorder advance the root version once and commit atomically. Detail is a consistent snapshot containing inactive values. There is no delete operation or Product association. See the [Variant Option architecture](../../docs/03-architecture/ecommerce-variant-options.md). Identity V9 grants `variant-option:read|write`; reissue administrator tokens after that migration.
 
 Category stores `imageAssetId` as an independent UUID reference under the [Media reference policy](../../docs/03-architecture/media-service.md#consumer-image-references): Media may delete the asset, Category never invokes Media on edit/delete, and consumers must show a placeholder when an image is unavailable. Issue #24 adds Backoffice category screens and upload-only image assignment; this does not create attachment tracking. Product assignment and deletion protection, storefront delivery and attachment workflows remain outside this change.
 

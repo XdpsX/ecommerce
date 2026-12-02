@@ -45,6 +45,8 @@ Backoffice uses the checked-in shadcn Base UI primitives in `src/shared/componen
 
 The checked-in [browser OpenAPI](../../contracts/openapi/backoffice-bff.yaml) is the source for Orval; local shared Problem, Ecommerce and Media schemas define the composed browser contract, including Brand list/detail/create/update/delete and slug suggestion operations. The BFF forwards `/api/ecommerce/**` through its existing TokenRelay route. `generate:api` requires no running backend and formats its output deterministically under `src/shared/api/generated`. Do not hand-edit generated files or substitute a live OpenAPI URL. The shared Axios mutator owns same-origin credentials, CSRF, cancellation and REST error normalization; auth owns session transitions/cache isolation. Vite reads the repository root `.env` and exposes only `VITE_` values to browser code. Direct image upload remains upload-only; the user sees a localized recoverable result after selecting a file, while Media backend controls and release gates determine availability. It adds no asset library, multipart fallback or automatic Media deletion.
 
+The browser contract also includes the additive Variant Option/value API, generated from the checked-in BFF and Ecommerce specifications. This issue adds no Variant Option screens.
+
 Run from `web/backoffice`:
 
 | Command                      | Purpose                                                   |

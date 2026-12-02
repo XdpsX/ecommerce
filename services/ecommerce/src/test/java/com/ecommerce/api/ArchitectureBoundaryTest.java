@@ -52,6 +52,16 @@ class ArchitectureBoundaryTest {
                             .doesNotContain(
                                     ".adapter.", "jakarta.persistence", "org.springframework.jdbc", ".category.");
                 }
+                if (relative.startsWith("variantoption/domain/") || relative.startsWith("variantoption/application/")) {
+                    assertThat(source)
+                            .as("Variant Option domain/application dependency boundary: %s", relative)
+                            .doesNotContain(
+                                    ".adapter.",
+                                    "jakarta.persistence",
+                                    "org.springframework.jdbc",
+                                    ".brand.",
+                                    ".category.");
+                }
                 String packageSuffix = relative.contains("/")
                         ? "." + relative.substring(0, relative.lastIndexOf('/')).replace('/', '.')
                         : "";
