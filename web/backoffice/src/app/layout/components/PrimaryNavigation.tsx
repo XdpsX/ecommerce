@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   List,
   ListTree,
+  SlidersHorizontal,
   Tag,
   Tags,
 } from 'lucide-react'
@@ -59,7 +60,9 @@ export function PrimaryNavigation({
           ? JSON.stringify(
               validateBrandSearch(Object.fromEntries(target.searchParams)),
             ) === JSON.stringify(location.search)
-          : target.search === location.searchStr
+          : target.pathname === '/variant-options'
+            ? target.search === location.searchStr
+            : target.search === location.searchStr
     if (
       target.pathname === location.pathname &&
       sameSearch &&
@@ -93,6 +96,24 @@ export function PrimaryNavigation({
         />
         <span className={collapsed ? 'hidden' : undefined}>
           {t('navigation.dashboard')}
+        </span>
+      </Link>
+      <Link
+        activeOptions={{ exact: false }}
+        activeProps={{ className: activeNavLinkClass }}
+        className={navLinkClass}
+        onClick={trackNavigation}
+        aria-label={t('navigation.variantOptions')}
+        title={collapsed ? t('navigation.variantOptions') : undefined}
+        to="/variant-options"
+        search={{ page: 0, size: 20, sortBy: 'name', sortDirection: 'asc' }}
+      >
+        <SlidersHorizontal
+          className="size-[1.125rem] shrink-0 stroke-[1.8]"
+          aria-hidden="true"
+        />
+        <span className={collapsed ? 'hidden' : undefined}>
+          {t('navigation.variantOptions')}
         </span>
       </Link>
       <div

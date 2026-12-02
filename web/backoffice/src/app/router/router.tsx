@@ -1,6 +1,10 @@
 import { BrandRoute } from './BrandRoutes'
 import { CategoryListRoute, CategoryStructureRoute } from './CategoryRoutes'
 import { NotFound, RouteError } from './RouteStates'
+import {
+  VariantOptionDetailRoute,
+  VariantOptionListRoute,
+} from './VariantOptionRoutes'
 import { createAppHistory } from '@/app/config/router'
 import { RequireAuth } from '@/app/guards/RequireAuth'
 import { RequireGuest } from '@/app/guards/RequireGuest'
@@ -9,6 +13,7 @@ import { LoginPage } from '@/features/auth/pages/LoginPage'
 import { validateBrandSearch } from '@/features/brands/model/brandSearch'
 import { validateCategorySearch } from '@/features/categories/model/categorySearch'
 import { HomePage } from '@/features/home/pages/HomePage'
+import { validateVariantOptionSearch } from '@/features/variant-options/model/variantOptionSearch'
 import { getSafeReturnPath } from '@/shared/lib/returnPath'
 import {
   createRootRoute,
@@ -81,11 +86,29 @@ const brandRoute = createRoute({
   component: BrandRoute,
 })
 
+const variantOptionListRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/variant-options',
+  validateSearch: (search: Record<string, unknown>) =>
+    validateVariantOptionSearch(search),
+  component: VariantOptionListRoute,
+})
+
+const variantOptionDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/variant-options/$optionId',
+  validateSearch: (search: Record<string, unknown>) =>
+    validateVariantOptionSearch(search),
+  component: VariantOptionDetailRoute,
+})
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   categoryListRoute,
   categoryStructureRoute,
   brandRoute,
+  variantOptionListRoute,
+  variantOptionDetailRoute,
   loginRoute,
 ])
 
