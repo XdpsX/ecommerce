@@ -31,6 +31,21 @@ Frontend component and integration tests may use the same runner and `.test.ts(x
 - No repository-wide coverage percentage gate during the pilot. Coverage can inform review but does not replace meaningful assertions.
 - Test new/changed important behavior; do not require exhaustive retroactive coverage of untouched bootstrap code.
 
+## Shop isolation and evidence boundaries
+
+For the approved [Shop ownership foundation](../03-architecture/ecommerce-shop.md), implement capability tests alongside each owning CR. Use at least two Shops, including two owned by the same principal, another Owner and a non-owning Platform Admin. Exercise permitted operations and rejected foreign IDs across detail/list/search/count/aggregate, nested resources, mutations, suggestions and reconciliation as applicable. A valid permission alone must not bypass current ownership or selected-Shop resource scope.
+
+Cover Admin/Owner concurrent profile edits and global slug collisions, PENDING preparation/explicit activation, separate provisioning and preserved roles. Frontend tests must include session changes, same-principal Shop switching, dirty-navigation cancellation and late query/mutation/upload/recovery callbacks, preserving existing Category/Brand/Option regressions and keyboard/responsive behavior.
+
+Keep evidence distinct:
+
+- Mocked frontend tests establish UI/context handling, not real browser→BFF→Ecommerce authorization. Verify the actual integrated journey separately.
+- Real-issued-token/resource-server tests must prove the actual Media→Ecommerce ownership path in #49 under concurrent requests, slow/unavailable verification, finite pools/queues/inflight budgets, exhaustion, timeout propagation, released resources, failure isolation and recovery. #44 separately verifies the full Ecommerce→Media→Ecommerce assignment path when its real consumer exists; do not add fake Product endpoints now.
+- Disposable Media V1/V2 migration rehearsals must exercise representative intents/assets, uncertain provider states, active/expired leases and cleanup/recovery, preserving identities and scope constraints. They do not establish actual deployment provenance or safe cutover.
+- Live provider checks establish Cloudinary behavior. Mocks, local HTTP adapter tests and token fixtures do not prove original/derivative denial, expiry or direct-upload release readiness.
+
+The [four Media readiness categories](../03-architecture/media-service.md#migration-and-readiness-gates) separate approved implementation, rehearsal, authorized existing-data rollout and live-provider enablement. Report first failures, corrections/retries, unavailable checks and residual risks; never turn unexecuted evidence into a passing gate. No app tests are required solely for documentation changes.
+
 ## Naming and placement
 
 - **Backend:** mirror production packages under each service's `src/test/java`. Use `*Test.java` for UT (Surefire) and `*IT.java` for IT (Failsafe); verify Maven/CI discovery. Do not create a test class for every production class—test meaningful behavior.

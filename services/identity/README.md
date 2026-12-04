@@ -15,7 +15,11 @@ Current capability organization:
 - `authorization/adapter/oauth2` groups framework-specific OAuth2 providers/filters, login, client registration, token claims, grant lifecycle and persistence. These technical adapters use Spring Authorization Server models directly rather than inventing a separate domain layer. `config` owns properties, bean composition, signing keys, authorization-server setup and the separately composed management API decoder/security chain. CLI adapters call the `authorization/application/port/ClientRegistration` contract.
 - Package-private OAuth2 providers/filters remain beside their implementation; the narrow `OAuth2Components` factory exposes only framework interfaces needed by root composition. `RegisteredClientConfiguration` remains available when the authorization server is disabled so operator commands can use the JDBC client repository. Tests mirror source packages; `ArchitectureBoundaryTest` checks dependency and table-ownership boundaries without extra architecture tooling.
 
-Package moves do not change endpoint paths, JWT claims, configuration keys, SQL migrations or CLI arguments. REST errors now have a defined Problem Details body; update operations return 404 when the target administrator does not exist. Browser authentication through the BFF remains separate work.
+Package moves do not change endpoint paths, JWT claims, configuration keys, SQL migrations or CLI arguments. REST errors now have a defined Problem Details body; update operations return 404 when the target administrator does not exist. Browser authentication is implemented through the separate [BFF](../backoffice-bff/README.md).
+
+## Approved Owner provisioning extension (not implemented)
+
+P2.5 reuses these accounts and existing Account Management APIs; global SHOP_OWNER provisioning and independent Ecommerce eligibility verification belong to #47. Follow the [canonical Shop provisioning safeguards](../../docs/03-architecture/ecommerce-shop.md#authorization-and-provisioning), including preserving roles with the existing replace-all API, checking the stored OAuth client allowlist and renewing tokens. Standalone Account Management UI is deferred; no Shop ownership lists enter JWTs. This documentation adds no role migration, client-upgrade command or runtime configuration.
 
 ## Database and migrations
 

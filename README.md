@@ -1,18 +1,18 @@
 # Ecommerce Platform
 
-Ecommerce monorepo in the **platform foundation / bootstrap** stage. Application skeletons and tooling are present; business modules have not been migrated into this repository.
+Ecommerce monorepo with implemented Identity/BFF authentication, private Media workflows and Category, Brand and Variant Option management in Ecommerce and Backoffice. The approved direction is **multi-vendor by design, single-shop operation initially, incremental capability delivery**. Shop ownership and isolation are approved P2.5 work, not yet implemented; see the [architecture](docs/03-architecture/README.md) and [M1 phases](docs/01-product/milestones/m1-phases.md).
 
 ## Repository layout
 
 | Path | Purpose | Current state |
 | --- | --- | --- |
-| `services/ecommerce/` | Ecommerce backend | Spring Boot skeleton |
-| `services/identity/` | Identity service | Spring Boot skeleton |
+| `services/ecommerce/` | Ecommerce backend | Protected Category, Brand and Variant Option APIs |
+| `services/identity/` | Identity service | OAuth2/OIDC, accounts, entitlements and operator bootstrap |
 | `services/notification/` | Notification service | Spring Boot skeleton |
 | `services/media/` | Media service | Private image upload, metadata, signed download links and durable deletion |
 | `services/backoffice-bff/` | Backoffice browser gateway | OIDC/PKCE, Redis sessions, CSRF and server-side token relay |
 | `services/storefront-bff/` | Reserved Storefront BFF | Placeholder |
-| `web/backoffice/` | React admin application | Protected temporary dashboard, session guards and English/Vietnamese UI |
+| `web/backoffice/` | React admin application | Category, Brand and Variant Option screens, shared DataTable and English/Vietnamese UI |
 | `web/storefront/` | Storefront | Placeholder |
 | `contracts/` | API and event contracts | Checked-in OpenAPI contracts; event schemas remain reserved |
 | `infra/compose/` | Local infrastructure configuration | PostgreSQL, Redis and optional containerized development dependencies |
@@ -128,13 +128,13 @@ Set `MEDIA_DB_USERNAME` and `MEDIA_DB_PASSWORD` to the local PostgreSQL role cre
 - [Documentation index](docs/README.md)
 - [Product roadmap (planned, not implementation status)](docs/01-product/roadmap.md)
 - [Change request workflow](docs/06-development/workflow.md)
-- [Agent skills](docs/06-development/agent-skills.md)
-- [Documentation governance](docs/06-development/documentation.md)
+- [Agent instructions and skills](AGENTS.md)
+- [Documentation conventions](docs/06-development/conventions.md#documentation)
 - [Architecture scope](docs/03-architecture/README.md)
 
 ## Reference repositories
 
-These repositories are **references only**, not migration targets or required implementations. We may redesign business rules, architecture, APIs, persistence and UI/UX rather than copying existing code or screens. The [product roadmap](docs/01-product/roadmap.md) defines the single-shop-first scope.
+These repositories are **references only**, not migration targets or required implementations. We may redesign business rules, architecture, APIs, persistence and UI/UX rather than copying existing code or screens. The [product roadmap](docs/01-product/roadmap.md) defines the multi-vendor foundation and initial single-shop operating scope.
 
 - **Legacy Ecommerce:** [Ecommerce backend](https://github.com/XdpsX/ecommerce-be), [Backoffice](https://github.com/XdpsX/ecommerce-backoffice) — discover existing modules and business capabilities.
 - **Service references:** [Identity](https://github.com/XdpsX/practical-identity), [Notification](https://github.com/XdpsX/notification-service) — compare service designs and practices.

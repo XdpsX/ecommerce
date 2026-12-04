@@ -2,6 +2,10 @@
 
 React/TypeScript/Vite admin app with a protected Dashboard, Category, Brand and Variant Option management screens, responsive shell, English/Vietnamese JSON namespaces and development-only TanStack tools. Browser authentication uses the [Backoffice BFF](../../services/backoffice-bff/README.md), following ADR-0001. No business metrics are implemented.
 
+## Approved Workspace direction (not implemented)
+
+P2.5 retains one application and the existing P2 visual conventions/DataTable. [Shop architecture](../../docs/03-architecture/ecommerce-shop.md#workspace-and-state-isolation) defines permission-derived Platform/Shop navigation, verified Shop selection, Owner Profile including slug editing and same-principal context isolation. These screens/state fences belong to #47/#48/#49; current authentication isolation alone does not prove Shop switching is safe. No empty future feature screens, standalone Account Management UI or Media Library are added. Catalog Lookup and optional consumed master-image preview remain deferred to P3.
+
 ## Local development
 
 Use Node 24 and pnpm 12.9.1 (package.json/CI). From `web/backoffice`:

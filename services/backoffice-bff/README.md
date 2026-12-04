@@ -2,6 +2,10 @@
 
 Backoffice browser entry point following [ADR-0001](../../docs/03-architecture/adr/0001-backoffice-bff-as-api-gateway.md): Gateway WebFlux, confidential OIDC code + PKCE S256, Redis Spring Session and server-side TokenRelay. Java 25, Boot 4.1.2 and Cloud 2025.1.4 are pinned; the [Spring compatibility matrix](https://spring.io/projects/spring-cloud/) supports Boot 4.1 on this release line. Do not disable its compatibility verifier.
 
+## Approved P2.5 extension (not implemented)
+
+The [Shop architecture](../../docs/03-architecture/ecommerce-shop.md) defines future Workspace/provisioning isolation; [Media guidance](../../docs/03-architecture/media-service.md#cross-service-verification) defines scoped file access and delegated trust. Current configuration requests `openid,profile,ecommerce.api,media.api`, without `identity.admin`; safe Identity delegation and scoped Media proxy changes belong to #47/#49. Keep tokens server-side, existing session/CSRF/refresh behavior and downstream authorization. No new scopes, routes or runtime configuration are delivered by this documentation change.
+
 ## Code organization
 
 Spring composition and route/security wiring live in root `config`. The approved [backend organization](../../docs/06-development/code-organization.md) places service-wide executable security components in `shared/security` and HTTP error handling in `shared/error`, without another domain/application/adapter tree inside `shared`. Session endpoints remain in `session/adapter/web`.

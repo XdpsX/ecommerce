@@ -2,15 +2,21 @@
 
 ## Current repository state
 
-The monorepo has Ecommerce and Identity foundations, a Media image-storage service and the [Backoffice BFF](../../services/backoffice-bff/README.md); Notification remains a skeleton. Backoffice has a protected temporary dashboard with English/Vietnamese UI. Storefront and its BFF remain placeholders. Legacy business modules have not been migrated.
+The monorepo implements Identity/OIDC, private Media workflows, the [Backoffice BFF](../../services/backoffice-bff/README.md), and Category, Brand and Variant Option APIs and Backoffice screens with English/Vietnamese UI. Notification remains a skeleton; Storefront and its BFF remain placeholders. Shop/Product/SKU business capabilities are not yet implemented.
 
-`infra/compose/compose.yml` provisions PostgreSQL and Redis for IDE-based development. `compose.local.yml` includes the infrastructure and is reserved for future containerized application services. See [local infrastructure](../../infra/README.md). OpenAPI specifications live in `contracts/openapi/`; events remain reserved for future schemas.
+`infra/compose/compose.yml` provisions PostgreSQL and Redis for IDE-based development. `compose.local.yml` adds optional containerized Identity, BFF and Media dependencies while Ecommerce/Vite run on the host. See [local infrastructure](../../infra/README.md). OpenAPI specifications live in `contracts/openapi/`; events remain reserved for future schemas.
 
 ## Target direction and implemented foundations
 
-The target is an Ecommerce modular monolith with separate Identity, Notification and Media capabilities, Backoffice and Storefront frontends, and an approved Backoffice BFF/API Gateway direction. Storefront BFF remains deferred.
+The direction is **multi-vendor by design, single-shop operation initially, incremental capability delivery**. Retain the Ecommerce modular monolith, separate Identity/Notification/Media capabilities, Backoffice frontend and implemented BFF. Storefront and its BFF remain deferred. [ADR-0004](adr/0004-multi-vendor-ownership-foundation.md) records the approved ownership extension to existing RBAC; it does not claim Shop enforcement is delivered.
 
-[ADR-0001](adr/0001-backoffice-bff-as-api-gateway.md) approves Spring Cloud Gateway (WebFlux) as the Backoffice BFF, with OAuth2/OIDC confidential-client login and Redis-backed sessions. The BFF implements rotating refresh-token support server-side, coordinated across instances in Redis and bounded by its session idle timeout. The current browser logout also ends its Identity SSO session through RP-initiated logout; already issued resource-server JWTs remain valid until expiry. The [browser contract](../../contracts/openapi/backoffice-bff.yaml) defines session, CSRF, logout and callback behavior. Business modules and production deployment remain future work.
+[ADR-0001](adr/0001-backoffice-bff-as-api-gateway.md) approves Spring Cloud Gateway (WebFlux) as the Backoffice BFF, with OAuth2/OIDC confidential-client login and Redis-backed sessions. The BFF implements rotating refresh-token support server-side, coordinated across instances in Redis and bounded by its session idle timeout. The current browser logout also ends its Identity SSO session through RP-initiated logout; already issued resource-server JWTs remain valid until expiry. The [browser contract](../../contracts/openapi/backoffice-bff.yaml) defines session, CSRF, logout and callback behavior. Product and downstream business capabilities and production deployment readiness remain future work.
+
+## Approved Shop foundation
+
+[Shop architecture](ecommerce-shop.md) is canonical for Shop fields/lifecycle, direct immutable ownership, Platform versus Owner rights, workspace isolation, master-data assignment and independent publication. Identity owns global accounts/entitlements; Ecommerce owns current Shop ownership and business resources; Media owns files with planned immutable PLATFORM/SHOP scope. No Membership/Staff, default Shop or implicit Platform business override.
+
+[P2.5 — Multi-vendor Foundation](../01-product/milestones/m1-phases.md#p25--multi-vendor-foundation) has four primary CRs targeting `phase/2.5-multi-vendor-foundation`, followed by Integration & Verification before Product implementation. M1 is **Multi-vendor Backoffice Foundation**. The phase has no parent GitHub issue. Catalog Lookup and optional Shop-side master-image preview wait for their P3 consumers; current Platform image flows remain. See [Media readiness gates](media-service.md#migration-and-readiness-gates) for distinct development, rehearsal, rollout and provider evidence.
 
 ## Backend package organization
 
@@ -45,7 +51,7 @@ Issue #36 adds reusable options and ordered values with immutable canonical code
 - [Flows](../05-flows/README.md): Temporal sequences, business processes and state transitions; link to ADRs instead of duplicating decisions.
 - [Contract conventions](../04-contracts/README.md): Human-readable policies; machine-readable specifications live in root `contracts/`.
 
-Use `$architecture-review` for material trade-offs; add ADRs only when approved. See [documentation governance](../06-development/documentation.md).
+Use `$architecture-review` for material trade-offs; add ADRs only when approved. See [documentation conventions](../06-development/conventions.md#documentation).
 
 ## References
 

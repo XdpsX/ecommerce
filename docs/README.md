@@ -6,7 +6,7 @@ Durable project documentation lives in `docs/`. Temporary CR plans, reviews and 
 | --- | --- | --- |
 | `01-product/` | Roadmap and milestones | [Roadmap](01-product/roadmap.md), [M1 phases](01-product/milestones/m1-phases.md) |
 | `02-domain/` | Domain models and business rules | Reserved |
-| `03-architecture/` | Structure, ADRs, structural diagrams | [Architecture](03-architecture/README.md) |
+| `03-architecture/` | Structure, ADRs, structural diagrams | [Architecture](03-architecture/README.md), [Shop foundation](03-architecture/ecommerce-shop.md), [ownership decision](03-architecture/adr/0004-multi-vendor-ownership-foundation.md) |
 | `04-contracts/` | Human-readable contract conventions | [Contract docs](04-contracts/README.md) |
 | `05-flows/` | Business and cross-service sequences | [Flows](05-flows/README.md) |
 | `06-development/` | Developer setup and workflow | [Development index](06-development/README.md) |

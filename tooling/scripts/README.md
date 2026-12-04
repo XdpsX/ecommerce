@@ -4,6 +4,8 @@ For daily development of Ecommerce and Backoffice, `dev-deps.ps1 up` builds and 
 
 `seed-demo-categories.ps1` is a separate explicit local operator fixture. It accepts only the local `ecommerce` database, requires an administrator UUID and typed confirmation, and does not reset or truncate data. See the [local demo guide](../../docs/06-development/local-demo-setup.md#4-optionally-seed-local-category-examples).
 
+These tools do not provision Shops or assign SHOP_OWNER. P2.5's approved [Shop provisioning workflow](../../docs/03-architecture/ecommerce-shop.md#authorization-and-provisioning) will receive explicit procedures in its owning implementation CR; do not substitute a hardcoded/default Shop, normal SQL account/role provisioning or destructive fixture reset. Two-Shop isolation fixtures belong to capability verification, not automatic startup seeding.
+
 From the repository root:
 
 ```powershell

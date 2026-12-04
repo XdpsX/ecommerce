@@ -12,11 +12,13 @@ Codes are lowercase ASCII snake_case, start with a letter and are at most 64 cha
 
 Options and values default to INACTIVE; their statuses are independent. The effective eligibility rule for future Product selection is option ACTIVE and value ACTIVE, but this issue does not create Product selection behavior. Option lists default to folded name ascending, then UUID; supported sorts are code, name, createdAt and updatedAt, with UUID tie-breaking. List items omit values. Detail returns one repeatable-read snapshot with all values, including inactive values, in position order.
 
+These are Platform master definitions. Approved [selection and existing-reference rules](ecommerce-shop.md#master-data-assignment-and-discovery) require active definitions for new combinations/selections and SKU reactivation, while preserving existing active SKUs and pricing/inventory operations after dictionary deactivation. Lookup/permissions/clients and actual SKU consumption are deferred to #42; no speculative lookup grant is part of P2.5.
+
 Every accepted mutation of an existing option performs one explicit root compare-and-set first, increments the option version exactly once and updates root audit metadata, including unchanged metadata PUTs and identical reorder requests. Child writes occur under that root transaction and lock. A stale version, invalid child ownership or incomplete order rolls back all changes. Value creation appends; reorder contains every current value exactly once and uses the deferred position-unique constraint for atomic swaps. There is no hard delete.
 
 ## Contracts, security and rollout
 
-The producer contract is [`contracts/openapi/ecommerce.yaml`](../../contracts/openapi/ecommerce.yaml); the additive browser contract is [`contracts/openapi/backoffice-bff.yaml`](../../contracts/openapi/backoffice-bff.yaml). The existing BFF relays Ecommerce requests using its server-owned token, and Orval generates the Backoffice client. No Backoffice screens are added.
+The producer contract is [`contracts/openapi/ecommerce.yaml`](../../contracts/openapi/ecommerce.yaml); the additive browser contract is [`contracts/openapi/backoffice-bff.yaml`](../../contracts/openapi/backoffice-bff.yaml). The BFF relays Ecommerce requests using its server-owned token, and Orval generates the Backoffice client. Backoffice list/detail editors, sequential value creation and accessible explicit-save reordering are implemented under #37; see the [Backoffice guide](../../web/backoffice/README.md).
 
 Identity V9 grants `variant-option:read` and `variant-option:write` to `SUPER_ADMIN` for the `ecommerce-api` audience. Ecommerce requires the matching permission and `ecommerce.api` scope for every route. Existing JWTs are permission snapshots and must be renewed after V9. There is no delete permission or endpoint.
 
