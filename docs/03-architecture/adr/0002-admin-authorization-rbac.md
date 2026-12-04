@@ -3,7 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-11-03
 - **Scope:** M1 Backoffice administrator authorization across Identity and Ecommerce
-- **Implementation:** Not started; tracked by [Issue #11](https://github.com/XdpsX/ecommerce/issues/11)
+- **Implementation note (2026-12-04):** Identity and Ecommerce RBAC foundations are implemented; see [Identity design](../identity-service.md) and [Issue #11](https://github.com/XdpsX/ecommerce/issues/11).
+- **Scoped supersession (2026-12-04):** [ADR-0004](0004-multi-vendor-ownership-foundation.md) supersedes the original assumption that M1 can defer resource ownership/context checks. RBAC, effective permissions and the decision against a speculative ABAC engine remain accepted. The original context and rationale below are historical.
 
 ## Context
 

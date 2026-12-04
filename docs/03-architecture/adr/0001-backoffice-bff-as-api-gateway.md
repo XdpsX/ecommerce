@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-11-02
 - **Scope:** Backoffice entry point and authentication architecture
-- **Implementation:** Not started; this ADR does not expand infrastructure issue #10
+- **Implementation note (2026-12-04):** The [Backoffice BFF](../../../services/backoffice-bff/README.md) now implements the browser boundary, Redis sessions and token relay. This ADR's original context below records the decision-time state; its acceptance did not expand infrastructure issue #10.
 
 ## Context
 

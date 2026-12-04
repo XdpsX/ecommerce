@@ -4,6 +4,7 @@
 - **Date:** 2026-11-06
 - **Scope:** Browser-direct image upload alongside the existing Media multipart workflow
 - **Implementation:** Backend implementation approved (2026-11-06); production enablement requires release verification. Feasibility closed with negative findings preserved
+- **Ownership cross-reference (2026-12-04):** [ADR-0004](0004-multi-vendor-ownership-foundation.md) and the [Media ownership direction](../media-service.md#approved-media-ownership-direction) extend resource isolation. They do not supersede this provider decision, historical findings, accepted exceptions or release gates.
 
 ## Context
 

@@ -6,6 +6,8 @@ Issue #32 adds flat administrator-managed Brand master data to Ecommerce. The HT
 
 Ecommerce owns Brand rows. Each row has a UUID, display name, unique slug, optional description and independent nullable `logoAssetId`, status, visibility, optimistic version and actor/timestamp audit fields. Brand has no hierarchy, sibling order or relationship to Category in this scope. Identity owns the `brand:read`, `brand:write` and `brand:delete` entitlements; tokens for the `ecommerce-api` audience must be renewed after Identity V8.
 
+Brand is Platform master data. The approved [assignment/publication boundary](ecommerce-shop.md#master-data-assignment-and-discovery) permits new associations to ACTIVE Brands regardless of PRIVATE visibility and preserves existing inactive references. Brand discovery does not determine Product visibility. These Product rules/lookup belong to #41; [new logo assignment verification](media-service.md#approved-media-ownership-direction) belongs to #49 and is not enforced by the current Brand backend.
+
 Migration V3 creates the `brands` table. Names are trimmed and NFC-normalized for storage, with original case and accents preserved. A PostgreSQL unique expression index applies Unicode Default Caseless Matching: case variants, canonically equivalent Unicode spellings and full-fold pairs such as `Straße`/`STRASSE` conflict, while `café` and `cafe` remain distinct. Name search uses the same folded form and treats query text literally. PostgreSQL 18 or newer with UTF8 and `pg_unicode_fast` is required; startup migration fails instead of silently using weaker matching. Recheck these expressions when upgrading PostgreSQL's major version.
 
 Slugs are unique only among Brands. Suggestions check the normalized base and suffixes `-1` to `-100` in one bounded lookup. They are editable snapshots, not reservations; a later write may receive `BRAND_SLUG_CONFLICT`. Renaming never changes a submitted slug implicitly. Database constraints decide concurrent name and slug conflicts.
@@ -22,6 +24,6 @@ Errors include `BRAND_NOT_FOUND` (404), `BRAND_NAME_CONFLICT`, `BRAND_SLUG_CONFL
 
 ## Compatibility and rollout
 
-The API and schemas are additive and do not change Category behavior. Run each service's Flyway migration with that service. After Identity V8, obtain a newly issued `ecommerce.api` token to receive the new Brand permissions; existing JWTs remain snapshots until expiry. The Backoffice BFF and frontend are separate work.
+The API and schemas are additive and do not change Category behavior. Run each service's Flyway migration with that service. After Identity V8, obtain a newly issued `ecommerce.api` token to receive the new Brand permissions; existing JWTs remain snapshots until expiry. The Backoffice Brand list/editor and BFF relay are implemented; see the [Backoffice guide](../../web/backoffice/README.md).
 
 P3 must enforce the Product foreign-key restriction and coordinate association writes against Brand status changes/deletion so an inactive Brand cannot receive a new association. Existing associations must survive status/visibility changes, with no Product, SKU, pricing or inventory cascade. Those guarantees are not implemented or tested in P2.

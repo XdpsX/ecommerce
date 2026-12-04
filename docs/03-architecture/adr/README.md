@@ -7,6 +7,7 @@ ADRs capture approved architectural choices, their context, alternatives and con
 | [0001](0001-backoffice-bff-as-api-gateway.md) | Adopt Spring Cloud Gateway as Backoffice BFF | Accepted |
 | [0002](0002-admin-authorization-rbac.md) | Use RBAC with fine-grained permissions for admin APIs | Accepted |
 | [0003](0003-media-direct-upload-cloudinary-a1.md) | Select Cloudinary A1 for direct Media upload | Accepted; backend implementation approved |
+| [0004](0004-multi-vendor-ownership-foundation.md) | Establish Shop ownership before Shop business capabilities | Accepted; ownership enforcement awaits P2.5 implementation |
 
 ## Conventions
 

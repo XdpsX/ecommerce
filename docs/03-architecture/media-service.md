@@ -8,7 +8,7 @@ The `asset` feature groups its domain, application services, ports, models, exce
 
 The service accepts one JPEG or PNG through `POST /api/admin/media`, returns metadata from `GET /api/admin/media/{id}`, creates a short-lived original-image link at `POST /api/admin/media/{id}/download-link`, and accepts asynchronous deletion at `DELETE /api/admin/media/{id}`. The contract is [`contracts/openapi/media.yaml`](../../contracts/openapi/media.yaml).
 
-Every route requires a signed RS256 JWT with the configured Identity issuer, `media-api` audience, `media.api` scope and operation permission (`media:upload`, `media:read` or `media:delete`). Roles alone do not grant access. The `uploadedBy` UUID records the administrator who uploaded the image; all administrators with the required permission can read or delete assets in this single-shop model.
+Every route requires a signed RS256 JWT with the configured Identity issuer, `media-api` audience, `media.api` scope and operation permission (`media:upload`, `media:read` or `media:delete`). Roles alone do not grant access. The `uploadedBy` UUID records the administrator who uploaded the image; the current implementation permits any principal with the required permission to read/delete assets. PLATFORM/SHOP ownership isolation is approved below but not implemented yet.
 
 Cloudinary assets use the `authenticated` delivery type so originals and derived assets are protected. Media creates a signed, expiring original-download URL only after checking that the asset is READY. The URL is a bearer capability and must never be logged or stored. Issued links cannot be recalled before their expiry. Real-account verification of authenticated original/derivative denial and link expiry remains a release gate.
 
@@ -28,7 +28,7 @@ Cleanup attempts and sanitized error categories remain in the database for opera
 
 **Approved policy, 2026-11-13 (Issue #23):** Media operates independently of Ecommerce. Ecommerce owns nullable `imageAssetId` references, including Category images. Media may delete an asset without checking Category or other Ecommerce references. A stored reference does not guarantee continued asset availability.
 
-Ecommerce may check READY metadata when assigning an image, using the existing Media authorization requirements. This optional check proves availability only at that moment; concurrent or later deletion is allowed. A missing or unavailable image is handled by the consumer with a placeholder. It does not invalidate the Category or require clearing its stored reference. Persist asset IDs, never provider identities or expiring download URLs.
+The existing reference policy permits an optional READY metadata check; the current Category/Brand backend does not perform it. The approved #49 extension below requires PLATFORM + READY verification for new/changed assignments. Either check proves availability only at that moment; concurrent or later deletion is allowed. A missing or unavailable image is handled by the consumer with a placeholder. It does not invalidate the Category or require clearing its stored reference. Persist asset IDs, never provider identities or expiring download URLs.
 
 Replacing/removing an image reference or deleting a Category does not request Media deletion. Attachment reservation, cross-service reference tracking, deletion protection and Media Library UI are outside Issue #23. READY remains an upload state, not an attachment state; unreferenced READY assets remain retained until explicitly deleted. No shared database transaction or reference-based orphan cleanup is introduced. This policy supersedes the earlier requirement to establish deletion protection before storing durable references.
 
@@ -40,10 +40,51 @@ The Identity-to-Media integration fixture uses a storage fake to exercise the re
 
 ## Direct upload backend
 
-[ADR-0003](adr/0003-media-direct-upload-cloudinary-a1.md) selects Cloudinary A1 and closes feasibility investigation. The backend adds batch intent creation, owner-bound complete/status, independently verified finalization, bounded reconciliation and an optional signed-notification scheduling endpoint. The direct feature is disabled by default and production enablement remains subject to release verification. Existing multipart endpoints, Java canonicalization, persistence and cleanup behavior above remain unchanged.
+[ADR-0003](adr/0003-media-direct-upload-cloudinary-a1.md) selects Cloudinary A1 and closes feasibility investigation. The backend adds batch intent creation, creator-bound complete/status, independently verified finalization, bounded reconciliation and an optional signed-notification scheduling endpoint. Existing intent `owner_id` means its creator, not Shop ownership. The direct feature is disabled by default and production enablement remains subject to release verification. Existing multipart endpoints, Java canonicalization, persistence and cleanup behavior above remain unchanged.
 
 The durable [direct-upload security and operations specification](media-direct-upload-security-operations.md) records D2/D4 evidence, accepted JPEG COM/PNG text/provenance metadata retention, APNG exclusion, signed eval requirements, replay/raw fanout residual risk and recovery limits. Direct uploads do not claim Java-equivalent canonicalization. READY means the authenticated provider asset passed source/final evidence checks; it does not mean Product attachment. Unreferenced READY assets are retained.
 
 `MEDIA_DIRECT_UPLOAD_ENABLED=true` enables the direct API and recovery worker only after deployment review. Keep it false until the release checks pass. `MEDIA_DIRECT_UPLOAD_ISSUANCE_ENABLED=false` or the durable `media_upload_controls.issuance_enabled` latch can stop new signatures independently while recovery continues. Restore the database latch only after investigation. The implementation details and operator SQL are in the [service README](../../services/media/README.md#direct-upload-backend-disabled-by-default).
 
 The hourly PostgreSQL provider-call counter applies to direct-upload inspection/discovery/deletion only. Thirty of the default 120 calls are reserved for direct-upload recovery. Existing multipart operations stay outside this counter and retain their current behavior, executor and timeout settings.
+
+## Approved Media ownership direction
+
+**Status: approved design for #49, not current runtime enforcement.** [ADR-0004](adr/0004-multi-vendor-ownership-foundation.md) retains Media as file infrastructure using its own database and Cloudinary. It is not a DAM, reusable asset library, Product content manager or attachment registry. No S3 migration, library/picker, sharing, transfer, deduplication, reference counting, generic attachment service or automatic asset deletion is implied.
+
+Assets and Upload Intents gain immutable **PLATFORM** or **SHOP(shopId)** ownership, with scope constraints and application/database immutability guards. Creator/uploader remains a separate actor. PLATFORM has no Shop ID; SHOP requires one, without cross-database FK. Creator-bound intent complete/status additionally requires the current authorized Shop context. Worker finalization derives scope from the locked persisted intent, never browser/webhook assertions. Preserve provider identities, leases, verification/recovery and cleanup semantics.
+
+Existing `/api/admin/media` operations must become PLATFORM-only, even for a principal who can administer both Platform and Shops. Shop operations require their own operation permission, current Ecommerce Shop ownership and a same-Shop row predicate. Neither a broad Platform permission nor ownership of Shop A authorizes a Shop B asset/intent. New direct-intent/complete/status, safe metadata/private links and explicit delete need scoped backend coverage without a fake Product UI or new multipart fallback.
+
+**Ownership controls management; content visibility controls viewing.** Shop-private access remains protected. Legitimate Shop viewing of Platform master-data images needs the narrowest content mechanism justified by the consuming #41 UI; that optional preview, its permissions/contracts/clients and reference checks are deferred. Do not grant Owners broad Platform Media permissions. Future public Product images must not require viewer Shop ownership. Ecommerce owns business visibility; Media does not store Product publication state or introduce a general ACL framework. Public delivery belongs to M2.
+
+Current Platform Category/Brand upload, thumbnail and private preview flows remain. #49 must verify **new or changed SET** references as PLATFORM + READY outside the Ecommerce transaction, followed by local version validation. KEEP preserves the existing reference; REMOVE/unrelated metadata updates remain available during Media outage. Unchanged same-ID SET may normalize to KEEP. Verification is a point-in-time check, not deletion protection. Missing assets render placeholders; never persist signed URLs or delete files automatically because a form was canceled, replaced, removed or failed.
+
+The future #44 Product gallery is upload-only and requires same-Shop SHOP + READY assets. A global `UNIQUE(media_id)` across **current gallery associations** prevents simultaneous cross-Product attachment. It is not a lifetime ban, historical/tombstone association registry or cross-service reference tracker. SKU image references must belong to the same Product gallery. Final constraints/races are #44 work; no gallery schema in P2.5. Independent explicit Media deletion remains allowed regardless of references; READY files have no unused-file TTL.
+
+## Cross-service verification
+
+Approved narrow checks reuse multi-audience **user** access tokens through trusted, server-configured service destinations. Each recipient independently validates issuer/signature/time, its own audience and applicable scope/operation permissions. Scope alone grants no business authority; principal comes from validated `sub`. No actor headers, request-controlled destinations/redirects, bearer/signed URL logging or weakened JWT checks. No new machine authentication, Authorization Service or policy projection framework without a concrete blocker.
+
+For Shop Media, Media enforces its own operation authorization and asks an Ecommerce leaf access operation to verify current ownership. The leaf checks Ecommerce authorization and current Shop ownership without remote calls back to Media/Identity. Fail closed for unavailable/invalid verification. Invalid credentials/delegation, missing operation permission, inaccessible resource and dependency unavailability remain distinct 401/403/scoped 404/503 outcomes under Problem Details. No automatic unsafe-write replay.
+
+Use bounded connect/overall timeouts and finite connection pools, inflight limits, admission queues and acquisition budgets. Perform remote checks outside database transactions and provider lease locks. Business non-recursion alone does not establish resource safety.
+
+CR #49 must test the **actual Media→Ecommerce** path using real-issued tokens and concurrent protected requests: slow/unavailable verification, pool exhaustion/admission overflow, timeout propagation, connection/permit release, isolation of unrelated Platform/recovery work and recovery after availability returns. Reject unverified work before signature/provider/delete side effects. When #44 adds **Ecommerce→Media→Ecommerce** assignment, test that actual return hop separately under concurrency; P2.5 one-hop proof does not prove it. Do not create artificial Product endpoints merely to test future behavior.
+
+## Migration and readiness gates
+
+Keep four evidence categories separate:
+
+| Readiness | Required evidence / boundary |
+| --- | --- |
+| Implementation | Approved scope, available dependencies and explicit execution authorization; development does not require access to an existing deployment DB |
+| Migration rehearsal | Disposable real-PostgreSQL upgrade from Media V1/V2, representative legacy data, constraints/immutability and recovery/Platform regression tests; required for #49 and phase acceptance |
+| Actual existing-data rollout | Identified authorized target, verified provenance and resolved unknown classifications, sanitized row counts/fingerprints, backup/recovery, controlled cutover and post-migration validation |
+| Live provider enablement | Actual Cloudinary original/derivative denial, signed-link expiry and existing direct-upload release gates; mocks/fixtures do not establish provider readiness |
+
+Rehearsal includes PENDING/COMPLETED/REJECTED/EXPIRED intents, READY assets, provider-uncertain/deletion states, cleanup/tombstones/discovered objects and active/expired leases. Preserve UUIDs, provider identities, metadata, audit/version information and pending intent compatibility. Add migrations; do not rewrite V1/V2, reset databases or use repair/file deletion to make upgrades pass.
+
+Before migrating existing data, obtain authorized read-only inventory and classify it from provenance; do not assume all rows are PLATFORM or infer Shop from uploader. Pause new issuance while retaining required recovery, drain old operations and replace **all** unsafe API/worker nodes. Deploy enforcing readers/workers/guards and validate the backfill before Shop operations are enabled. Missing deployment access is an operational preflight limitation, not a development blocker or evidence of empty databases.
+
+Once SHOP records exist, rollback to a pre-isolation Media binary is prohibited. Disable new issuance/Shop operations while retaining enforcement and recovery, then fix forward. The existing independent issuance flag/latch can stop signatures without disabling recovery; switching off the entire direct feature also stops its recovery worker. Do not infer live deployment/provider authorization from phase acceptance: a provider feature may remain disabled until its separate gates pass. Preserve all [ADR-0003 findings](adr/0003-media-direct-upload-cloudinary-a1.md) and [direct-upload security/operations requirements](media-direct-upload-security-operations.md).

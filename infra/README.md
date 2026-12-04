@@ -93,3 +93,7 @@ Redis should respond `PONG`. Health checks verify basic readiness, not applicati
 ## Security
 
 Use strong local passwords. Loopback binding limits exposure but does not replace authentication. Redis password authentication does not encrypt traffic. Do not expose these databases to untrusted networks. Production TLS, secret management and backups are outside this local setup.
+
+## P2.5 readiness boundary
+
+This existing Compose setup is unchanged by architecture realignment. It does not create a default Shop, grant SHOP_OWNER or establish Shop isolation. Future provisioning uses the [controlled Shop workflow](../docs/03-architecture/ecommerce-shop.md#authorization-and-provisioning), with runnable procedures supplied by its implementation CR. Disposable migration tests and actual-data rollout need separate evidence under the [Media readiness gates](../docs/03-architecture/media-service.md#migration-and-readiness-gates); container health or absent local containers does not prove deployment data provenance or provider readiness. Preserve volumes and applied migrations.

@@ -1,6 +1,10 @@
 # Media Service
 
-Media stores and serves private administrator-managed JPEG and PNG assets. It owns the `media` database and Cloudinary object identities. It does not provide public catalog delivery, product attachments, ownership-based authorization or unused-image expiry.
+Media stores and serves private administrator-managed JPEG and PNG assets. It owns the `media` database and Cloudinary object identities. The current implementation does not provide public catalog delivery, product attachments, Shop ownership-based authorization or unused-image expiry.
+
+## Approved ownership extension (not implemented)
+
+CR #49 adds immutable PLATFORM/SHOP scope and current Shop access checks without changing the infrastructure-only role or independent file lifecycle. See [canonical Media ownership, trust and readiness guidance](../../docs/03-architecture/media-service.md#approved-media-ownership-direction). Existing intent `owner_id` is the creator; it is not a Shop owner field. Preserve existing Platform image flows and every provider release gate below. Migration rehearsal does not prove actual-data rollout or live Cloudinary readiness; no new API/configuration or automatic cleanup is introduced by this documentation change.
 
 ## Code organization
 
