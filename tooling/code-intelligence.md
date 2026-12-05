@@ -6,7 +6,7 @@ GitNexus and Serena are **optional local developer tools**, not application buil
 
 - **GitNexus**: local code indexing and knowledge graph for code navigation, callers, dependencies and impact analysis. Supports Java and TypeScript; static analysis may miss Spring runtime wiring, reflection, generated clients and cross-service HTTP/events.
 - **Serena**: language-server-based symbol discovery, references and targeted editing. Language servers may need separate runtimes and initialization time.
-- **Ecommerce skills**: `cr-plan`, `cr-implement`, `cr-review`, `architecture-review`, `codebase-exploration`. They own the workflow and use tools only when available.
+- **Development workflow and repository skills**: Superpowers, `architecture-review`, `codebase-exploration` and `code-walkthrough` may use code intelligence when available.
 
 ## Prerequisites
 
@@ -68,7 +68,7 @@ Use one method and confirm the command against the current Serena README. Check 
 
 1. Confirm `codex mcp list` includes the intended servers and that Codex can actually call their tools.
 2. Ask `$codebase-exploration` to trace one existing Java or TypeScript symbol and cite source files.
-3. Ask `$cr-plan` to estimate impact of a hypothetical change, **without modifying files**.
+3. Ask for a read-only impact assessment of a hypothetical change, **without modifying files**.
 4. Compare graph results to actual source, including remote/API boundaries. Check `git status --short` for unexpected generated files.
 
 ## Troubleshooting and collaboration

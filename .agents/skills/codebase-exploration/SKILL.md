@@ -1,11 +1,11 @@
 ---
 name: codebase-exploration
-description: Explore and explain an unfamiliar Ecommerce code path, module, symbol or dependency chain with source-backed evidence. Read-only; optionally use GitNexus and Serena.
+description: Investigate an unfamiliar Ecommerce code path, module, symbol or dependency chain with source-backed evidence. Read-only; optionally use GitNexus and Serena.
 ---
 
 # Explore the codebase
 
-Read root `AGENTS.md`, relevant application instructions and `tooling/code-intelligence.md`.
+Follow `AGENTS.md` and relevant application instructions. Consult `tooling/code-intelligence.md` only when using optional code intelligence. For a teaching-oriented explanation, use `code-walkthrough`.
 
 1. Clarify the entry point and question (request, symbol, feature, dependency or suspected impact); identify which repository/application is actually present.
 2. Use GitNexus graph tools when available and indexed to discover candidate definitions, callers, dependencies and impact. Check freshness before relying on the index.

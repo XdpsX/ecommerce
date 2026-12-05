@@ -5,7 +5,7 @@ description: Evaluate monorepo architecture decisions and trade-offs before impl
 
 # Review architecture options
 
-Read root `AGENTS.md`, `docs/06-development/workflow.md`, `docs/06-development/conventions.md` and relevant application documentation.
+Follow `AGENTS.md`; read relevant conventions, architecture decisions and application documentation.
 
 1. State the decision, constraints, current architecture and evidence. Identify what is unknown.
 2. Determine which application owns each business capability and its data; map producers, consumers and contracts.
@@ -19,8 +19,8 @@ Provide the decision and recommendation first, then alternatives, trade-offs, af
 
 ## Optional code intelligence
 
-Follow `docs/06-development/code-intelligence.md`; GitNexus and Serena are optional. Verify graph results against source, use direct source inspection when unavailable, and do not install or index automatically.
+Follow `tooling/code-intelligence.md`; GitNexus and Serena are optional. Verify graph results against source, use direct source inspection when unavailable, and do not install or index automatically.
 
 ## Artifacts
 
-Recommend inline by default. Only write a durable ADR when approved; see `docs/06-development/agent-artifacts.md`.
+Recommend inline by default. Only write a durable ADR when approved; see `docs/06-development/conventions.md`.

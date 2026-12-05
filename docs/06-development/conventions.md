@@ -29,7 +29,7 @@ For all backend services, that guide defines the approved separation between roo
 - Application source and checked-in configuration evidence current implementation; approved ADRs document intent and may not yet be implemented. Do not silently rewrite an ADR to match code.
 - Checked-in OpenAPI/event schemas define machine-readable contracts; verify generated output and consumers where applicable.
 - Link to canonical documents instead of duplicating rules; clearly label proposed versus implemented behavior.
-- Temporary AI plans, reviews and QA drafts belong in ignored `.agent-work/`. Promote only approved reusable knowledge to tracked `docs/`.
+- Temporary AI plans, reviews, QA drafts and walkthroughs belong inline or in ignored `.agent-work/`. Promote only approved reusable knowledge to tracked `docs/`.
 - Check changed relative Markdown links from their containing files; verify documented commands and configuration keys against source. Review for secrets, unsupported claims and unrelated edits. Report checks run and skipped; do not claim unverified external links were checked.
 - Documentation audits are read-only. Use `$docs-audit` for findings and `$docs-update` only for approved changes. Do not create ADRs without approval.
 

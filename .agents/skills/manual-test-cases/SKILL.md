@@ -5,7 +5,7 @@ description: Generate practical, executable manual QA test cases in Markdown tab
 
 # Generate manual test cases
 
-Read root `AGENTS.md`, `AGENTS.md` and `docs/09-quality/manual/README.md`. Inspect relevant requirements, API contracts, UI flows and source code; do not invent business rules.
+Follow `AGENTS.md` and read `docs/09-quality/manual/README.md`. Inspect relevant requirements, API contracts, UI flows and source code; do not invent business rules.
 
 1. Identify feature, CR, actor, scope, assumptions and environment.
 2. Trace the relevant UI/API behavior and authorization boundaries; distinguish observed behavior from intended requirements.

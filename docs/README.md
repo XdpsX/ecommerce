@@ -1,6 +1,6 @@
 # Documentation index
 
-Durable project documentation lives in `docs/`. Temporary CR plans, reviews and walkthroughs belong in ignored `.agent-work/`.
+Durable project documentation lives in `docs/`. Temporary CR plans, reviews and walkthroughs belong inline or in ignored `.agent-work/`.
 
 | Area | Purpose | Entry point |
 | --- | --- | --- |
@@ -15,6 +15,6 @@ Durable project documentation lives in `docs/`. Temporary CR plans, reviews and 
 | `09-quality/` | QA specifications | [Manual QA](09-quality/manual/README.md) |
 | `10-learning/` | Technical learning notes | [Docker networking](10-learning/001-docker-networking-fundamentals.md) |
 
-Additional guides: [Conventions](06-development/conventions.md), [Agent instructions](../AGENTS.md), [Code intelligence](../tooling/code-intelligence.md), [Backoffice](../web/backoffice/README.md), [Windows Maven runner](../tooling/scripts/README.md).
+Additional guides: [Conventions](06-development/conventions.md), [Agent instructions](../AGENTS.md), [AI workflow tooling](../tooling/ai-workflow.md), [Code intelligence](../tooling/code-intelligence.md), [Backoffice](../web/backoffice/README.md), [Windows Maven runner](../tooling/scripts/README.md).
 
 Machine-readable API and event schemas belong in [root `contracts/`](../contracts/README.md), not `docs/04-contracts/`. Distinguish proposals from implemented behavior.

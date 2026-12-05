@@ -5,7 +5,7 @@ description: Read-only documentation consistency audit for the Ecommerce monorep
 
 # Documentation audit
 
-Audit documentation without changing files. Read `AGENTS.md`, `docs/06-development/workflow.md`, `AGENTS.md`, and `docs/06-development/conventions.md` first.
+Audit documentation without changing files. Follow `AGENTS.md` and the documentation rules in `docs/06-development/conventions.md`; read other guides only as relevant.
 
 ## When to use
 

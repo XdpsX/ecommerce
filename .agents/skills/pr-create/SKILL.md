@@ -17,5 +17,5 @@ Read root `AGENTS.md`, `docs/06-development/workflow.md`, `.github/PULL_REQUEST_
 ## Boundaries
 
 - Do not merge, approve, close issues, change branch protection or fabricate checks.
-- Do not substitute this skill for `$cr-review`; report review findings and unresolved risks honestly.
+- Do not substitute this skill for code review; report review findings and unresolved risks honestly.
 - If GitHub integration cannot create a PR or the branch is not pushed, provide the complete draft and explain the blocker.

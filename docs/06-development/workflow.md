@@ -1,19 +1,24 @@
-# Change request workflow
+# Delivery workflow
 
 One issue normally represents one change request (CR). Small, low-risk bootstrap setup may proceed directly on the applicable integration branch when explicitly authorized.
 
-1. **Scope:** Record the problem, intended outcome, acceptance criteria, affected applications and out-of-scope work. Identify the milestone, phase and phase integration branch.
-2. **Branch:** For ordinary CRs, create a task branch from the relevant phase integration branch and target that same phase branch with the PR. Never create or switch branches without authorization.
-3. **Plan (`$cr-plan`):** Inspect existing behavior, ownership, interfaces, dependencies, migration and compatibility risks. Resolve decisions that materially affect behavior before implementation. Planning is read-only. Identify any durable docs affected by the proposed change.
-4. **Implement (`$cr-implement`):** Deliver the smallest coherent approved slice; add proportional tests, required migrations and contract updates. Use the affected application's tooling and check the final diff. Use `$docs-update` for approved documentation changes when necessary.
-5. **Review (`$cr-review`):** Review the complete change against its intended base and acceptance criteria. Prioritize correctness, security, data integrity, compatibility, boundaries, tests and documentation drift. Use `$docs-audit` for evidence-backed documentation checks when relevant. Review is read-only.
-6. **PR:** Reference the issue when present, report verification and risks, and merge after required checks and human review. Only create commits or PRs when requested.
+1. **Scope:** Define the outcome, acceptance criteria, affected applications, exclusions and integration base.
+2. **Branch:** Ordinary CRs use a task branch from the relevant phase integration branch. Branch and worktree operations require authorization.
+3. **Develop:** Select a risk-proportionate workflow, resolve material decisions before coding, implement the approved scope and add relevant tests.
+4. **Review and verify:** Inspect the complete diff against its intended base and acceptance criteria; check correctness, security, data integrity, compatibility, tests and documentation. Report actual checks and remaining risks.
+5. **PR:** Reference the issue when present, report verification and risks, and merge only after applicable checks and human review. Commits, pushes and PRs require authorization.
 
-For cross-service work, name the producer, consumer, contract, data owner and rollout/compatibility considerations. Keep ephemeral plans in the issue or PR; write durable documentation only when useful beyond the CR.
+## Development workflow selection
+
+- Lightweight: clear, low-risk change; inspect, implement, verify.
+- Standard: bounded feature or refactor; clarify scope, plan, implement with tests, review and verify.
+- Full: ambiguous, architectural, security-sensitive or cross-service change; brainstorm, approve design, plan, implement, review and verify.
+
+Use Superpowers where applicable, following its installed instructions. These levels describe desired proportionality, not a mechanism for disabling mandatory plugin steps. Prefer sequential execution; use subagents only when justified. For cross-service work, identify producer, consumer, contract, data owner, migration and rollout/compatibility risks.
 
 ## Working artifacts
 
-Follow [AGENTS.md](../../AGENTS.md) and the relevant skill for temporary output formats and paths under ignored `.agent-work/`. Only approved reusable QA suites belong in `docs/09-quality/manual/`.
+Prefer inline or ignored `.agent-work/` plans, reviews, QA drafts and walkthroughs. Do not track temporary artifacts. If a plugin requires a different artifact location or Git operation, reconcile it with repository permissions before proceeding. Only approved reusable QA suites belong in `docs/09-quality/manual/`; durable documentation records decisions and shipped behavior, not session transcripts.
 
 ## Planning and tracking
 

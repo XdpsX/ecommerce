@@ -8,4 +8,4 @@
 - [Workflow](workflow.md): CR lifecycle, branch strategy, GitHub tracking and PR handoff.
 - [Testing](testing.md): unit, integration, component and E2E strategy.
 
-Agent-specific instructions and skill outputs live in [AGENTS.md](../../AGENTS.md) and [`.agents/skills/`](../../.agents/skills/). Optional [GitNexus/Serena tooling](../../tooling/code-intelligence.md) is documented separately.
+Agent-specific instructions and repository-local skills live in [AGENTS.md](../../AGENTS.md) and [`.agents/skills/`](../../.agents/skills/). [AI workflow plugin setup](../../tooling/ai-workflow.md) and optional [GitNexus/Serena tooling](../../tooling/code-intelligence.md) are documented separately.
