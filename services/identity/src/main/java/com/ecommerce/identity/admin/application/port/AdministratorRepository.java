@@ -47,5 +47,7 @@ public interface AdministratorRepository {
 
     void auditClientScopeChange(String clientId);
 
+    void auditIdentityAdminScopeChange(String clientId);
+
     void auditClientPostLogoutUriChange(String clientId);
 }

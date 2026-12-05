@@ -1,6 +1,14 @@
 # Ecommerce Shop ownership foundation
 
-**Status:** approved P2.5 design under [ADR-0004](adr/0004-multi-vendor-ownership-foundation.md), not implemented by the documentation change. [#47](https://github.com/XdpsX/ecommerce/issues/47) owns provisioning/ownership, [#48](https://github.com/XdpsX/ecommerce/issues/48) Workspace/Profile, and [#49](https://github.com/XdpsX/ecommerce/issues/49) Media scope. Source and checked-in contracts remain authoritative for available APIs; this document creates no speculative endpoint contract.
+**Status:** ADR-0004 remains the accepted P2.5 architecture. Issue #47 implements Identity Shop entitlements, safe delegated Owner verification, the Ecommerce Shop registry/Owner reads and the Platform Backoffice registry. Source and checked-in contracts remain authoritative for the current API. Owner Workspace/Profile writes and switching remain #48; Media integration remains #49. Runtime lifecycle is PENDING/ACTIVE only; SUSPENDED/CLOSED remain future directions.
+
+### Implemented Issue #47 boundary
+
+Identity V10 grants `shop-admin:read|write` to `SUPER_ADMIN` and `shop:read|write` to `SHOP_OWNER`; migrations do not assign `SHOP_OWNER` to accounts. The `shop:write` permission intentionally has no write route in #47. Existing role updates replace all roles, so operators preserve the current role set when separately granting the Owner role. Fresh BFF client registrations request `identity.admin`; existing stored registrations require the explicit audited scope-only upgrade and a new authorization.
+
+Ecommerce currently exposes eight Shop operations: `GET/POST /api/admin/shops`, `GET/PUT /api/admin/shops/{shopId}`, `POST /api/admin/shops/{shopId}/activate`, `GET /api/shops`, `GET /api/shops/{shopId}`, and `GET /api/shops/{shopId}/access`. Platform create/activate require `ecommerce.api`, `identity.admin`, `shop-admin:write`, `administrator:read`, and both `ecommerce-api` and `identity-api` audiences. Ecommerce checks these claims locally and verifies the selected account is enabled and has `SHOP_OWNER` using the delegated token before create/activation; failure does not write or activate. Identity authentication and delegation authorization rejection preserve safe 401/403 semantics and applicable Bearer challenges; dependency/protocol failures return `503 SHOP_OWNER_VERIFICATION_UNAVAILABLE`. The HTTP verifier has bounded admission and timeout. `IDENTITY_MANAGEMENT_URI` must be a trusted HTTP(S) origin reachable by Ecommerce. Owner reads are scoped to current immutable ownership; `/api/shops/{shopId}/access` is a no-body 204 leaf with no remote call.
+
+New Shops are PENDING/PRIVATE with VND currency. Admin metadata updates allow name, slug, description and visibility with `expectedVersion`; no-op updates preserve version/audit. Activation is explicit, rechecks eligibility and expected version, and preserves visibility. There is no Owner write API, workspace selector/profile, hard delete, transfer, suspend or close operation in #47.
 
 ## Ownership and aggregate
 
@@ -29,7 +37,7 @@ Platform Admin creates PENDING/PRIVATE and explicitly activates PENDING→ACTIVE
 | --- | --- | --- |
 | Create, assign initial Owner | Yes | No |
 | Activate | Yes, after re-verification | No |
-| Edit name, description, slug, visibility | Yes | Yes, for owned Shop |
+| Edit name, description, slug, visibility | Yes | Deferred; no Owner write route in #47 |
 | Set currency | At creation, VND only | No |
 | Transfer, suspend, close, hard delete | Not supported in P2.5 | Not supported in P2.5 |
 
@@ -39,23 +47,23 @@ Owner slug edits are intentional and globally unique. Redirect history, aliases 
 
 Shop business access requires a valid principal, its API audience/scope, operation permission, **current Shop ownership**, resource scope and applicable business invariants. Global `SHOP_OWNER` grants capability, not ownership. Platform Admin receives no implicit Shop-business override. Do not embed Shop lists in JWTs, infer ownership from `createdBy` or trust Shop IDs/actor assertions from browser state, URLs, bodies or headers.
 
-Centralize ownership enforcement in a Shop access policy. Scope repository detail/list/search/count/aggregate, nested/batch mutations, suggestions and reconciliation paths. Missing operation permission returns 403; inaccessible Shop/resource returns scoped 404 without disclosing existence. Use existing Problem Details. No hardcoded/default Shop or fallback context.
+Ecommerce centralizes implemented Owner reads in its Shop access policy. Owner list/detail/access routes require `shop:read` and current ownership; inaccessible Shop/resource returns scoped 404 without disclosing existence. Platform registry routes require `shop-admin:read`; metadata updates require `shop-admin:write`; create/activation additionally require the Identity delegation scope/audience and independent account verification. Use existing Problem Details. No hardcoded/default Shop or fallback context.
 
 The controlled provisioning sequence is:
 
 1. Create or select an existing Identity account using existing authorized APIs/operator procedures.
 2. Explicitly grant SHOP_OWNER separately. The existing role update API replaces all roles: read current roles, preserve their union with SHOP_OWNER, review the delta, perform the explicit update and re-read to verify. Coordinate an exclusive role-edit window because this API has no role compare-and-set; do not blindly replace roles with only SHOP_OWNER.
 3. Select the account through a read-only picker/detail. Existing Identity list results do not contain complete role data or provide an eligible-owner filter; verify selected detail, without N+1 role checks on every listed row or claiming a locally filtered page is a complete eligible directory.
-4. Ecommerce independently verifies the account is enabled and has SHOP_OWNER using a delegated Platform user token before its local transaction. Fail closed without Shop writes if verification is unavailable. Verification is point-in-time, not a cross-service atomic guarantee.
+4. Ecommerce independently verifies the account is enabled and has SHOP_OWNER using a delegated Platform user token before its local transaction. Identity 401/403 remains a safe authentication/delegation rejection; timeout, malformed response and dependency availability failure returns `503 SHOP_OWNER_VERIFICATION_UNAVAILABLE`. All rejection paths fail closed without Shop writes. Verification is point-in-time, not a cross-service atomic guarantee.
 5. Create PENDING/PRIVATE; explicitly activate later with a fresh eligibility check.
 
-No hidden account creation, automatic role grant within Shop creation, normal manual SQL provisioning, cross-DB access or distributed transaction. Required operator permissions, client scope upgrades and runnable procedures belong to #47; standalone Account Management UI may wait until P7.
+No hidden account creation, automatic role grant within Shop creation, normal manual SQL provisioning, cross-DB access or distributed transaction. The local operator sequence and scope-upgrade procedure are in the [Identity service guide](../../services/identity/README.md#shop-owner-provisioning-and-delegation); standalone Account Management UI may wait until P7.
 
-Preserve OIDC/PKCE, server-side BFF Redis sessions, JWT validation and effective audience-filtered permissions. The current BFF requests `openid,profile,ecommerce.api,media.api`, not `identity.admin`. #47 must add the required delegation safely and verify the actual stored client scope allowlist; never silently overwrite registrations. Renew tokens after grants/scopes change. Existing access JWTs remain snapshots (five-minute lifetime and Ecommerce's 30-second skew); role removal/account disable does not instantly invalidate all previously issued resource-server tokens.
+Preserve OIDC/PKCE, server-side BFF Redis sessions, JWT validation and effective audience-filtered permissions. Fresh BFF client registrations request `openid,profile,ecommerce.api,media.api,identity.admin`; existing stored registrations require the explicit audited scope-only upgrade and a new authorization. Never silently overwrite registrations. Renew tokens after grants/scopes change. Existing access JWTs remain snapshots (five-minute lifetime and Ecommerce's 30-second skew); role removal/account disable does not instantly invalidate all previously issued resource-server tokens.
 
 ## Workspace and state isolation
 
-One Backoffice application has Platform and Shop Workspaces. Server-derived capabilities govern navigation; the backend remains authoritative. Zero authorized Shops shows an empty state, one may auto-select after server verification, multiple require explicit selection/switching. P2 Platform screens and shared DataTable/forms/localization remain intact; no empty future business screens.
+The implemented Backoffice page is the Platform registry at `/platform/shops`; it is not an Owner Workspace. Owner Workspace selection/switching, profile editing, and same-principal Shop context isolation remain #48. The registry scopes its query state to the signed-in subject and uses the existing shared DataTable/forms/localization conventions. Server authorization remains authoritative.
 
 Queries and editor lifetimes must include subject/session generation and Shop/workspace context. On same-principal Shop switching, isolate caches, drafts, mutations, uploads, callbacks, toasts and reconciliation. Honor dirty-navigation confirmation: cancel preserves work; confirmed exit aborts/detaches old local work without claiming a server rollback. Late results must not populate the newly selected Shop. Preserve explicit reviewed conflict resubmission and read-only uncertain-write reconciliation; never automatically replay unsafe writes.
 

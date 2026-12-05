@@ -22,6 +22,9 @@ import type {
 } from '@tanstack/react-query'
 
 import type {
+  ActivateShop,
+  AdministratorDetail,
+  AdministratorPage,
   Brand,
   BrandPage,
   Category,
@@ -29,6 +32,7 @@ import type {
   CreateBrand,
   CreateCategory,
   CreateMediaDownloadLinkParams,
+  CreateShop,
   CreateUploadIntentBatch,
   CreateUploadIntentBatchResult,
   CreateVariantOption,
@@ -44,6 +48,8 @@ import type {
   GetSession200,
   ListBrandsParams,
   ListCategoriesParams,
+  ListIdentityAdministratorsParams,
+  ListShopsParams,
   ListVariantOptionsParams,
   LogoutBody,
   LogoutCallbackParams,
@@ -53,6 +59,8 @@ import type {
   RateLimitedResponse,
   ReorderCategorySiblingsBody,
   ReorderVariantValues,
+  Shop,
+  ShopPage,
   Structure,
   StructureBatch,
   StructureResult,
@@ -64,6 +72,7 @@ import type {
   UnavailableResponse,
   UpdateBrand,
   UpdateCategory,
+  UpdateShop,
   UpdateVariantOption,
   UpdateVariantValue,
   UploadIntentBatchResult,
@@ -91,6 +100,936 @@ const withQueryKey = <T extends object, K>(
     })
   }
   return result
+}
+
+/**
+ * Fixed read-only Identity account picker proxy. List roleCodes may be incomplete and must not be used to decide eligibility.
+ */
+export const listIdentityAdministrators = (
+  params?: ListIdentityAdministratorsParams,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<AdministratorPage>(
+    {
+      url: `/api/identity/admin/administrators`,
+      method: 'GET',
+      params,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getListIdentityAdministratorsQueryKey = (
+  params?: ListIdentityAdministratorsParams,
+) => {
+  return [
+    `/api/identity/admin/administrators`,
+    ...(params ? [params] : []),
+  ] as const
+}
+
+export const getListIdentityAdministratorsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listIdentityAdministrators>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListIdentityAdministratorsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listIdentityAdministrators>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListIdentityAdministratorsQueryKey(params)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listIdentityAdministrators>>
+  > = ({ signal }) => listIdentityAdministrators(params, requestOptions, signal)
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listIdentityAdministrators>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListIdentityAdministratorsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listIdentityAdministrators>>
+>
+export type ListIdentityAdministratorsQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useListIdentityAdministrators<
+  TData = Awaited<ReturnType<typeof listIdentityAdministrators>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params: undefined | ListIdentityAdministratorsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listIdentityAdministrators>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listIdentityAdministrators>>,
+          TError,
+          Awaited<ReturnType<typeof listIdentityAdministrators>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListIdentityAdministrators<
+  TData = Awaited<ReturnType<typeof listIdentityAdministrators>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListIdentityAdministratorsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listIdentityAdministrators>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listIdentityAdministrators>>,
+          TError,
+          Awaited<ReturnType<typeof listIdentityAdministrators>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListIdentityAdministrators<
+  TData = Awaited<ReturnType<typeof listIdentityAdministrators>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListIdentityAdministratorsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listIdentityAdministrators>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useListIdentityAdministrators<
+  TData = Awaited<ReturnType<typeof listIdentityAdministrators>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListIdentityAdministratorsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listIdentityAdministrators>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getListIdentityAdministratorsQueryOptions(
+    params,
+    options,
+  )
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Fixed read-only Identity detail proxy. Verify returned id, enabled and roleCodes before offering an Owner selection.
+ */
+export const getIdentityAdministrator = (
+  id: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<AdministratorDetail>(
+    { url: `/api/identity/admin/administrators/${id}`, method: 'GET', signal },
+    options,
+  )
+}
+
+export const getGetIdentityAdministratorQueryKey = (id: string) => {
+  return [`/api/identity/admin/administrators/${id}`] as const
+}
+
+export const getGetIdentityAdministratorQueryOptions = <
+  TData = Awaited<ReturnType<typeof getIdentityAdministrator>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getIdentityAdministrator>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetIdentityAdministratorQueryKey(id)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getIdentityAdministrator>>
+  > = ({ signal }) => getIdentityAdministrator(id, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getIdentityAdministrator>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetIdentityAdministratorQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getIdentityAdministrator>>
+>
+export type GetIdentityAdministratorQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse
+
+export function useGetIdentityAdministrator<
+  TData = Awaited<ReturnType<typeof getIdentityAdministrator>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getIdentityAdministrator>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIdentityAdministrator>>,
+          TError,
+          Awaited<ReturnType<typeof getIdentityAdministrator>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetIdentityAdministrator<
+  TData = Awaited<ReturnType<typeof getIdentityAdministrator>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getIdentityAdministrator>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIdentityAdministrator>>,
+          TError,
+          Awaited<ReturnType<typeof getIdentityAdministrator>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetIdentityAdministrator<
+  TData = Awaited<ReturnType<typeof getIdentityAdministrator>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getIdentityAdministrator>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetIdentityAdministrator<
+  TData = Awaited<ReturnType<typeof getIdentityAdministrator>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getIdentityAdministrator>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetIdentityAdministratorQueryOptions(id, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Requires Platform Shop read permission; response is not cached.
+ */
+export const listShops = (
+  params?: ListShopsParams,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<ShopPage>(
+    { url: `/api/ecommerce/admin/shops`, method: 'GET', params, signal },
+    options,
+  )
+}
+
+export const getListShopsQueryKey = (params?: ListShopsParams) => {
+  return [`/api/ecommerce/admin/shops`, ...(params ? [params] : [])] as const
+}
+
+export const getListShopsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listShops>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListShopsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listShops>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey = queryOptions?.queryKey ?? getListShopsQueryKey(params)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listShops>>> = ({
+    signal,
+  }) => listShops(params, requestOptions, signal)
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listShops>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListShopsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listShops>>
+>
+export type ListShopsQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useListShops<
+  TData = Awaited<ReturnType<typeof listShops>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params: undefined | ListShopsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listShops>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listShops>>,
+          TError,
+          Awaited<ReturnType<typeof listShops>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListShops<
+  TData = Awaited<ReturnType<typeof listShops>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListShopsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listShops>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listShops>>,
+          TError,
+          Awaited<ReturnType<typeof listShops>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListShops<
+  TData = Awaited<ReturnType<typeof listShops>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListShopsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listShops>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useListShops<
+  TData = Awaited<ReturnType<typeof listShops>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListShopsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listShops>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getListShopsQueryOptions(params, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Unsafe session request. BFF adds CSRF; Ecommerce verifies the selected Owner using the delegated identity.admin scope. Identity authentication/delegation rejection is returned as 401/403 without a Shop write; verification dependency failures remain 503. The BFF preserves the response status and applicable bearer challenge.
+ */
+export const createShop = (
+  createShopBody: CreateShop,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<Shop>(
+    {
+      url: `/api/ecommerce/admin/shops`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: createShopBody,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getCreateShopMutationKey = () => ['createShop'] as const
+
+export const getCreateShopMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createShop>>,
+    TError,
+    CreateShopMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createShop>>,
+  TError,
+  CreateShopMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateShopMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createShop>>,
+    CreateShopMutationVariables
+  > = (props) => {
+    const { data } = props ?? {}
+
+    return createShop(data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type CreateShopMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createShop>>
+>
+export type CreateShopMutationBody = CreateShop
+export type CreateShopMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type CreateShopMutationVariables = { data: CreateShop }
+
+export const useCreateShop = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createShop>>,
+      TError,
+      CreateShopMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof createShop>>,
+  TError,
+  CreateShopMutationVariables,
+  TContext
+> => {
+  return useMutation(getCreateShopMutationOptions(options), queryClient)
+}
+
+export const getShop = (
+  id: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<Shop>(
+    { url: `/api/ecommerce/admin/shops/${id}`, method: 'GET', signal },
+    options,
+  )
+}
+
+export const getGetShopQueryKey = (id: string) => {
+  return [`/api/ecommerce/admin/shops/${id}`] as const
+}
+
+export const getGetShopQueryOptions = <
+  TData = Awaited<ReturnType<typeof getShop>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getShop>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey = queryOptions?.queryKey ?? getGetShopQueryKey(id)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getShop>>> = ({
+    signal,
+  }) => getShop(id, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getShop>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>
+  }
+}
+
+export type GetShopQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getShop>>
+>
+export type GetShopQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse
+
+export function useGetShop<
+  TData = Awaited<ReturnType<typeof getShop>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getShop>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getShop>>,
+          TError,
+          Awaited<ReturnType<typeof getShop>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetShop<
+  TData = Awaited<ReturnType<typeof getShop>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getShop>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getShop>>,
+          TError,
+          Awaited<ReturnType<typeof getShop>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetShop<
+  TData = Awaited<ReturnType<typeof getShop>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getShop>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetShop<
+  TData = Awaited<ReturnType<typeof getShop>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getShop>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetShopQueryOptions(id, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Unsafe session request. BFF adds CSRF; a lost response requires read-only reconciliation before explicit resubmission.
+ */
+export const updateShop = (
+  id: string,
+  updateShopBody: UpdateShop,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<Shop>(
+    {
+      url: `/api/ecommerce/admin/shops/${id}`,
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      data: updateShopBody,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getUpdateShopMutationKey = () => ['updateShop'] as const
+
+export const getUpdateShopMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateShop>>,
+    TError,
+    UpdateShopMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateShop>>,
+  TError,
+  UpdateShopMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateShopMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateShop>>,
+    UpdateShopMutationVariables
+  > = (props) => {
+    const { id, data } = props ?? {}
+
+    return updateShop(id, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type UpdateShopMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateShop>>
+>
+export type UpdateShopMutationBody = UpdateShop
+export type UpdateShopMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type UpdateShopMutationVariables = { id: string; data: UpdateShop }
+
+export const useUpdateShop = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateShop>>,
+      TError,
+      UpdateShopMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateShop>>,
+  TError,
+  UpdateShopMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateShopMutationOptions(options), queryClient)
+}
+
+/**
+ * Unsafe session request. BFF adds CSRF; confirm explicitly and reconcile a lost response with a read before another command. Identity authentication/delegation rejection is returned as 401/403 without activation; verification dependency failures remain 503. The BFF preserves the response status and applicable bearer challenge.
+ */
+export const activateShop = (
+  id: string,
+  activateShopBody: ActivateShop,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<Shop>(
+    {
+      url: `/api/ecommerce/admin/shops/${id}/activate`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: activateShopBody,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getActivateShopMutationKey = () => ['activateShop'] as const
+
+export const getActivateShopMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | Problem
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof activateShop>>,
+    TError,
+    ActivateShopMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof activateShop>>,
+  TError,
+  ActivateShopMutationVariables,
+  TContext
+> => {
+  const mutationKey = getActivateShopMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof activateShop>>,
+    ActivateShopMutationVariables
+  > = (props) => {
+    const { id, data } = props ?? {}
+
+    return activateShop(id, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type ActivateShopMutationResult = NonNullable<
+  Awaited<ReturnType<typeof activateShop>>
+>
+export type ActivateShopMutationBody = ActivateShop
+export type ActivateShopMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | Problem
+  | UnavailableResponse
+export type ActivateShopMutationVariables = { id: string; data: ActivateShop }
+
+export const useActivateShop = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | Problem
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof activateShop>>,
+      TError,
+      ActivateShopMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof activateShop>>,
+  TError,
+  ActivateShopMutationVariables,
+  TContext
+> => {
+  return useMutation(getActivateShopMutationOptions(options), queryClient)
 }
 
 export const getSession = (

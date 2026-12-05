@@ -151,8 +151,13 @@ class OperatorCommandsIT {
 
     @Test
     void commandsWithoutTerminalFailAndExitRatherThanStartingHttp() throws Exception {
-        for (String name :
-                new String[] {"bootstrap-admin", "register-client", "add-media-scope", "add-bff-post-logout-uri"}) {
+        for (String name : new String[] {
+            "bootstrap-admin",
+            "register-client",
+            "add-media-scope",
+            "add-identity-admin-scope",
+            "add-bff-post-logout-uri"
+        }) {
             try (Command command = new Command(name, false)) {
                 command.assertExit(1, "requires an interactive terminal console");
             }
@@ -243,6 +248,51 @@ class OperatorCommandsIT {
                         Integer.class,
                         clientId))
                 .isEqualTo(1);
+    }
+
+    @Test
+    void addIdentityAdminScopePromptsDeclinesAndPreservesTheNamedClient() throws Exception {
+        String clientId = "identity-scope-smoke";
+        RegisteredClient client = RegisteredClient.withId(
+                        java.util.UUID.randomUUID().toString())
+                .clientId(clientId)
+                .clientSecret("{noop}identity-scope-smoke-secret")
+                .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+                .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                .redirectUri("https://client.example.test/callback")
+                .postLogoutRedirectUri("https://client.example.test/logout")
+                .scope("openid")
+                .scope("profile")
+                .clientSettings(ClientSettings.builder().requireProofKey(true).build())
+                .tokenSettings(TokenSettings.builder().reuseRefreshTokens(false).build())
+                .build();
+        new JdbcRegisteredClientRepository(jdbc).save(client);
+
+        try (Command command = new Command("add-identity-admin-scope", true, "--client-id=" + clientId)) {
+            command.answer("Add identity.admin to client '" + clientId + "'? [y/N] ", "n");
+            command.assertExit(0, "No changes made.");
+        }
+        assertThat(jdbc.queryForObject(
+                        "SELECT scopes FROM oauth2_registered_client WHERE client_id = ?", String.class, clientId))
+                .isEqualTo("openid,profile");
+
+        try (Command command = new Command("add-identity-admin-scope", true, "--client-id=" + clientId)) {
+            command.answer("Add identity.admin to client '" + clientId + "'? [y/N] ", "y");
+            command.assertExit(0, "Identity admin scope added.");
+        }
+        assertThat(jdbc.queryForObject(
+                        "SELECT scopes FROM oauth2_registered_client WHERE client_id = ?", String.class, clientId))
+                .isEqualTo("identity.admin,openid,profile");
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM administrator_audit WHERE target_client_id = ? "
+                                + "AND action = 'IDENTITY_ADMIN_SCOPE_ADDED_TO_CLIENT' AND outcome = 'APPLIED'",
+                        Integer.class,
+                        clientId))
+                .isEqualTo(1);
+        try (Command command = new Command("add-identity-admin-scope", true, "--client-id=" + clientId)) {
+            command.answer("Add identity.admin to client '" + clientId + "'? [y/N] ", "y");
+            command.assertExit(0, "Identity admin scope already present.");
+        }
     }
 
     private void bootstrapInput(Command command, String password, String confirmation) throws Exception {

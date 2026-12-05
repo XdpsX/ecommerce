@@ -198,6 +198,16 @@ public class JdbcAdministratorRepository implements AdministratorRepository {
     }
 
     @Override
+    public void auditIdentityAdminScopeChange(String clientId) {
+        jdbc.update(
+                "INSERT INTO administrator_audit(id, target_client_id, action, outcome) VALUES (?, ?, ?, ?)",
+                UUID.randomUUID(),
+                clientId,
+                "IDENTITY_ADMIN_SCOPE_ADDED_TO_CLIENT",
+                "APPLIED");
+    }
+
+    @Override
     public void auditClientPostLogoutUriChange(String clientId) {
         jdbc.update(
                 "INSERT INTO administrator_audit(id, target_client_id, action, outcome) VALUES (?, ?, ?, ?)",

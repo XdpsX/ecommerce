@@ -52,6 +52,11 @@ public class AdministratorDirectory {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
+    public void auditIdentityAdminScopeChange(String clientId) {
+        repository.auditIdentityAdminScopeChange(clientId);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
     public void auditClientPostLogoutUriChange(String clientId) {
         repository.auditClientPostLogoutUriChange(clientId);
     }

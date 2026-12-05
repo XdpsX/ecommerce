@@ -32,11 +32,19 @@ Set-Location services/identity
 java "-Duser.timezone=UTC" -jar target/identity-0.0.1-SNAPSHOT.jar --spring.profiles.active=local --identity.command=bootstrap-admin
 ```
 
-Then register the confidential Backoffice BFF client as a separate operator action. Use the same client secret as `BFF_CLIENT_SECRET` in root `.env`. Its callback is `http://localhost:3000/login/oauth2/code/identity`; its approved post-logout callback is `http://localhost:3000/bff/logout/callback`; enable `openid`, `profile`, `ecommerce.api`, and `media.api` scopes. Server-side refresh is opt-in: set `IDENTITY_REFRESH_GRANT_ENABLED=true` in the Identity environment and rerun the interactive registration command with the same client ID, secret and callbacks to apply the explicit refresh-grant upgrade. Sign in again so the new BFF session receives a refresh token. Do not change the browser authorization-code grant or update the database manually.
+Then register the confidential Backoffice BFF client as a separate operator action. Use the same client secret as `BFF_CLIENT_SECRET` in root `.env`. Its callback is `http://localhost:3000/login/oauth2/code/identity`; its approved post-logout callback is `http://localhost:3000/bff/logout/callback`; enable `openid`, `profile`, `ecommerce.api`, `identity.admin`, and `media.api` scopes. Fresh registration configuration includes these scopes by default. For an already stored client, changing `.env` does not update the allowlist: explicitly add `identity.admin` through the audited command below, then sign out and sign in again so the new authorization has the scope. Server-side refresh is opt-in: set `IDENTITY_REFRESH_GRANT_ENABLED=true` in the Identity environment and rerun the interactive registration command with the same client ID, secret and callbacks to apply the explicit refresh-grant upgrade. Sign in again so the new BFF session receives a refresh token. Do not change the browser authorization-code grant or update the database manually.
 
 ```powershell
 java "-Duser.timezone=UTC" -jar target/identity-0.0.1-SNAPSHOT.jar --spring.profiles.active=local --identity.command=register-client
 ```
+
+For an existing registered client whose scopes are otherwise correct, run the narrow audited scope-upgrade command in an interactive terminal. It prompts for the existing client ID and confirmation, adds only `identity.admin`, and preserves other registration settings:
+
+```powershell
+java "-Duser.timezone=UTC" -jar target/identity-0.0.1-SNAPSHOT.jar --spring.profiles.active=local --identity.command=add-identity-admin-scope
+```
+
+Provision an Owner using the existing authorized Administrator APIs: create or select an account with `administrator:write`, separately add `SHOP_OWNER` with `entitlement:write`, and verify the resulting roles with `administrator:read`. The role update replaces all assigned roles, so read and preserve the account's existing roles when adding `SHOP_OWNER`; do not grant the role through Shop creation or SQL. Reauthorize after role changes so the Platform token has a current Identity snapshot. Ecommerce independently checks enabled state and `SHOP_OWNER` during Shop creation and activation.
 
 If a matching client already exists, registration is an idempotent no-op. Configuration changes in `.env` do not silently modify a stored client. Use the audited Identity operator commands for approved changes. For the optional Category seed, get the actual administrator UUID with a read-only query on the Identity database:
 
@@ -64,7 +72,7 @@ corepack pnpm install --frozen-lockfile
 corepack pnpm dev
 ```
 
-Open `http://localhost:3000` and sign in with the bootstrapped username and password. The account menu displays the authorized Identity profile name and may show the username as secondary information; the UUID subject remains internal. Signing out should return to the local Backoffice sign-in page. Ecommerce is needed for Category screens. Media and Cloudinary are not needed to seed or view this synthetic tree.
+Open `http://localhost:3000` and sign in with the bootstrapped username and password. The account menu displays the authorized Identity profile name and may show the username as secondary information; the UUID subject remains internal. Signing out should return to the local Backoffice sign-in page. `/platform/shops` is the Platform Shop registry. For host-local Ecommerce, `IDENTITY_MANAGEMENT_URI` defaults to `http://localhost:9000`; if Ecommerce runs on the Compose network, set it to `http://identity:9000`. Ecommerce and Identity are needed for Shop verification; Media and Cloudinary are not needed for the Shop registry.
 
 ## 4. Optionally seed local Category examples
 

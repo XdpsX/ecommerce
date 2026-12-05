@@ -25,7 +25,7 @@ public class AdministratorManagementController {
     }
 
     @GetMapping("/administrators")
-    @PreAuthorize("hasAuthority('PERM_administrator:read')")
+    @PreAuthorize("hasAuthority('SCOPE_identity.admin') and hasAuthority('PERM_administrator:read')")
     public AdministratorQueries.Page administrators(
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
@@ -33,7 +33,7 @@ public class AdministratorManagementController {
     }
 
     @GetMapping("/administrators/{id}")
-    @PreAuthorize("hasAuthority('PERM_administrator:read')")
+    @PreAuthorize("hasAuthority('SCOPE_identity.admin') and hasAuthority('PERM_administrator:read')")
     public AdministratorQueries.AdministratorView administrator(@PathVariable UUID id) {
         AdministratorQueries.AdministratorView result = queries.find(id);
         if (result == null) {

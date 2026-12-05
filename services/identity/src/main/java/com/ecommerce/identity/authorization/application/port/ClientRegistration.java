@@ -5,5 +5,7 @@ public interface ClientRegistration {
 
     boolean addMediaScope(String clientId);
 
+    boolean addIdentityAdminScope(String clientId);
+
     boolean addBffPostLogoutUri(String clientId);
 }

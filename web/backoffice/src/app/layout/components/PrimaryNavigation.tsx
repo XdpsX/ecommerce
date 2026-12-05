@@ -8,6 +8,7 @@ import {
   List,
   ListTree,
   SlidersHorizontal,
+  Store,
   Tag,
   Tags,
 } from 'lucide-react'
@@ -31,6 +32,7 @@ export function PrimaryNavigation({
   collapsed = false,
 }: PrimaryNavigationProps) {
   const { t } = useTranslation('common')
+  const { t: shopT } = useTranslation('shops')
   const location = useRouterState({ select: (state) => state.location })
   const { href: currentHref, pathname: path } = location
   const categoryRoute =
@@ -96,6 +98,29 @@ export function PrimaryNavigation({
         />
         <span className={collapsed ? 'hidden' : undefined}>
           {t('navigation.dashboard')}
+        </span>
+      </Link>
+      <Link
+        activeOptions={{ exact: false }}
+        activeProps={{ className: activeNavLinkClass }}
+        className={navLinkClass}
+        onClick={trackNavigation}
+        aria-label={shopT('list.title')}
+        title={collapsed ? shopT('list.title') : undefined}
+        to="/platform/shops"
+        search={{
+          page: 0,
+          size: 20,
+          sortBy: 'createdAt',
+          sortDirection: 'desc',
+        }}
+      >
+        <Store
+          className="size-[1.125rem] shrink-0 stroke-[1.8]"
+          aria-hidden="true"
+        />
+        <span className={collapsed ? 'hidden' : undefined}>
+          {shopT('list.title')}
         </span>
       </Link>
       <Link

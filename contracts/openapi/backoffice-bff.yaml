@@ -12,6 +12,106 @@ servers:
 security:
   - sessionCookie: []
 paths:
+  /api/identity/admin/administrators:
+    get:
+      operationId: listIdentityAdministrators
+      description: Fixed read-only Identity account picker proxy. List roleCodes may be incomplete and must not be used to decide eligibility.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Paged administrator directory.
+          content: { application/json: { schema: { $ref: 'identity.yaml#/components/schemas/AdministratorPage' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/identity/admin/administrators/{id}:
+    get:
+      operationId: getIdentityAdministrator
+      description: Fixed read-only Identity detail proxy. Verify returned id, enabled and roleCodes before offering an Owner selection.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Administrator detail with complete roleCodes.
+          content: { application/json: { schema: { $ref: 'identity.yaml#/components/schemas/AdministratorDetail' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/admin/shops:
+    get:
+      operationId: listShops
+      description: Requires Platform Shop read permission; response is not cached.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: status, in: query, schema: { $ref: 'ecommerce.yaml#/components/schemas/ShopStatus' } }
+        - { name: visibility, in: query, schema: { $ref: 'ecommerce.yaml#/components/schemas/Visibility' } }
+        - { name: sortBy, in: query, schema: { type: string, enum: [name, createdAt, updatedAt], default: createdAt } }
+        - { name: sortDirection, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
+      responses:
+        '200': { description: Paginated Shop registry., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ShopPage' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createShop
+      description: Unsafe session request. BFF adds CSRF; Ecommerce verifies the selected Owner using the delegated identity.admin scope. Identity authentication/delegation rejection is returned as 401/403 without a Shop write; verification dependency failures remain 503. The BFF preserves the response status and applicable bearer challenge.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/CreateShop' } } }
+      responses:
+        '201': { description: Created PENDING/PRIVATE Shop., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/Shop' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/admin/shops/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      operationId: getShop
+      responses:
+        '200': { description: Shop detail., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/Shop' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    put:
+      operationId: updateShop
+      description: Unsafe session request. BFF adds CSRF; a lost response requires read-only reconciliation before explicit resubmission.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/UpdateShop' } } }
+      responses:
+        '200': { description: Updated Shop., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/Shop' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/admin/shops/{id}/activate:
+    post:
+      operationId: activateShop
+      description: Unsafe session request. BFF adds CSRF; confirm explicitly and reconcile a lost response with a read before another command. Identity authentication/delegation rejection is returned as 401/403 without activation; verification dependency failures remain 503. The BFF preserves the response status and applicable bearer challenge.
+      x-csrf-protected: true
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ActivateShop' } } }
+      responses:
+        '200': { description: Activated Shop., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/Shop' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /bff/session:
     get:
       operationId: getSession

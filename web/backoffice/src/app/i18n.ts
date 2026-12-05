@@ -6,6 +6,8 @@ import categoriesEn from '@/features/categories/locales/en.json'
 import categoriesVi from '@/features/categories/locales/vi.json'
 import homeEn from '@/features/home/locales/en.json'
 import homeVi from '@/features/home/locales/vi.json'
+import shopsEn from '@/features/shops/locales/en.json'
+import shopsVi from '@/features/shops/locales/vi.json'
 import variantOptionsEn from '@/features/variant-options/locales/en.json'
 import variantOptionsVi from '@/features/variant-options/locales/vi.json'
 import commonEn from '@/shared/locales/en/common.json'
@@ -22,6 +24,7 @@ const resources = {
     common: commonEn,
     auth: authEn,
     home: homeEn,
+    shops: shopsEn,
     categories: categoriesEn,
     brands: brandsEn,
     variantOptions: variantOptionsEn,
@@ -30,6 +33,7 @@ const resources = {
     common: commonVi,
     auth: authVi,
     home: homeVi,
+    shops: shopsVi,
     categories: categoriesVi,
     brands: brandsVi,
     variantOptions: variantOptionsVi,
@@ -77,7 +81,15 @@ void i18n.use(initReactI18next).init({
   lng: readStoredLanguage(),
   fallbackLng: 'en',
   defaultNS: 'common',
-  ns: ['common', 'auth', 'home', 'categories', 'brands', 'variantOptions'],
+  ns: [
+    'common',
+    'auth',
+    'home',
+    'categories',
+    'brands',
+    'shops',
+    'variantOptions',
+  ],
   interpolation: { escapeValue: false },
 })
 

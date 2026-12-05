@@ -62,7 +62,7 @@ class IdentityMigrationIT {
         String clientId = "scope-migration-it-" + UUID.randomUUID();
         RegisteredClient original = RegisteredClient.withId(UUID.randomUUID().toString())
                 .clientId(clientId)
-                .clientSecret("{noop}preserved-client-secret")
+                .clientSecret("{noop}preserved-client-secret-" + UUID.randomUUID())
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                 .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
@@ -127,6 +127,43 @@ class IdentityMigrationIT {
         }
     }
 
+    @Test
+    void addingIdentityAdminScopePreservesClientConfigurationAndAuditsOnlyTheAddedScope() {
+        String clientId = "identity-scope-it-" + UUID.randomUUID();
+        RegisteredClient original = RegisteredClient.withId(UUID.randomUUID().toString())
+                .clientId(clientId)
+                .clientSecret("{noop}preserved-client-secret-" + UUID.randomUUID())
+                .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+                .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
+                .redirectUri("https://client.example.test/callback")
+                .postLogoutRedirectUri("https://client.example.test/logout")
+                .scope("openid")
+                .scope("profile")
+                .clientSettings(ClientSettings.builder().requireProofKey(true).build())
+                .tokenSettings(TokenSettings.builder().reuseRefreshTokens(false).build())
+                .build();
+        clients.save(original);
+
+        assertThat(clientRegistration.addIdentityAdminScope(clientId)).isTrue();
+        assertThat(clientRegistration.addIdentityAdminScope(clientId)).isFalse();
+        RegisteredClient updated = clients.findByClientId(clientId);
+        assertThat(updated.getScopes()).containsExactlyInAnyOrder("identity.admin", "openid", "profile");
+        assertThat(updated.getClientSecret()).isEqualTo(original.getClientSecret());
+        assertThat(updated.getRedirectUris()).isEqualTo(original.getRedirectUris());
+        assertThat(updated.getPostLogoutRedirectUris()).isEqualTo(original.getPostLogoutRedirectUris());
+        assertThat(updated.getAuthorizationGrantTypes()).isEqualTo(original.getAuthorizationGrantTypes());
+        assertThat(updated.getClientAuthenticationMethods()).isEqualTo(original.getClientAuthenticationMethods());
+        assertThat(updated.getClientSettings()).isEqualTo(original.getClientSettings());
+        assertThat(updated.getTokenSettings()).isEqualTo(original.getTokenSettings());
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM administrator_audit WHERE target_client_id = ? "
+                                + "AND action = 'IDENTITY_ADMIN_SCOPE_ADDED_TO_CLIENT' AND outcome = 'APPLIED'",
+                        Integer.class,
+                        clientId))
+                .isEqualTo(1);
+    }
+
     private void assertCatalogIsMigrated() {
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT is_nullable = 'NO' AND character_maximum_length = 100 "
@@ -151,9 +188,19 @@ class IdentityMigrationIT {
                         Integer.class))
                 .isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM roles", Integer.class))
-                .isEqualTo(1);
+                .isEqualTo(2);
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM permissions", Integer.class))
-                .isEqualTo(15);
+                .isEqualTo(19);
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT r.code || ':' || p.code FROM role_permissions rp "
+                                + "JOIN roles r ON r.id = rp.role_id JOIN permissions p ON p.id = rp.permission_id "
+                                + "WHERE p.code LIKE 'shop-%' OR p.code LIKE 'shop:%' ORDER BY 1",
+                        String.class))
+                .containsExactly(
+                        "SHOP_OWNER:shop:read",
+                        "SHOP_OWNER:shop:write",
+                        "SUPER_ADMIN:shop-admin:read",
+                        "SUPER_ADMIN:shop-admin:write");
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id "
                                 + "WHERE p.audience = 'media-api'",

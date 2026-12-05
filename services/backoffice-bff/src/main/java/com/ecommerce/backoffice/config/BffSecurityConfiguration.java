@@ -134,7 +134,11 @@ public class BffSecurityConfiguration {
                                 "/oauth2/authorization/identity",
                                 "/login/oauth2/code/identity")
                         .permitAll()
-                        .pathMatchers("/bff/session", "/api/ecommerce/**", "/api/media/admin/media/**")
+                        .pathMatchers(
+                                "/bff/session",
+                                "/api/ecommerce/**",
+                                "/api/media/admin/media/**",
+                                "/api/identity/admin/administrators/**")
                         .authenticated()
                         .anyExchange()
                         .denyAll())

@@ -27,6 +27,8 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 
 import com.ecommerce.api.brand.application.exception.BrandException;
 import com.ecommerce.api.category.application.exception.CategoryException;
+import com.ecommerce.api.shop.application.exception.OwnerDelegationRejectedException;
+import com.ecommerce.api.shop.application.exception.ShopException;
 import com.ecommerce.api.variantoption.application.exception.VariantOptionException;
 
 @RestControllerAdvice
@@ -73,18 +75,44 @@ public class GlobalExceptionHandler {
                 new HttpHeaders());
     }
 
+    @ExceptionHandler(ShopException.class)
+    ResponseEntity<Object> shop(ShopException exception, WebRequest request) {
+        HttpStatus status = switch (exception.code()) {
+            case BAD_REQUEST -> HttpStatus.BAD_REQUEST;
+            case SHOP_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case SHOP_SLUG_CONFLICT, SHOP_VERSION_CONFLICT, SHOP_STATE_CONFLICT, SHOP_OWNER_NOT_ELIGIBLE ->
+                HttpStatus.CONFLICT;
+            case SHOP_OWNER_VERIFICATION_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+        };
+        return response(
+                ApiProblems.create(status, exception.code().name(), exception.getMessage(), path(request)),
+                new HttpHeaders());
+    }
+
+    @ExceptionHandler(OwnerDelegationRejectedException.class)
+    ResponseEntity<Object> ownerDelegationRejected(OwnerDelegationRejectedException exception, WebRequest request) {
+        boolean unauthenticated = exception.reason() == OwnerDelegationRejectedException.Reason.UNAUTHENTICATED;
+        HttpStatus status = unauthenticated ? HttpStatus.UNAUTHORIZED : HttpStatus.FORBIDDEN;
+        HttpHeaders headers = new HttpHeaders();
+        if (!unauthenticated) headers.set("WWW-Authenticate", "Bearer error=\"insufficient_scope\"");
+        return response(ApiProblems.generic(status, path(request)), headers);
+    }
+
     @ExceptionHandler({DataIntegrityViolationException.class, ObjectOptimisticLockingFailureException.class})
     ResponseEntity<Object> persistenceConflict(RuntimeException exception, WebRequest request) {
         String requestPath = path(request);
         boolean categoryPath = requestPath.contains("/api/admin/categories");
         boolean brandPath = requestPath.contains("/api/admin/brands");
         boolean variantOptionPath = requestPath.contains("/api/admin/variant-options");
-        if (!categoryPath && !brandPath && !variantOptionPath) throw exception;
+        boolean shopPath = requestPath.contains("/api/admin/shops") || requestPath.startsWith("/api/shops");
+        if (!categoryPath && !brandPath && !variantOptionPath && !shopPath) throw exception;
         String code;
         if (exception instanceof ObjectOptimisticLockingFailureException) {
             code = categoryPath
                     ? "CATEGORY_VERSION_CONFLICT"
-                    : brandPath ? "BRAND_VERSION_CONFLICT" : "VARIANT_OPTION_VERSION_CONFLICT";
+                    : brandPath
+                            ? "BRAND_VERSION_CONFLICT"
+                            : variantOptionPath ? "VARIANT_OPTION_VERSION_CONFLICT" : "SHOP_VERSION_CONFLICT";
         } else {
             String constraint = constraintName(exception);
             if (categoryPath && constraint.equals("categories_slug_unique")) {
@@ -105,6 +133,8 @@ public class GlobalExceptionHandler {
                 code = "VARIANT_VALUE_NAME_CONFLICT";
             } else if (variantOptionPath && constraint.equals("variant_option_values_position_unique")) {
                 code = "VALIDATION_FAILED";
+            } else if (shopPath && constraint.equals("shops_slug_unique")) {
+                code = "SHOP_SLUG_CONFLICT";
             } else {
                 LOGGER.log(System.Logger.Level.ERROR, "Unexpected persistence constraint: " + constraint);
                 return response(
@@ -114,11 +144,13 @@ public class GlobalExceptionHandler {
         ProblemDetail problem = ApiProblems.create(
                 "VALIDATION_FAILED".equals(code) ? HttpStatus.BAD_REQUEST : HttpStatus.CONFLICT,
                 code,
-                variantOptionPath
-                        ? "The Variant Option conflicts with a concurrent or existing value."
-                        : brandPath
-                                ? "The Brand conflicts with a concurrent or existing value."
-                                : "The category conflicts with a concurrent or existing value.",
+                shopPath
+                        ? "The Shop conflicts with a concurrent or existing value."
+                        : variantOptionPath
+                                ? "The Variant Option conflicts with a concurrent or existing value."
+                                : brandPath
+                                        ? "The Brand conflicts with a concurrent or existing value."
+                                        : "The category conflicts with a concurrent or existing value.",
                 path(request));
         return response(problem, new HttpHeaders());
     }

@@ -10,7 +10,12 @@ export default defineConfig({
       target: '../../contracts/openapi/backoffice-bff.yaml',
       parserOptions: {
         externalRefs: {
-          allow: ['common/problem.yaml', 'ecommerce.yaml', 'media.yaml'],
+          allow: [
+            'common/problem.yaml',
+            'ecommerce.yaml',
+            'identity.yaml',
+            'media.yaml',
+          ],
         },
       },
     },

@@ -24,6 +24,37 @@ import io.swagger.v3.parser.core.models.ParseOptions;
 
 class EcommerceOpenApiContractTest {
     @Test
+    void shopOperationsResolveToRuntimeUrls() {
+        Path contract = Path.of("../../contracts/openapi/ecommerce.yaml")
+                .toAbsolutePath()
+                .normalize();
+        ParseOptions options = new ParseOptions();
+        options.setResolve(true);
+        OpenAPI api = new OpenAPIV3Parser().read(contract.toUri().toString(), null, options);
+
+        assertThat(api).isNotNull();
+        Map<String, String> expected = Map.of(
+                "/admin/shops", "/api/admin/shops",
+                "/admin/shops/{id}", "/api/admin/shops/{id}",
+                "/admin/shops/{id}/activate", "/api/admin/shops/{id}/activate",
+                "/shops", "/api/shops",
+                "/shops/{id}", "/api/shops/{id}",
+                "/shops/{id}/access", "/api/shops/{id}/access");
+
+        expected.forEach((path, resolved) -> assertThat(
+                        api.getPaths().get(path).getServers().getFirst().getUrl() + path)
+                .isEqualTo(resolved));
+        assertThat(api.getPaths().get("/admin/shops").getGet()).isNotNull();
+        assertThat(api.getPaths().get("/admin/shops").getPost()).isNotNull();
+        assertThat(api.getPaths().get("/admin/shops/{id}").getGet()).isNotNull();
+        assertThat(api.getPaths().get("/admin/shops/{id}").getPut()).isNotNull();
+        assertThat(api.getPaths().get("/admin/shops/{id}/activate").getPost()).isNotNull();
+        assertThat(api.getPaths().get("/shops").getGet()).isNotNull();
+        assertThat(api.getPaths().get("/shops/{id}").getGet()).isNotNull();
+        assertThat(api.getPaths().get("/shops/{id}/access").getGet()).isNotNull();
+    }
+
+    @Test
     void declaresVariantOptionAggregateOperationsOptionalCreateCodesAndBrowserReuse() {
         Path contract = Path.of("../../contracts/openapi/ecommerce.yaml")
                 .toAbsolutePath()
