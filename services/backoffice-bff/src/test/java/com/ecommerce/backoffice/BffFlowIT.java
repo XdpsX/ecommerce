@@ -176,6 +176,7 @@ public class BffFlowIT {
                         .scope("openid")
                         .scope("profile")
                         .scope("ecommerce.api")
+                        .scope("identity.admin")
                         .scope("media.api")
                         .clientSettings(ClientSettings.builder()
                                 .requireProofKey(true)
@@ -201,17 +202,32 @@ public class BffFlowIT {
             int status;
             try {
                 var jwt = decoder.decode(headers.get("Authorization").substring(7));
-                String required = exchange.getRequestURI().getQuery() == null ? "bff-test:read" : "bff-test:write";
-                status = jwt.getClaimAsStringList("permissions").contains(required) ? 200 : 403;
+                String query = exchange.getRequestURI().getQuery();
+                if ("delegation-unauthenticated".equals(query)) {
+                    status = 401;
+                } else if ("delegation-forbidden".equals(query)) {
+                    status = 403;
+                } else {
+                    String required = query == null ? "bff-test:read" : "bff-test:write";
+                    status = jwt.getClaimAsStringList("permissions").contains(required) ? 200 : 403;
+                }
             } catch (Exception error) {
                 status = 401;
             }
-            byte[] body = (status == 200
-                            ? "{\"ok\":true}"
-                            : "{\"type\":\"urn:ecommerce:problem:forbidden\",\"title\":\"Forbidden\",\"status\":403,\"detail\":\"Denied\",\"code\":\"FORBIDDEN\"}")
-                    .getBytes(StandardCharsets.UTF_8);
+            String responseBody = switch (status) {
+                case 200 -> "{\"ok\":true}";
+                case 401 ->
+                    "{\"type\":\"urn:ecommerce:problem:unauthenticated\",\"title\":\"Unauthorized\",\"status\":401,\"detail\":\"Authentication is required.\",\"code\":\"UNAUTHENTICATED\"}";
+                default ->
+                    "{\"type\":\"urn:ecommerce:problem:forbidden\",\"title\":\"Forbidden\",\"status\":403,\"detail\":\"The operation is not permitted.\",\"code\":\"FORBIDDEN\"}";
+            };
+            byte[] body = responseBody.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders()
                     .add("Content-Type", status == 200 ? "application/json" : "application/problem+json");
+            if (status == 401) exchange.getResponseHeaders().add("WWW-Authenticate", "Bearer");
+            if (status == 403) {
+                exchange.getResponseHeaders().add("WWW-Authenticate", "Bearer error=\"insufficient_scope\"");
+            }
             exchange.getResponseHeaders().add("Set-Cookie", "downstream=must-not-relay");
             exchange.sendResponseHeaders(status, body.length);
             exchange.getResponseBody().write(body);
@@ -284,6 +300,53 @@ public class BffFlowIT {
             exchange.getResponseBody().write(body);
             exchange.close();
         });
+        var identityDecoder =
+                NimbusJwtDecoder.withJwkSetUri(issuer + "/oauth2/jwks").build();
+        identityDecoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(issuer),
+                jwt -> jwt.getAudience().contains("identity-api")
+                        ? OAuth2TokenValidatorResult.success()
+                        : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"))));
+        downstream.createContext("/api/admin/administrators", exchange -> {
+            Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            exchange.getRequestHeaders().forEach((name, values) -> headers.put(name, String.join(",", values)));
+            received.set(headers);
+            receivedPath.set(exchange.getRequestURI().toString());
+            int status;
+            try {
+                var jwt = identityDecoder.decode(headers.get("Authorization").substring(7));
+                status = jwt.getClaimAsStringList("permissions").contains("administrator:read") ? 200 : 403;
+            } catch (Exception error) {
+                status = 401;
+            }
+            byte[] body = (status == 200
+                            ? "{\"items\":[{\"id\":\"11111111-1111-4111-8111-111111111111\",\"username\":\"shop-owner\",\"displayName\":\"Shop Owner\",\"enabled\":true,\"roleCodes\":[]}],\"page\":0,\"size\":20,\"total\":1}"
+                            : "{\"type\":\"urn:ecommerce:problem:forbidden\",\"title\":\"Forbidden\",\"status\":403,\"detail\":\"Denied\",\"code\":\"FORBIDDEN\"}")
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders()
+                    .add("Content-Type", status == 200 ? "application/json" : "application/problem+json");
+            exchange.getResponseHeaders().add("Set-Cookie", "identity-downstream=must-not-relay");
+            exchange.sendResponseHeaders(status, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        downstream.createContext("/api/admin/administrators/", exchange -> {
+            Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            exchange.getRequestHeaders().forEach((name, values) -> headers.put(name, String.join(",", values)));
+            received.set(headers);
+            receivedPath.set(exchange.getRequestURI().toString());
+            String id = exchange.getRequestURI()
+                    .getPath()
+                    .substring(exchange.getRequestURI().getPath().lastIndexOf('/') + 1);
+            byte[] body = ("{\"id\":\"" + id
+                            + "\",\"username\":\"shop-owner\",\"displayName\":\"Shop Owner\",\"enabled\":true,\"roleCodes\":[\"SHOP_OWNER\"]}")
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.getResponseHeaders().add("Set-Cookie", "identity-downstream=must-not-relay");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
         downstream.start();
         settings = new String[] {
             "--server.port=" + bffPort,
@@ -297,11 +360,12 @@ public class BffFlowIT {
             "--spring.security.oauth2.client.provider.identity.issuer-uri=" + issuer,
             "--spring.security.oauth2.client.registration.identity.client-secret=" + SECRET,
             "--spring.security.oauth2.client.registration.identity.redirect-uri=http://localhost:3000/login/oauth2/code/identity",
-            "--spring.security.oauth2.client.registration.identity.scope=openid,profile,ecommerce.api,media.api",
+            "--spring.security.oauth2.client.registration.identity.scope=openid,profile,ecommerce.api,identity.admin,media.api",
             "--bff.public-origin=http://localhost:3000",
             "--bff.secure-cookie=false",
             "--bff.ecommerce-uri=http://localhost:" + downstream.getAddress().getPort(),
-            "--bff.media-uri=http://localhost:" + downstream.getAddress().getPort()
+            "--bff.media-uri=http://localhost:" + downstream.getAddress().getPort(),
+            "--bff.identity-uri=http://localhost:" + downstream.getAddress().getPort()
         };
         restart();
         cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
@@ -445,6 +509,17 @@ public class BffFlowIT {
         assertThat(received.get()).doesNotContainKeys("Cookie", "X-CSRF-TOKEN", "X-User-Id");
         assertThat(relay.headers().allValues("Set-Cookie")).noneMatch(value -> value.contains("downstream="));
         assertThat(get("/api/ecommerce/probe?forbidden").statusCode()).isEqualTo(403);
+        var delegationUnauthorized = get("/api/ecommerce/probe?delegation-unauthenticated");
+        assertThat(delegationUnauthorized.statusCode()).isEqualTo(401);
+        assertThat(delegationUnauthorized.headers().firstValue("WWW-Authenticate"))
+                .contains("Bearer");
+        assertThat(delegationUnauthorized.body()).contains("UNAUTHENTICATED");
+        var delegationForbidden = get("/api/ecommerce/probe?delegation-forbidden");
+        assertThat(delegationForbidden.statusCode()).isEqualTo(403);
+        assertThat(delegationForbidden.headers().firstValue("WWW-Authenticate"))
+                .contains("Bearer error=\"insufficient_scope\"");
+        assertThat(delegationForbidden.body()).contains("FORBIDDEN");
+        assertThat(get("/bff/session").statusCode()).isEqualTo(200);
         var variantList = get("/api/ecommerce/admin/variant-options?q=color&sortBy=code");
         assertThat(variantList.statusCode()).isEqualTo(200);
         assertThat(receivedPath.get()).isEqualTo("/api/admin/variant-options?q=color&sortBy=code");
@@ -638,6 +713,42 @@ public class BffFlowIT {
         assertThat(BrowserBoundaryFilter.safeReturn("/orders?state=pending")).isEqualTo("/orders?state=pending");
         assertThat(BrowserBoundaryFilter.safeReturn("/orders?state=pending%20review#section%201"))
                 .isEqualTo("/orders?state=pending%20review#section%201");
+    }
+
+    @Test
+    void identityAdministratorRoutesRelayOnlyReadScopedTokensAndSanitizeHeaders() throws Exception {
+        cookies.getCookieStore().removeAll();
+        login("/");
+        String csrf = field(get("/bff/csrf").body(), "token");
+        var list = browser.send(
+                HttpRequest.newBuilder(URI.create(base + "/api/identity/admin/administrators?page=0&size=20"))
+                        .header("Authorization", "Bearer forged")
+                        .header("X-User", "forged")
+                        .header("X-User-Id", "forged")
+                        .header("X-CSRF-TOKEN", csrf)
+                        .header("Forwarded", "for=attacker;host=evil.example")
+                        .header("X-Forwarded-For", "203.0.113.10")
+                        .GET()
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(list.statusCode()).isEqualTo(200);
+        assertThat(list.body()).contains("Shop Owner");
+        assertThat(receivedPath.get()).isEqualTo("/api/admin/administrators?page=0&size=20");
+        assertThat(received.get().get("Authorization")).startsWith("Bearer ").doesNotContain("forged");
+        assertThat(received.get())
+                .doesNotContainKeys("Cookie", "X-CSRF-TOKEN", "X-User", "X-User-Id", "Forwarded", "X-Forwarded-For");
+        assertThat(list.headers().allValues("Set-Cookie")).noneMatch(value -> value.contains("identity-downstream="));
+
+        String id = "11111111-1111-4111-8111-111111111111";
+        var detail = get("/api/identity/admin/administrators/" + id);
+        assertThat(detail.statusCode()).isEqualTo(200);
+        assertThat(detail.body()).contains("SHOP_OWNER");
+        assertThat(receivedPath.get()).isEqualTo("/api/admin/administrators/" + id);
+
+        var forwardedPath = receivedPath.get();
+        var write = post("/api/identity/admin/administrators", csrf);
+        assertThat(write.statusCode()).isEqualTo(404);
+        assertThat(receivedPath.get()).isEqualTo(forwardedPath);
     }
 
     @Test

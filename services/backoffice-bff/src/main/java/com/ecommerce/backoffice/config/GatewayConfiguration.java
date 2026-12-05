@@ -11,8 +11,27 @@ public class GatewayConfiguration {
     RouteLocator routes(
             RouteLocatorBuilder builder,
             @Value("${bff.ecommerce-uri}") String ecommerce,
-            @Value("${bff.media-uri}") String media) {
+            @Value("${bff.media-uri}") String media,
+            @Value("${bff.identity-uri}") String identity) {
         return builder.routes()
+                .route(
+                        "identity-administrator-list",
+                        route -> route.path("/api/identity/admin/administrators")
+                                .and()
+                                .method("GET")
+                                .filters(filters -> identityFilters(
+                                        filters, "/api/identity/admin/administrators", "/api/admin/administrators"))
+                                .uri(identity))
+                .route(
+                        "identity-administrator-detail",
+                        route -> route.path("/api/identity/admin/administrators/*")
+                                .and()
+                                .method("GET")
+                                .filters(filters -> identityFilters(
+                                        filters,
+                                        "/api/identity/admin/administrators/(?<remaining>.*)",
+                                        "/api/admin/administrators/${remaining}"))
+                                .uri(identity))
                 .route(
                         "ecommerce",
                         route -> route.path("/api/ecommerce/**")
@@ -67,6 +86,17 @@ public class GatewayConfiguration {
                                         "/api/admin/media/${id}/download-link"))
                                 .uri(media))
                 .build();
+    }
+
+    private static GatewayFilterSpec identityFilters(GatewayFilterSpec filters, String pattern, String replacement) {
+        return filters.removeRequestHeader("Cookie")
+                .removeRequestHeader("X-CSRF-TOKEN")
+                .removeRequestHeader("Authorization")
+                .removeRequestHeader("X-User")
+                .removeRequestHeader("X-User-Id")
+                .tokenRelay()
+                .rewritePath(pattern, replacement)
+                .removeResponseHeader("Set-Cookie");
     }
 
     private static GatewayFilterSpec mediaFilters(GatewayFilterSpec filters, String pattern, String replacement) {
