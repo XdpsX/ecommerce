@@ -19,7 +19,7 @@ Provide the decision and recommendation first, then alternatives, trade-offs, af
 
 ## Optional code intelligence
 
-Follow `tooling/code-intelligence.md`; GitNexus and Serena are optional. Verify graph results against source, use direct source inspection when unavailable, and do not install or index automatically.
+Follow `tooling/code-intelligence.md`; Serena is optional. Verify symbol and reference results against source, use direct source inspection when unavailable, and do not install or index automatically.
 
 ## Artifacts
 

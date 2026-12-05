@@ -22,4 +22,4 @@ Use when requested to audit docs, before a documentation migration, or when a CR
 
 ## Output
 
-Findings-first Markdown in the response. For a substantial audit, write a local report to `.agent-work/reviews/<scope>-docs-audit.md` if local filesystem access is available; never commit it. Audit is read-only: no edits, formatting, branch operations, commits, or PRs. Use `$docs-update` only after explicit approval of changes.
+Findings-first Markdown in the response. Audit is read-only: no edits, formatting, branch operations, commits, or PRs. Use `$docs-update` only after explicit approval of changes.

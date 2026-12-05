@@ -33,8 +33,6 @@ Thumbs.db
 # Serena
 .serena/
 
-# Local AI agent artifacts
-.agent-work/
 
 # Superpowers manual worktrees
 .worktrees/

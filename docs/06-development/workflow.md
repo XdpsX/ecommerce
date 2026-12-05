@@ -16,7 +16,7 @@ Review the full diff against its intended base. Consider concurrency, transactio
 
 ## Working artifacts
 
-Keep Superpowers design specs in `docs/superpowers/specs/` and implementation plans in `docs/superpowers/plans/`, following the installed skills' naming and review requirements. Track these artifacts and allow scoped local commits required by an approved workflow. Other temporary reviews, QA drafts and walkthroughs remain inline or in ignored `.agent-work/`. Only approved reusable QA suites belong in `docs/09-quality/manual/`. Specs and plans describe intended work, not proof of implementation.
+Keep Superpowers design specs in `docs/superpowers/specs/` and implementation plans in `docs/superpowers/plans/`, following the installed skills' naming and review requirements. Track these artifacts and allow scoped local commits required by an approved workflow. Other temporary reviews, QA drafts and walkthroughs remain inline. Only approved reusable QA suites belong in `docs/09-quality/manual/`. Specs and plans describe intended work, not proof of implementation.
 
 Use the existing isolated workspace when present; otherwise follow Superpowers consent and native worktree preference. The manual fallback directory `.worktrees/` is ignored. Preserve unrelated work and use application-specific setup and baseline checks.
 

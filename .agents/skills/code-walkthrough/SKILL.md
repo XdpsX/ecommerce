@@ -12,4 +12,4 @@ Follow `AGENTS.md`. For impact assessment or dependency discovery rather than le
 3. Explain responsibilities, design patterns and trade-offs in plain language; distinguish actual behavior from inference.
 4. Give one realistic example and point to relevant tests and commands. State uncertainties and verification limits.
 
-Keep the explanation concise; do not dump source or invent behavior. Answer inline by default; write an ignored `.agent-work/implementations/<topic>.md` only when requested. Do not edit application code or perform Git mutations.
+Keep the explanation concise; do not dump source or invent behavior. Answer inline; create a separate document only when explicitly requested. Do not edit application code or perform Git mutations.

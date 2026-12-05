@@ -1,6 +1,6 @@
 # Documentation index
 
-Durable project documentation lives in `docs/`. Superpowers specs and plans are tracked under `superpowers/`; other temporary reviews and walkthroughs belong inline or in ignored `.agent-work/`.
+Durable project documentation lives in `docs/`. Superpowers specs and plans are tracked under `superpowers/`; other temporary reviews and walkthroughs belong inline.
 
 | Area | Purpose | Entry point |
 | --- | --- | --- |
