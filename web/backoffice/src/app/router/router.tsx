@@ -1,6 +1,7 @@
 import { BrandRoute } from './BrandRoutes'
 import { CategoryListRoute, CategoryStructureRoute } from './CategoryRoutes'
 import { NotFound, RouteError } from './RouteStates'
+import { ShopRoute } from './ShopRoutes'
 import {
   VariantOptionDetailRoute,
   VariantOptionListRoute,
@@ -13,6 +14,7 @@ import { LoginPage } from '@/features/auth/pages/LoginPage'
 import { validateBrandSearch } from '@/features/brands/model/brandSearch'
 import { validateCategorySearch } from '@/features/categories/model/categorySearch'
 import { HomePage } from '@/features/home/pages/HomePage'
+import { validateShopSearch } from '@/features/shops/model/shopSearch'
 import { validateVariantOptionSearch } from '@/features/variant-options/model/variantOptionSearch'
 import { getSafeReturnPath } from '@/shared/lib/returnPath'
 import {
@@ -86,6 +88,14 @@ const brandRoute = createRoute({
   component: BrandRoute,
 })
 
+const shopRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/platform/shops',
+  validateSearch: (search: Record<string, unknown>) =>
+    validateShopSearch(search),
+  component: ShopRoute,
+})
+
 const variantOptionListRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/variant-options',
@@ -107,6 +117,7 @@ const routeTree = rootRoute.addChildren([
   categoryListRoute,
   categoryStructureRoute,
   brandRoute,
+  shopRoute,
   variantOptionListRoute,
   variantOptionDetailRoute,
   loginRoute,
