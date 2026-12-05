@@ -413,6 +413,24 @@ class AuthorizationCodeFlowIT {
         HttpResponse<String> wrongAudience =
                 getWithBearer(baseUrl + "/api/admin/administrators", ecommerceOnly.getString("access_token"));
         assertThat(wrongAudience.statusCode()).isEqualTo(401);
+
+        Instant now = Instant.now();
+        SignedJWT missingDelegation = new SignedJWT(
+                new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(KEY_ID).build(),
+                new JWTClaimsSet.Builder()
+                        .issuer(ISSUER)
+                        .subject(administratorId.toString())
+                        .audience("identity-api")
+                        .issueTime(Date.from(now.minusSeconds(1)))
+                        .expirationTime(Date.from(now.plusSeconds(60)))
+                        .claim("scope", "openid")
+                        .claim("permissions", List.of("administrator:read"))
+                        .claim("roles", List.of("SUPER_ADMIN"))
+                        .build());
+        missingDelegation.sign(new RSASSASigner(SIGNING_KEY));
+        HttpResponse<String> scopeDenied =
+                getWithBearer(baseUrl + "/api/admin/administrators", missingDelegation.serialize());
+        assertThat(scopeDenied.statusCode()).isEqualTo(403);
     }
 
     @Test

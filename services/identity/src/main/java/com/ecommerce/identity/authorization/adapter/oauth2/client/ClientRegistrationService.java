@@ -128,6 +128,33 @@ public class ClientRegistrationService implements ClientRegistration {
     }
 
     @Transactional
+    public boolean addIdentityAdminScope(String clientId) {
+        String registeredClientId = jdbc.query(
+                "SELECT id FROM oauth2_registered_client WHERE client_id = ? FOR UPDATE",
+                result -> result.next() ? result.getString("id") : null,
+                clientId);
+        if (registeredClientId == null) {
+            throw new IllegalArgumentException("The named OAuth client does not exist.");
+        }
+        RegisteredClient client = clients.findByClientId(clientId);
+        if (client == null
+                || !client.getClientAuthenticationMethods().contains(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+                || !client.getAuthorizationGrantTypes().contains(AuthorizationGrantType.AUTHORIZATION_CODE)) {
+            throw new IllegalArgumentException(
+                    "The named client must be an existing confidential authorization-code client.");
+        }
+        if (client.getScopes().contains("identity.admin")) return false;
+        Set<String> updatedScopes = new java.util.TreeSet<>(client.getScopes());
+        updatedScopes.add("identity.admin");
+        jdbc.update(
+                "UPDATE oauth2_registered_client SET scopes = ? WHERE id = ?",
+                String.join(",", updatedScopes),
+                registeredClientId);
+        administrators.auditIdentityAdminScopeChange(clientId);
+        return true;
+    }
+
+    @Transactional
     public boolean addBffPostLogoutUri(String clientId) {
         String registeredClientId = jdbc.query(
                 "SELECT id FROM oauth2_registered_client WHERE client_id = ? FOR UPDATE",
