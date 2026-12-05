@@ -15,6 +15,7 @@ identity:
   issuer: ${IDENTITY_ISSUER:http://localhost:9000}
   jwk-set-uri: ${IDENTITY_JWK_SET_URI:http://localhost:9000/oauth2/jwks}
   audience: ${IDENTITY_AUDIENCE:ecommerce-api}
+  management-uri: ${IDENTITY_MANAGEMENT_URI:http://localhost:9000}
 category:
   max-depth: ${CATEGORY_MAX_DEPTH:3}
 

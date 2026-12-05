@@ -1,6 +1,7 @@
 package com.ecommerce.api.adapter.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -11,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
@@ -28,10 +30,12 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -48,6 +52,8 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -73,6 +79,11 @@ class ResourceServerSecurityIT {
 
     private static RSAKey signingKey;
     private static HttpServer jwksServer;
+    private static ExecutorService identityStubExecutor;
+    private static volatile String ownerResponseMode = "eligible";
+    private static volatile CountDownLatch ownerRequestsReached;
+    private static volatile CountDownLatch ownerRequestsRelease;
+    private static final AtomicInteger ownerVerificationRequests = new AtomicInteger();
 
     @Autowired
     MockMvc mvc;
@@ -83,9 +94,13 @@ class ResourceServerSecurityIT {
     @Autowired
     DataSource dataSource;
 
+    @Autowired
+    PlatformTransactionManager transactionManager;
+
     @AfterAll
     static void stopJwks() {
         jwksServer.stop(0);
+        if (identityStubExecutor != null) identityStubExecutor.shutdownNow();
     }
 
     @DynamicPropertySource
@@ -99,6 +114,17 @@ class ResourceServerSecurityIT {
                 "identity.jwk-set-uri",
                 () -> "http://127.0.0.1:" + jwksServer.getAddress().getPort() + "/jwks");
         registry.add("identity.audience", () -> "ecommerce-api");
+        registry.add(
+                "identity.management-uri",
+                () -> "http://127.0.0.1:" + jwksServer.getAddress().getPort());
+    }
+
+    @AfterEach
+    void resetOwnerVerifier() {
+        ownerResponseMode = "eligible";
+        ownerRequestsReached = null;
+        ownerRequestsRelease = null;
+        ownerVerificationRequests.set(0);
     }
 
     private static synchronized void startJwks() {
@@ -118,6 +144,89 @@ class ResourceServerSecurityIT {
                 exchange.getResponseBody().write(publicJwks);
                 exchange.close();
             });
+            identityStubExecutor = Executors.newCachedThreadPool(task -> {
+                Thread thread = new Thread(task, "ecommerce-identity-stub");
+                thread.setDaemon(true);
+                return thread;
+            });
+            jwksServer.setExecutor(identityStubExecutor);
+            jwksServer.createContext("/api/admin/administrators/", exchange -> {
+                ownerVerificationRequests.incrementAndGet();
+                CountDownLatch reached = ownerRequestsReached;
+                CountDownLatch release = ownerRequestsRelease;
+                if (reached != null) reached.countDown();
+                if (release != null) {
+                    try {
+                        release.await(10, TimeUnit.SECONDS);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                String id = exchange.getRequestURI()
+                        .getPath()
+                        .substring(exchange.getRequestURI().getPath().lastIndexOf('/') + 1);
+                if ("bodyStall".equals(ownerResponseMode)) {
+                    exchange.getResponseHeaders().add("Content-Type", "application/json");
+                    exchange.sendResponseHeaders(200, 0);
+                    try {
+                        exchange.getResponseBody().write(("{\"id\":\"" + id + "\"").getBytes(StandardCharsets.UTF_8));
+                        exchange.getResponseBody().flush();
+                        if (release != null) release.await(10, TimeUnit.SECONDS);
+                        exchange.getResponseBody()
+                                .write(",\"enabled\":true,\"roleCodes\":[\"SHOP_OWNER\"]}"
+                                        .getBytes(StandardCharsets.UTF_8));
+                    } catch (IOException ignored) {
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    } finally {
+                        exchange.close();
+                    }
+                    return;
+                }
+                int statusCode = 200;
+                byte[] body;
+                switch (ownerResponseMode) {
+                    case "missing" -> {
+                        statusCode = 404;
+                        body = "{}".getBytes(StandardCharsets.UTF_8);
+                    }
+                    case "unavailable" -> {
+                        statusCode = 503;
+                        body = "{}".getBytes(StandardCharsets.UTF_8);
+                    }
+                    case "malformed" -> body = "{".getBytes(StandardCharsets.UTF_8);
+                    case "oversized" -> body = " ".repeat(65 * 1024).getBytes(StandardCharsets.UTF_8);
+                    case "null" -> body = "null".getBytes(StandardCharsets.UTF_8);
+                    case "missingFields" ->
+                        body = ("{\"id\":\"" + id + "\",\"roleCodes\":[\"SHOP_OWNER\"]}")
+                                .getBytes(StandardCharsets.UTF_8);
+                    case "wrongId" ->
+                        body = ("{\"id\":\"" + UUID.randomUUID()
+                                        + "\",\"enabled\":true,\"roleCodes\":[\"SHOP_OWNER\"]}")
+                                .getBytes(StandardCharsets.UTF_8);
+                    case "unauthorized" -> {
+                        statusCode = 401;
+                        body = "{}".getBytes(StandardCharsets.UTF_8);
+                    }
+                    case "forbidden" -> {
+                        statusCode = 403;
+                        body = "{}".getBytes(StandardCharsets.UTF_8);
+                    }
+                    case "disabled" ->
+                        body = ("{\"id\":\"" + id + "\",\"enabled\":false,\"roleCodes\":[\"SHOP_OWNER\"]}")
+                                .getBytes(StandardCharsets.UTF_8);
+                    case "wrongRole" ->
+                        body = ("{\"id\":\"" + id + "\",\"enabled\":true,\"roleCodes\":[]}")
+                                .getBytes(StandardCharsets.UTF_8);
+                    default ->
+                        body = ("{\"id\":\"" + id + "\",\"enabled\":true,\"roleCodes\":[\"SHOP_OWNER\"]}")
+                                .getBytes(StandardCharsets.UTF_8);
+                }
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(statusCode, body.length);
+                exchange.getResponseBody().write(body);
+                exchange.close();
+            });
             jwksServer.start();
         } catch (Exception exception) {
             throw new IllegalStateException("Could not start the test JWKS endpoint.", exception);
@@ -132,6 +241,663 @@ class ResourceServerSecurityIT {
                                 "Bearer "
                                         + token(ISSUER, "ecommerce-api", List.of("test-probe:read"), "ecommerce.api")))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void shopRoutesVerifyDelegatedOwnersKeepOwnershipScopedAndReconcileLifecycle() throws Exception {
+        UUID actor = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
+        String delegated = "Bearer "
+                + token(
+                        ISSUER,
+                        List.of("ecommerce-api", "identity-api"),
+                        List.of("shop-admin:read", "shop-admin:write", "administrator:read"),
+                        "ecommerce.api identity.admin",
+                        actor.toString());
+        String registryRead = "Bearer " + token(ISSUER, "ecommerce-api", List.of("shop-admin:read"), "ecommerce.api");
+        String ownerRead =
+                "Bearer " + token(ISSUER, "ecommerce-api", List.of("shop:read"), "ecommerce.api", owner.toString());
+        String otherOwnerRead = "Bearer "
+                + token(
+                        ISSUER,
+                        "ecommerce-api",
+                        List.of("shop:read"),
+                        "ecommerce.api",
+                        UUID.randomUUID().toString());
+        String slug = "shop-it-" + UUID.randomUUID();
+
+        mvc.perform(post("/api/admin/shops")
+                        .header(
+                                "Authorization",
+                                "Bearer "
+                                        + token(ISSUER, "ecommerce-api", List.of("shop-admin:write"), "ecommerce.api"))
+                        .contentType("application/json")
+                        .content(shopRequest(owner, slug)))
+                .andExpect(status().isForbidden());
+        long beforeMissingReadPermission = ownerVerificationRequests.get();
+        String missingIdentityRead = "Bearer "
+                + token(
+                        ISSUER,
+                        List.of("ecommerce-api", "identity-api"),
+                        List.of("shop-admin:write"),
+                        "ecommerce.api identity.admin",
+                        actor.toString());
+        mvc.perform(post("/api/admin/shops")
+                        .header("Authorization", missingIdentityRead)
+                        .contentType("application/json")
+                        .content(shopRequest(owner, slug + "-missing-read")))
+                .andExpect(status().isForbidden());
+        assertThat(ownerVerificationRequests.get()).isEqualTo(beforeMissingReadPermission);
+        mvc.perform(get("/api/admin/shops").header("Authorization", registryRead))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"));
+
+        for (String mode : List.of("missing", "disabled", "wrongRole")) {
+            ownerResponseMode = mode;
+            UUID ineligible = UUID.randomUUID();
+            String ineligibleSlug = slug + "-" + mode.toLowerCase(java.util.Locale.ROOT);
+            mvc.perform(post("/api/admin/shops")
+                            .header("Authorization", delegated)
+                            .contentType("application/json")
+                            .content(shopRequest(ineligible, ineligibleSlug)))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("SHOP_OWNER_NOT_ELIGIBLE"));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM shops WHERE slug = ?", Long.class, ineligibleSlug))
+                    .isZero();
+        }
+        for (String mode : List.of("unavailable", "malformed", "oversized", "null", "missingFields", "wrongId")) {
+            ownerResponseMode = mode;
+            String unavailableSlug = slug + "-" + mode.toLowerCase(java.util.Locale.ROOT);
+            mvc.perform(post("/api/admin/shops")
+                            .header("Authorization", delegated)
+                            .contentType("application/json")
+                            .content(shopRequest(owner, unavailableSlug)))
+                    .andExpect(result -> assertThat(result.getResponse().getStatus())
+                            .as("owner response mode " + mode)
+                            .isEqualTo(503))
+                    .andExpect(jsonPath("$.code").value("SHOP_OWNER_VERIFICATION_UNAVAILABLE"));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM shops WHERE slug = ?", Long.class, unavailableSlug))
+                    .isZero();
+        }
+        for (var rejectedDelegation : List.of(
+                new Object[] {"unauthorized", 401, "UNAUTHENTICATED", "Bearer"},
+                new Object[] {"forbidden", 403, "FORBIDDEN", "Bearer error=\"insufficient_scope\""})) {
+            String mode = (String) rejectedDelegation[0];
+            int expectedStatus = (int) rejectedDelegation[1];
+            String expectedCode = (String) rejectedDelegation[2];
+            String expectedChallenge = (String) rejectedDelegation[3];
+            ownerResponseMode = mode;
+            String rejectedSlug = slug + "-" + mode;
+            mvc.perform(post("/api/admin/shops")
+                            .header("Authorization", delegated)
+                            .contentType("application/json")
+                            .content(shopRequest(owner, rejectedSlug)))
+                    .andExpect(status().is(expectedStatus))
+                    .andExpect(jsonPath("$.code").value(expectedCode))
+                    .andExpect(header().string("WWW-Authenticate", expectedChallenge));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM shops WHERE slug = ?", Long.class, rejectedSlug))
+                    .isZero();
+        }
+
+        ownerResponseMode = "eligible";
+        var created = mvc.perform(post("/api/admin/shops")
+                        .header("Authorization", delegated)
+                        .contentType("application/json")
+                        .content(shopRequest(owner, slug)))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.ownerId").value(owner.toString()))
+                .andExpect(jsonPath("$.currency").value("VND"))
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.visibility").value("PRIVATE"))
+                .andExpect(jsonPath("$.version").value(0))
+                .andReturn();
+        String id = jsonValue(created, "$.id");
+        long verificationCalls = ownerVerificationRequests.get();
+        mvc.perform(get("/api/shops").header("Authorization", ownerRead))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(id));
+        mvc.perform(get("/api/shops/{id}/access", id).header("Authorization", ownerRead))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+        mvc.perform(get("/api/shops/{id}/access", id).header("Authorization", otherOwnerRead))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("SHOP_NOT_FOUND"));
+        assertThat(ownerVerificationRequests.get()).isEqualTo(verificationCalls);
+
+        mvc.perform(put("/api/admin/shops/{id}", id)
+                        .header("Authorization", delegated)
+                        .contentType("application/json")
+                        .content("{\"name\":\"Load Test Shop\",\"slug\":\"" + slug
+                                + "\",\"description\":null,\"visibility\":\"PRIVATE\",\"expectedVersion\":0}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(0));
+        assertThat(jdbc.queryForObject(
+                        "SELECT updated_at = created_at FROM shops WHERE id = ?", Boolean.class, UUID.fromString(id)))
+                .isTrue();
+        mvc.perform(put("/api/admin/shops/{id}", id)
+                        .header("Authorization", delegated)
+                        .contentType("application/json")
+                        .content("{\"name\":\"Changed Shop\",\"slug\":\"" + slug
+                                + "\",\"description\":null,\"visibility\":\"PUBLIC\",\"expectedVersion\":0}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1));
+
+        ownerResponseMode = "unavailable";
+        mvc.perform(post("/api/admin/shops/{id}/activate", id)
+                        .header("Authorization", delegated)
+                        .contentType("application/json")
+                        .content("{\"expectedVersion\":1}"))
+                .andExpect(status().isServiceUnavailable());
+        assertThat(jdbc.queryForObject("SELECT status FROM shops WHERE id = ?", String.class, UUID.fromString(id)))
+                .isEqualTo("PENDING");
+        ownerResponseMode = "eligible";
+        mvc.perform(post("/api/admin/shops/{id}/activate", id)
+                        .header("Authorization", delegated)
+                        .contentType("application/json")
+                        .content("{\"expectedVersion\":1}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.visibility").value("PUBLIC"))
+                .andExpect(jsonPath("$.version").value(2));
+        mvc.perform(post("/api/admin/shops/{id}/activate", id)
+                        .header("Authorization", delegated)
+                        .contentType("application/json")
+                        .content("{\"expectedVersion\":2}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SHOP_STATE_CONFLICT"));
+    }
+
+    @Test
+    void shopSearchUsesPostgresCasefoldAndOwnerCountsStayScopedAcrossMultipleShops() throws Exception {
+        UUID actor = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
+        UUID stranger = UUID.randomUUID();
+        String delegated = "Bearer "
+                + token(
+                        ISSUER,
+                        List.of("ecommerce-api", "identity-api"),
+                        List.of("shop-admin:write", "shop-admin:read", "administrator:read"),
+                        "ecommerce.api identity.admin",
+                        actor.toString());
+        String registryRead = "Bearer " + token(ISSUER, "ecommerce-api", List.of("shop-admin:read"), "ecommerce.api");
+        String ownerRead =
+                "Bearer " + token(ISSUER, "ecommerce-api", List.of("shop:read"), "ecommerce.api", owner.toString());
+        String strangerRead =
+                "Bearer " + token(ISSUER, "ecommerce-api", List.of("shop:read"), "ecommerce.api", stranger.toString());
+        String ownerSlug = "multi-owner-" + UUID.randomUUID();
+
+        String firstId = createShop(delegated, owner, "Multi owner first", ownerSlug + "-one");
+        String secondId = createShop(delegated, owner, "Multi owner second", ownerSlug + "-two");
+        mvc.perform(get("/api/shops")
+                        .queryParam("page", "0")
+                        .queryParam("size", "1")
+                        .header("Authorization", ownerRead))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.content.length()").value(1));
+        mvc.perform(get("/api/shops").header("Authorization", strangerRead))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.content").isEmpty());
+
+        String unauthorizedOwner =
+                "Bearer " + token(ISSUER, "ecommerce-api", List.of(), "ecommerce.api", owner.toString());
+        mvc.perform(get("/api/shops").header("Authorization", unauthorizedOwner))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/shops")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/shops/{id}/access", firstId).header("Authorization", ownerRead))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/shops/{id}/access", firstId).header("Authorization", strangerRead))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/shops/{id}/access", UUID.randomUUID()).header("Authorization", ownerRead))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/shops/{id}/access", firstId)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/shops/{id}/access", firstId).header("Authorization", unauthorizedOwner))
+                .andExpect(status().isForbidden());
+
+        UUID searchOwner = UUID.randomUUID();
+        String unicodeSlug = "slug-" + UUID.randomUUID();
+        String unicodeId = createShop(delegated, searchOwner, "Straße " + unicodeSlug, unicodeSlug);
+        for (String query : List.of("Straße " + unicodeSlug, "STRASSE " + unicodeSlug)) {
+            mvc.perform(get("/api/admin/shops").queryParam("q", query).header("Authorization", registryRead))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalElements").value(1))
+                    .andExpect(jsonPath("$.content[0].id").value(unicodeId));
+        }
+
+        String accentToken = UUID.randomUUID().toString();
+        String accentName = "Café " + accentToken;
+        String accentSlug = "slug-" + UUID.randomUUID();
+        String accentId = createShop(delegated, searchOwner, accentName, accentSlug);
+        for (String query : List.of("Café " + accentToken, "Cafe\u0301 " + accentToken, "CAFÉ " + accentToken)) {
+            mvc.perform(get("/api/admin/shops").queryParam("q", query).header("Authorization", registryRead))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalElements").value(1))
+                    .andExpect(jsonPath("$.content[0].id").value(accentId));
+        }
+        mvc.perform(get("/api/admin/shops")
+                        .queryParam("q", "Cafe " + accentToken)
+                        .header("Authorization", registryRead))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+        assertThat(secondId).isNotEqualTo(firstId);
+    }
+
+    @Test
+    void shopSqlGuardRejectsIdentityChangesAndRollsBackEarlierAllowedUpdates() throws Exception {
+        UUID actor = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
+        UUID otherOwner = UUID.randomUUID();
+        String delegated = "Bearer "
+                + token(
+                        ISSUER,
+                        List.of("ecommerce-api", "identity-api"),
+                        List.of("shop-admin:write", "administrator:read"),
+                        "ecommerce.api identity.admin",
+                        actor.toString());
+        UUID id = UUID.fromString(createShop(delegated, owner, "Immutable fixture", "immutable-" + UUID.randomUUID()));
+
+        assertThatThrownBy(() -> jdbc.update("UPDATE shops SET id = ? WHERE id = ?", UUID.randomUUID(), id))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        assertThatThrownBy(() -> jdbc.update("UPDATE shops SET owner_id = ? WHERE id = ?", otherOwner, id))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        assertThatThrownBy(() -> jdbc.update("UPDATE shops SET currency = 'USD' WHERE id = ?", id))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        assertThatThrownBy(() ->
+                        jdbc.update("UPDATE shops SET created_at = created_at + INTERVAL '1 second' WHERE id = ?", id))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        assertThatThrownBy(() -> jdbc.update("UPDATE shops SET created_by = ? WHERE id = ?", UUID.randomUUID(), id))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+
+        jdbc.update(
+                "UPDATE shops SET id = id, owner_id = owner_id, currency = currency, created_at = created_at, created_by = created_by WHERE id = ?",
+                id);
+        jdbc.update("UPDATE shops SET name = 'Allowed SQL update' WHERE id = ?", id);
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        assertThatThrownBy(() -> transaction.execute(status -> {
+                    jdbc.update("UPDATE shops SET name = 'Must be rolled back' WHERE id = ?", id);
+                    jdbc.update("UPDATE shops SET owner_id = ? WHERE id = ?", otherOwner, id);
+                    return null;
+                }))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        assertThat(jdbc.queryForObject("SELECT name FROM shops WHERE id = ?", String.class, id))
+                .isEqualTo("Allowed SQL update");
+    }
+
+    @Test
+    void concurrentCreateSlugRaceHasExactlyOneWinner() throws Exception {
+        int concurrent = 2;
+        UUID actor = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
+        String write = "Bearer "
+                + token(
+                        ISSUER,
+                        List.of("ecommerce-api", "identity-api"),
+                        List.of("shop-admin:write", "administrator:read"),
+                        "ecommerce.api identity.admin",
+                        actor.toString());
+        String slug = "slug-race-" + UUID.randomUUID();
+        ownerVerificationRequests.set(0);
+        ownerRequestsReached = new CountDownLatch(concurrent);
+        ownerRequestsRelease = new CountDownLatch(1);
+        ExecutorService callers = Executors.newFixedThreadPool(concurrent);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<java.util.concurrent.Future<Integer>> results = new java.util.ArrayList<>();
+            for (int index = 0; index < concurrent; index++) {
+                results.add(callers.submit(() -> {
+                    start.await();
+
+                    return mvc.perform(post("/api/admin/shops")
+                                    .header("Authorization", write)
+                                    .contentType("application/json")
+                                    .content(shopRequest(owner, slug)))
+                            .andReturn()
+                            .getResponse()
+                            .getStatus();
+                }));
+            }
+            start.countDown();
+            assertThat(ownerRequestsReached.await(3, TimeUnit.SECONDS)).isTrue();
+            assertThat(ownerVerificationRequests.get()).isEqualTo(concurrent);
+            ownerRequestsRelease.countDown();
+            assertThat(results.stream()
+                            .map(future -> {
+                                try {
+                                    return future.get(5, TimeUnit.SECONDS);
+                                } catch (Exception exception) {
+                                    throw new AssertionError(exception);
+                                }
+                            })
+                            .toList())
+                    .containsExactlyInAnyOrder(201, 409);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM shops WHERE slug = ?", Long.class, slug))
+                    .isEqualTo(1);
+        } finally {
+            ownerRequestsRelease.countDown();
+            callers.shutdownNow();
+        }
+    }
+
+    @Test
+    void noOpUpdateQueuedBehindAConcurrentChangeConflictsOnItsOldVersion() throws Exception {
+        UUID actor = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
+        String write = "Bearer "
+                + token(
+                        ISSUER,
+                        List.of("ecommerce-api", "identity-api"),
+                        List.of("shop-admin:write", "administrator:read"),
+                        "ecommerce.api identity.admin",
+                        actor.toString());
+        String slug = "race-" + UUID.randomUUID();
+        String id = createShop(write, owner, "Race original", slug);
+        ExecutorService callers = Executors.newFixedThreadPool(2);
+        try (Connection lock = dataSource.getConnection()) {
+            lock.setAutoCommit(false);
+            try (PreparedStatement statement = lock.prepareStatement("SELECT id FROM shops WHERE id = ? FOR UPDATE")) {
+                statement.setObject(1, UUID.fromString(id));
+                try (ResultSet ignored = statement.executeQuery()) {
+                    assertThat(ignored.next()).isTrue();
+                }
+            }
+            var realUpdate = callers.submit(() -> mvc.perform(put("/api/admin/shops/{id}", id)
+                            .header("Authorization", write)
+                            .contentType("application/json")
+                            .content("{\"name\":\"Race changed\",\"slug\":\"" + slug
+                                    + "\",\"description\":null,\"visibility\":\"PRIVATE\",\"expectedVersion\":0}"))
+                    .andReturn()
+                    .getResponse()
+                    .getStatus());
+            awaitShopLockWaiters(1);
+            var noOp = callers.submit(() -> mvc.perform(put("/api/admin/shops/{id}", id)
+                            .header("Authorization", write)
+                            .contentType("application/json")
+                            .content("{\"name\":\"Race original\",\"slug\":\"" + slug
+                                    + "\",\"description\":null,\"visibility\":\"PRIVATE\",\"expectedVersion\":0}"))
+                    .andReturn()
+                    .getResponse()
+                    .getStatus());
+            awaitShopLockWaiters(2);
+            lock.commit();
+
+            assertThat(realUpdate.get(5, TimeUnit.SECONDS)).isEqualTo(200);
+            assertThat(noOp.get(5, TimeUnit.SECONDS)).isEqualTo(409);
+        } finally {
+            callers.shutdownNow();
+        }
+        assertThat(jdbc.queryForObject("SELECT name FROM shops WHERE id = ?", String.class, UUID.fromString(id)))
+                .isEqualTo("Race changed");
+        assertThat(jdbc.queryForObject("SELECT version FROM shops WHERE id = ?", Long.class, UUID.fromString(id)))
+                .isEqualTo(1L);
+    }
+
+    private void awaitShopLockWaiters(int minimum) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            Integer waiters = jdbc.queryForObject(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                            + "AND wait_event_type = 'Lock' AND query LIKE '%FROM shops WHERE id = %'",
+                    Integer.class);
+            if (waiters != null && waiters >= minimum) return;
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+        }
+        throw new AssertionError("Shop update requests did not reach the PostgreSQL row lock.");
+    }
+
+    private String createShop(String authorization, UUID owner, String name, String slug) throws Exception {
+        var created = mvc.perform(post("/api/admin/shops")
+                        .header("Authorization", authorization)
+                        .contentType("application/json")
+                        .content("{\"ownerId\":\"" + owner + "\",\"name\":\"" + name + "\",\"slug\":\"" + slug + "\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return jsonValue(created, "$.id");
+    }
+
+    @Test
+    void shopOwnerVerificationAdmissionIsBoundedAndDoesNotHoldDatabaseConnections() throws Exception {
+        int concurrent = 16;
+        UUID actor = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
+        String write = "Bearer "
+                + token(
+                        ISSUER,
+                        List.of("ecommerce-api", "identity-api"),
+                        List.of("shop-admin:write", "administrator:read"),
+                        "ecommerce.api identity.admin",
+                        actor.toString());
+        ExecutorService callers = Executors.newFixedThreadPool(concurrent + 1);
+        CountDownLatch start = new CountDownLatch(1);
+        List<java.util.concurrent.Future<Integer>> results = new java.util.ArrayList<>();
+        try {
+            List<String> pendingShopIds = new java.util.ArrayList<>();
+            for (int index = 0; index < concurrent / 2; index++) {
+                pendingShopIds.add(createShop(
+                        write, owner, "Pending activation fixture " + index, "shop-activate-" + UUID.randomUUID()));
+            }
+            ownerVerificationRequests.set(0);
+            ownerRequestsReached = new CountDownLatch(concurrent);
+            ownerRequestsRelease = new CountDownLatch(1);
+            for (int index = 0; index < concurrent; index++) {
+                int requestIndex = index;
+                String slug = "shop-load-" + UUID.randomUUID();
+                results.add(callers.submit(() -> {
+                    start.await();
+                    int code = requestIndex < concurrent / 2
+                            ? mvc.perform(post("/api/admin/shops")
+                                            .header("Authorization", write)
+                                            .contentType("application/json")
+                                            .content(shopRequest(owner, slug)))
+                                    .andReturn()
+                                    .getResponse()
+                                    .getStatus()
+                            : mvc.perform(post(
+                                                    "/api/admin/shops/{id}/activate",
+                                                    pendingShopIds.get(requestIndex - concurrent / 2))
+                                            .header("Authorization", write)
+                                            .contentType("application/json")
+                                            .content("{\"expectedVersion\":0}"))
+                                    .andReturn()
+                                    .getResponse()
+                                    .getStatus();
+                    return code;
+                }));
+            }
+            start.countDown();
+            assertThat(ownerRequestsReached.await(4, TimeUnit.SECONDS)).isTrue();
+            assertThat(ownerVerificationRequests.get()).isEqualTo(concurrent);
+            mvc.perform(post("/api/admin/shops")
+                            .header("Authorization", write)
+                            .contentType("application/json")
+                            .content(shopRequest(owner, "shop-overflow-" + UUID.randomUUID())))
+                    .andExpect(status().isServiceUnavailable());
+            assertThat(dataSource
+                            .unwrap(com.zaxxer.hikari.HikariDataSource.class)
+                            .getHikariPoolMXBean()
+                            .getActiveConnections())
+                    .isZero();
+            String read = "Bearer " + token(ISSUER, "ecommerce-api", List.of("shop-admin:read"), "ecommerce.api");
+            mvc.perform(get("/api/admin/shops").header("Authorization", read)).andExpect(status().isOk());
+            mvc.perform(get("/api/admin/categories")
+                            .header(
+                                    "Authorization",
+                                    "Bearer "
+                                            + token(
+                                                    ISSUER,
+                                                    "ecommerce-api",
+                                                    List.of("category:read"),
+                                                    "ecommerce.api")))
+                    .andExpect(status().isOk());
+            mvc.perform(get("/api/admin/brands")
+                            .header(
+                                    "Authorization",
+                                    "Bearer " + token(ISSUER, "ecommerce-api", List.of("brand:read"), "ecommerce.api")))
+                    .andExpect(status().isOk());
+            mvc.perform(get("/api/admin/variant-options")
+                            .header(
+                                    "Authorization",
+                                    "Bearer "
+                                            + token(
+                                                    ISSUER,
+                                                    "ecommerce-api",
+                                                    List.of("variant-option:read"),
+                                                    "ecommerce.api")))
+                    .andExpect(status().isOk());
+            ownerRequestsRelease.countDown();
+            List<Integer> outcomeStatuses = results.stream()
+                    .map(future -> {
+                        try {
+                            return future.get(5, TimeUnit.SECONDS);
+                        } catch (Exception exception) {
+                            throw new AssertionError(exception);
+                        }
+                    })
+                    .toList();
+            assertThat(outcomeStatuses.stream()
+                            .filter(statusCode -> statusCode == 201)
+                            .count())
+                    .as("mixed create and activation responses " + outcomeStatuses)
+                    .isEqualTo(concurrent / 2);
+            assertThat(outcomeStatuses.stream()
+                            .filter(statusCode -> statusCode == 200)
+                            .count())
+                    .isEqualTo(concurrent / 2);
+            assertThat(outcomeStatuses).doesNotContain(503);
+        } finally {
+            ownerRequestsRelease.countDown();
+            callers.shutdownNow();
+        }
+    }
+
+    @Test
+    void ownerVerificationTimeoutMakesNoWriteAndTheBudgetRecoversWithoutRestart() throws Exception {
+        UUID actor = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
+        String write = "Bearer "
+                + token(
+                        ISSUER,
+                        List.of("ecommerce-api", "identity-api"),
+                        List.of("shop-admin:write", "administrator:read"),
+                        "ecommerce.api identity.admin",
+                        actor.toString());
+        CountDownLatch reached = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ownerRequestsReached = reached;
+        ownerRequestsRelease = release;
+        String timeoutSlug = "shop-timeout-" + UUID.randomUUID();
+        ExecutorService caller = Executors.newSingleThreadExecutor();
+        try {
+            var timedOut = caller.submit(() -> mvc.perform(post("/api/admin/shops")
+                            .header("Authorization", write)
+                            .contentType("application/json")
+                            .content(shopRequest(owner, timeoutSlug)))
+                    .andReturn()
+                    .getResponse()
+                    .getStatus());
+            assertThat(reached.await(2, TimeUnit.SECONDS)).isTrue();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM shops WHERE slug = ?", Long.class, timeoutSlug))
+                    .isZero();
+            assertThat(timedOut.get(7, TimeUnit.SECONDS)).isEqualTo(503);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM shops WHERE slug = ?", Long.class, timeoutSlug))
+                    .isZero();
+            release.countDown();
+            ownerRequestsRelease = null;
+            ownerRequestsReached = null;
+            String recoveredSlug = "shop-recovered-" + UUID.randomUUID();
+            mvc.perform(post("/api/admin/shops")
+                            .header("Authorization", write)
+                            .contentType("application/json")
+                            .content(shopRequest(owner, recoveredSlug)))
+                    .andExpect(status().isCreated());
+        } finally {
+            release.countDown();
+            caller.shutdownNow();
+        }
+    }
+
+    @Test
+    void stalledIdentityBodiesDoNotWriteCreateOrActivationAndBothRecover() throws Exception {
+        UUID actor = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
+        String write = "Bearer "
+                + token(
+                        ISSUER,
+                        List.of("ecommerce-api", "identity-api"),
+                        List.of("shop-admin:write", "administrator:read"),
+                        "ecommerce.api identity.admin",
+                        actor.toString());
+        ownerResponseMode = "bodyStall";
+        CountDownLatch createReached = new CountDownLatch(1);
+        CountDownLatch createRelease = new CountDownLatch(1);
+        ownerRequestsReached = createReached;
+        ownerRequestsRelease = createRelease;
+        String stalledSlug = "shop-body-stall-" + UUID.randomUUID();
+        ExecutorService caller = Executors.newSingleThreadExecutor();
+        String pendingId = null;
+        try {
+            var create = caller.submit(() -> mvc.perform(post("/api/admin/shops")
+                            .header("Authorization", write)
+                            .contentType("application/json")
+                            .content(shopRequest(owner, stalledSlug)))
+                    .andReturn()
+                    .getResponse()
+                    .getStatus());
+            assertThat(createReached.await(2, TimeUnit.SECONDS)).isTrue();
+            assertThat(create.get(7, TimeUnit.SECONDS)).isEqualTo(503);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM shops WHERE slug = ?", Long.class, stalledSlug))
+                    .isZero();
+        } finally {
+            createRelease.countDown();
+            caller.shutdownNow();
+        }
+
+        ownerResponseMode = "eligible";
+        ownerRequestsReached = null;
+        ownerRequestsRelease = null;
+        pendingId = createShop(write, owner, "Body stall activation", "activate-stall-" + UUID.randomUUID());
+        ownerResponseMode = "bodyStall";
+        CountDownLatch activateReached = new CountDownLatch(1);
+        CountDownLatch activateRelease = new CountDownLatch(1);
+        ownerRequestsReached = activateReached;
+        ownerRequestsRelease = activateRelease;
+        ExecutorService activateCaller = Executors.newSingleThreadExecutor();
+        try {
+            String activationId = pendingId;
+            var activate = activateCaller.submit(() -> mvc.perform(post("/api/admin/shops/{id}/activate", activationId)
+                            .header("Authorization", write)
+                            .contentType("application/json")
+                            .content("{\"expectedVersion\":0}"))
+                    .andReturn()
+                    .getResponse()
+                    .getStatus());
+            assertThat(activateReached.await(2, TimeUnit.SECONDS)).isTrue();
+            assertThat(activate.get(7, TimeUnit.SECONDS)).isEqualTo(503);
+            assertThat(jdbc.queryForObject(
+                            "SELECT status FROM shops WHERE id = ?", String.class, UUID.fromString(pendingId)))
+                    .isEqualTo("PENDING");
+            assertThat(jdbc.queryForObject(
+                            "SELECT version FROM shops WHERE id = ?", Long.class, UUID.fromString(pendingId)))
+                    .isZero();
+        } finally {
+            activateRelease.countDown();
+            activateCaller.shutdownNow();
+            ownerResponseMode = "eligible";
+            ownerRequestsReached = null;
+            ownerRequestsRelease = null;
+        }
+        mvc.perform(post("/api/admin/shops/{id}/activate", pendingId)
+                        .header("Authorization", write)
+                        .contentType("application/json")
+                        .content("{\"expectedVersion\":0}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+    }
+
+    private static String shopRequest(UUID owner, String slug) {
+        return "{\"ownerId\":\"" + owner + "\",\"name\":\"Load Test Shop\",\"slug\":\"" + slug + "\"}";
     }
 
     @Test
@@ -1104,12 +1870,17 @@ class ResourceServerSecurityIT {
     }
 
     private String token(String issuer, String audience, List<String> permissions, String scope, String subject) {
+        return token(issuer, List.of(audience), permissions, scope, subject);
+    }
+
+    private String token(
+            String issuer, List<String> audiences, List<String> permissions, String scope, String subject) {
         JwtEncoder encoder = new NimbusJwtEncoder(new ImmutableJWKSet<SecurityContext>(new JWKSet(signingKey)));
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(issuer)
                 .subject(subject)
-                .audience(List.of(audience))
+                .audience(audiences)
                 .issuedAt(now)
                 .expiresAt(now.plusSeconds(300))
                 .claim("scope", scope)

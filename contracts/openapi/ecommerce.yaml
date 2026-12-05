@@ -2,10 +2,136 @@ openapi: 3.1.0
 info:
   title: Ecommerce API
   version: 1.0.0
-  description: Administrator category, Brand and Variant Option management. Media asset IDs are independent references and can become unavailable.
+  description: Administrator Category, Brand, Variant Option and Shop management. Shop ownership is verified by Identity; Media asset IDs are independent references.
 servers:
   - url: /api/admin
 paths:
+  /admin/shops:
+    servers: [{ url: /api }]
+    get:
+      operationId: listShops
+      description: Requires shop-admin:read. q is literal case-insensitive text matching name or slug. Registry reads are not cacheable.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/ShopStatus' } }
+        - { name: visibility, in: query, schema: { $ref: '#/components/schemas/Visibility' } }
+        - { name: sortBy, in: query, schema: { type: string, enum: [name, createdAt, updatedAt], default: createdAt } }
+        - { name: sortDirection, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
+      responses:
+        '200':
+          description: Paged Shop registry.
+          headers: { Cache-Control: { schema: { type: string, const: no-store } } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ShopPage' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+    post:
+      operationId: createShop
+      description: Requires shop-admin:write, identity.admin scope and identity-api audience. Owner must be verified as enabled with SHOP_OWNER. Identity authentication rejection remains 401 and delegation authorization rejection remains 403; neither writes a Shop. Dependency/protocol failures return 503. Creation is always PENDING/PRIVATE and currency VND.
+      security: [{ ecommerceOAuth: [ecommerce.api, identity.admin] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateShop' } } }
+      responses:
+        '201':
+          description: Created pending private Shop.
+          headers:
+            Location: { schema: { type: string, format: uri-reference } }
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/Shop' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /admin/shops/{id}:
+    servers: [{ url: /api }]
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getShop
+      description: Requires shop-admin:read.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      responses:
+        '200': { description: Canonical Shop., content: { application/json: { schema: { $ref: '#/components/schemas/Shop' } } } }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+    put:
+      operationId: updateShop
+      description: Requires shop-admin:write. Owner, currency, status, ID and audit fields are immutable. Metadata edits never activate.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UpdateShop' } } }
+      responses:
+        '200': { description: Updated canonical Shop., content: { application/json: { schema: { $ref: '#/components/schemas/Shop' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+  /admin/shops/{id}/activate:
+    servers: [{ url: /api }]
+    post:
+      operationId: activateShop
+      description: Requires shop-admin:write, identity.admin scope and identity-api audience. Rechecks Owner eligibility and expected version before activation. Identity authentication rejection remains 401 and delegation authorization rejection remains 403; neither changes the Shop. Dependency/protocol failures return 503.
+      security: [{ ecommerceOAuth: [ecommerce.api, identity.admin] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ActivateShop' } } }
+      responses:
+        '200': { description: Activated canonical Shop., content: { application/json: { schema: { $ref: '#/components/schemas/Shop' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+  /shops:
+    servers: [{ url: /api }]
+    get:
+      operationId: listOwnedShops
+      description: Requires shop:read. Returns every Shop currently owned by the validated subject, including PENDING/PRIVATE.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Owner-scoped Shop page., content: { application/json: { schema: { $ref: '#/components/schemas/ShopPage' } } } }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+  /shops/{id}:
+    servers: [{ url: /api }]
+    get:
+      operationId: getOwnedShop
+      description: Requires shop:read and current ownership; inaccessible and absent resources are indistinguishable.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Owned Shop., content: { application/json: { schema: { $ref: '#/components/schemas/Shop' } } } }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+  /shops/{id}/access:
+    servers: [{ url: /api }]
+    get:
+      operationId: checkShopAccess
+      description: Requires shop:read and current ownership. Returns no Shop metadata or body and makes no remote calls.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '204': { description: Current subject owns this Shop. No response body. }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
   /brands:
     get:
       operationId: listBrands
@@ -496,6 +622,59 @@ components:
           tokenUrl: http://localhost:9000/oauth2/token
           scopes: { ecommerce.api: Ecommerce API access }
   schemas:
+    ShopStatus: { type: string, enum: [PENDING, ACTIVE] }
+    CreateShop:
+      type: object
+      required: [ownerId, name, slug]
+      additionalProperties: false
+      properties:
+        ownerId: { type: string, format: uuid, description: Existing enabled Identity account with SHOP_OWNER; verified independently by Ecommerce. }
+        name: { type: string, minLength: 1, maxLength: 100, description: Trimmed and NFC-normalized Unicode display name. }
+        slug: { type: string, minLength: 1, maxLength: 100, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', description: Explicit editable globally unique slug; never generated by the backend. }
+        description: { type: [string, 'null'], maxLength: 4000 }
+        currency: { type: string, enum: [VND], default: VND }
+    UpdateShop:
+      type: object
+      required: [name, slug, visibility, expectedVersion]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        slug: { type: string, minLength: 1, maxLength: 100, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+        description: { type: [string, 'null'], maxLength: 4000 }
+        visibility: { $ref: '#/components/schemas/Visibility' }
+        expectedVersion: { type: integer, minimum: 0 }
+    ActivateShop:
+      type: object
+      required: [expectedVersion]
+      additionalProperties: false
+      properties:
+        expectedVersion: { type: integer, minimum: 0 }
+    Shop:
+      type: object
+      required: [id, ownerId, name, slug, description, currency, status, visibility, version, createdAt, createdBy, updatedAt, updatedBy]
+      properties:
+        id: { type: string, format: uuid }
+        ownerId: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        description: { type: [string, 'null'] }
+        currency: { type: string, enum: [VND] }
+        status: { $ref: '#/components/schemas/ShopStatus' }
+        visibility: { $ref: '#/components/schemas/Visibility' }
+        version: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string, format: uuid }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string, format: uuid }
+    ShopPage:
+      type: object
+      required: [content, totalElements, totalPages, number, size]
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/Shop' } }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+        number: { type: integer }
+        size: { type: integer }
     CanonicalVariantCode:
       type: string
       minLength: 1

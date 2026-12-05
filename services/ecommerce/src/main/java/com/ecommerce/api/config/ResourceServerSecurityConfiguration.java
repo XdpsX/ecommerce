@@ -195,6 +195,21 @@ public class ResourceServerSecurityConfiguration {
                 .access(ecommercePermission("variant-option:write"));
     }
 
+    @Bean
+    Customizer<AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry>
+            shopAuthorizationRules() {
+        return rules -> rules.requestMatchers(HttpMethod.GET, "/api/admin/shops", "/api/admin/shops/**")
+                .access(ecommercePermission("shop-admin:read"))
+                .requestMatchers(HttpMethod.POST, "/api/admin/shops")
+                .access(shopDelegationPermission())
+                .requestMatchers(HttpMethod.PUT, "/api/admin/shops/*")
+                .access(ecommercePermission("shop-admin:write"))
+                .requestMatchers(HttpMethod.POST, "/api/admin/shops/*/activate")
+                .access(shopDelegationPermission())
+                .requestMatchers(HttpMethod.GET, "/api/shops", "/api/shops/**")
+                .access(ecommercePermission("shop:read"));
+    }
+
     private AuthorizationManager<RequestAuthorizationContext> ecommercePermission(String permission) {
         return (authentication, context) -> {
             var authorities = authentication.get().getAuthorities();
@@ -203,6 +218,25 @@ public class ResourceServerSecurityConfiguration {
             boolean hasPermission =
                     authorities.stream().map(GrantedAuthority::getAuthority).anyMatch(("PERM_" + permission)::equals);
             return new AuthorizationDecision(hasScope && hasPermission);
+        };
+    }
+
+    private AuthorizationManager<RequestAuthorizationContext> shopDelegationPermission() {
+        return (authentication, context) -> {
+            var current = authentication.get();
+            var authorities = current.getAuthorities().stream()
+                    .map(GrantedAuthority::getAuthority)
+                    .toList();
+            boolean allowed = authorities.contains("SCOPE_ecommerce.api")
+                    && authorities.contains("SCOPE_identity.admin")
+                    && authorities.contains("PERM_administrator:read")
+                    && authorities.contains("PERM_shop-admin:write")
+                    && current
+                            instanceof
+                            org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
+                                    jwt
+                    && jwt.getToken().getAudience().contains("identity-api");
+            return new AuthorizationDecision(allowed);
         };
     }
 }
