@@ -3,22 +3,22 @@
 One issue normally represents one change request (CR). Small, low-risk bootstrap setup may proceed directly on the applicable integration branch when explicitly authorized.
 
 1. **Scope:** Define the outcome, acceptance criteria, affected applications, exclusions and integration base.
-2. **Branch:** Ordinary CRs use a task branch from the relevant phase integration branch. Branch and worktree operations require authorization.
+2. **Branch:** Ordinary CRs use a task branch from the relevant phase integration branch. Follow Superpowers worktree consent and isolation rules; preserve the intended integration base.
 3. **Develop:** Select a risk-proportionate workflow, resolve material decisions before coding, implement the approved scope and add relevant tests.
 4. **Review and verify:** Inspect the complete diff against its intended base and acceptance criteria; check correctness, security, data integrity, compatibility, tests and documentation. Report actual checks and remaining risks.
-5. **PR:** Reference the issue when present, report verification and risks, and merge only after applicable checks and human review. Commits, pushes and PRs require authorization.
+5. **PR:** Reference the issue when present, report verification and risks, and merge only after applicable checks and human review. Scoped local commits follow the approved Superpowers workflow; pushes, PRs and merges require explicit authorization.
 
-## Development workflow selection
+## Development workflow
 
-- Lightweight: clear, low-risk change; inspect, implement, verify.
-- Standard: bounded feature or refactor; clarify scope, plan, implement with tests, review and verify.
-- Full: ambiguous, architectural, security-sensitive or cross-service change; brainstorm, approve design, plan, implement, review and verify.
+Superpowers owns the development process. Follow applicable skills and approval gates; scale the detail of design and planning to complexity rather than inventing a bypass. Use systematic debugging for defects. Prefer inline execution when offering execution choices; use subagents when justified and selected. For cross-service work, identify producer, consumer, contract, data owner, migration and rollout/compatibility risks.
 
-Use Superpowers where applicable, following its installed instructions. These levels describe desired proportionality, not a mechanism for disabling mandatory plugin steps. Prefer sequential execution; use subagents only when justified. For cross-service work, identify producer, consumer, contract, data owner, migration and rollout/compatibility risks.
+Review the full diff against its intended base. Consider concurrency, transaction boundaries, generated artifacts, frontend accessibility and failure paths when relevant. Report findings first, with severity, source evidence, impact and actionable corrections; distinguish defects from questions and optional improvements.
 
 ## Working artifacts
 
-Prefer inline or ignored `.agent-work/` plans, reviews, QA drafts and walkthroughs. Do not track temporary artifacts. If a plugin requires a different artifact location or Git operation, reconcile it with repository permissions before proceeding. Only approved reusable QA suites belong in `docs/09-quality/manual/`; durable documentation records decisions and shipped behavior, not session transcripts.
+Keep Superpowers design specs in `docs/superpowers/specs/` and implementation plans in `docs/superpowers/plans/`, following the installed skills' naming and review requirements. Track these artifacts and allow scoped local commits required by an approved workflow. Other temporary reviews, QA drafts and walkthroughs remain inline or in ignored `.agent-work/`. Only approved reusable QA suites belong in `docs/09-quality/manual/`. Specs and plans describe intended work, not proof of implementation.
+
+Use the existing isolated workspace when present; otherwise follow Superpowers consent and native worktree preference. The manual fallback directory `.worktrees/` is ignored. Preserve unrelated work and use application-specific setup and baseline checks.
 
 ## Planning and tracking
 

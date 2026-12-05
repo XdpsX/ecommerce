@@ -5,7 +5,7 @@ description: Explain existing or recently changed Ecommerce code for learning wh
 
 # Code walkthrough
 
-Follow `AGENTS.md`. Identify the question and relevant source; inspect actual definitions and callers.
+Follow `AGENTS.md`. For impact assessment or dependency discovery rather than learning, use `codebase-exploration`. Identify the question and relevant source; inspect actual definitions and callers.
 
 1. Explain the purpose and identify the starting file and symbol.
 2. Trace the relevant execution flow in reading order, citing real paths and symbols across application boundaries.

@@ -35,3 +35,6 @@ Thumbs.db
 
 # Local AI agent artifacts
 .agent-work/
+
+# Superpowers manual worktrees
+.worktrees/
