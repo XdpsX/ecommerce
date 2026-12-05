@@ -36,6 +36,8 @@ Thumbs.db
 !.serena/memories/
 .serena/memories/*
 !.serena/memories/shared/
+.serena/memories/shared/**
+!.serena/memories/shared/**/*.md
 
 # Superpowers manual worktrees
 .worktrees/
