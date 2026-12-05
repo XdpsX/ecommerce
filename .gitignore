@@ -30,9 +30,12 @@ Thumbs.db
 .cache/
 # Local build logs
 .logs/
-# Serena
-.serena/
-
+# Serena: share only project configuration and explicitly reviewed navigation notes
+.serena/*
+!.serena/project.yml
+!.serena/memories/
+.serena/memories/*
+!.serena/memories/shared/
 
 # Superpowers manual worktrees
 .worktrees/

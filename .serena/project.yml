@@ -1,0 +1,13 @@
+project_name: ecommerce
+language_servers:
+  - java
+  - typescript
+encoding: utf-8
+language_backend: LSP
+ignore_all_files_in_gitignore: true
+ls_workspace_folders:
+  - "."
+ls_additional_workspace_folders: []
+ignored_paths: []
+read_only: false
+initial_prompt: ""

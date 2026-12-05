@@ -1,8 +1,8 @@
 # Code intelligence: Serena
 
-Serena is an **optional local developer tool**, not an application build/runtime dependency. Ecommerce skills remain usable without them. This guide is for Codex on a developer workstation; check upstream documentation for version-specific CLI changes.
+Serena is an **optional local developer tool**, not an application build/runtime dependency. Ecommerce skills remain usable without it. This guide is for Codex on a developer workstation; check upstream documentation for version-specific CLI changes.
 
-## What each tool does
+## Responsibilities
 
 - **Serena**: language-server-based symbol discovery, references and targeted editing. Language servers may need separate runtimes and initialization time.
 - **Development workflow and repository skills**: Superpowers, `architecture-review`, `codebase-exploration` and `code-walkthrough` may use code intelligence when available.
@@ -29,8 +29,8 @@ Use one method and confirm the command against the current Serena README. Check 
 
 ## Suggested smoke test
 
-1. Confirm `codex mcp list` includes Serena and that Codex can actually call their tools.
-2. Ask `$codebase-exploration` to trace one existing Java or TypeScript symbol and cite source files.
+1. Confirm `codex mcp list` includes Serena and that Codex can actually call its tools.
+2. Ask `$codebase-exploration` to trace one existing Java symbol and one TypeScript symbol and cite source files.
 3. Ask for a read-only impact assessment of a hypothetical change, **without modifying files**.
 4. Compare symbol and reference results to actual source, including remote/API boundaries. Check `git status --short` for unexpected generated files.
 
@@ -41,3 +41,13 @@ Use one method and confirm the command against the current Serena README. Check 
 - A teammate who clones Ecommerce does **not** automatically receive local MCP installations or caches. They can follow this guide, or work with source-search fallbacks. Do not commit machine-specific paths, secrets, caches or personal Codex configuration.
 
 Official docs: [Serena](https://github.com/oraios/serena) · [Codex MCP](https://developers.openai.com/codex/mcp)
+
+## Ecommerce project configuration
+
+The tracked `.serena/project.yml` enables Java and TypeScript with LSP and the repository root as workspace. Keep local overrides in ignored `.serena/project.local.yml`. Do not commit caches or global settings. Existing local project files may need to be backed up and reconciled before pulling this configuration. A 60-second Codex MCP startup timeout is a suggested local setting, not proof of language-server readiness.
+
+## Memory policy
+
+Git is the durable shared knowledge store: engineering rules, ADRs, contracts and approved specs/plans remain canonical. Serena memories are local by default. Only explicitly reviewed, portable navigation notes under `.serena/memories/shared/` may be committed with approval. Keep notes short, source-linked and free of secrets, machine paths, session transcripts and duplicated business rules. Do not automatically publish onboarding output or session summaries. Verify memory against current source and remove stale notes when relevant. No separate memory service is required initially.
+
+See [Serena project workflow](https://oraios.github.io/serena/02-usage/040_workflow.html) and [memory documentation](https://github.com/oraios/serena/blob/main/docs/02-usage/045_memories.md).
