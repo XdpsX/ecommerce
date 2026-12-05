@@ -582,7 +582,7 @@ export function useListShops<
 }
 
 /**
- * Unsafe session request. BFF adds CSRF; Ecommerce verifies the selected Owner using the delegated identity.admin scope.
+ * Unsafe session request. BFF adds CSRF; Ecommerce verifies the selected Owner using the delegated identity.admin scope. Identity authentication/delegation rejection is returned as 401/403 without a Shop write; verification dependency failures remain 503. The BFF preserves the response status and applicable bearer challenge.
  */
 export const createShop = (
   createShopBody: CreateShop,
@@ -930,7 +930,7 @@ export const useUpdateShop = <
 }
 
 /**
- * Unsafe session request. BFF adds CSRF; confirm explicitly and reconcile a lost response with a read before another command.
+ * Unsafe session request. BFF adds CSRF; confirm explicitly and reconcile a lost response with a read before another command. Identity authentication/delegation rejection is returned as 401/403 without activation; verification dependency failures remain 503. The BFF preserves the response status and applicable bearer challenge.
  */
 export const activateShop = (
   id: string,
