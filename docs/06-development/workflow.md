@@ -10,7 +10,7 @@ One issue normally represents one change request (CR). Small, low-risk bootstrap
 
 ## Development workflow
 
-Superpowers owns the development process. Follow applicable skills and approval gates; scale the detail of design and planning to complexity rather than inventing a bypass. Use systematic debugging for defects. Prefer inline execution when offering execution choices; use subagents when justified and selected. For cross-service work, identify producer, consumer, contract, data owner, migration and rollout/compatibility risks.
+Superpowers owns the development process. Follow applicable skills and approval gates, except mandatory TDD as explicitly overridden by the [testing policy](testing.md); scale the detail of design and planning to complexity rather than inventing a bypass. Use systematic debugging for defects. Prefer inline execution when offering execution choices; use subagents when justified and selected. For cross-service work, identify producer, consumer, contract, data owner, migration and rollout/compatibility risks.
 
 Review the full diff against its intended base. Consider concurrency, transaction boundaries, generated artifacts, frontend accessibility and failure paths when relevant. Report findings first, with severity, source evidence, impact and actionable corrections; distinguish defects from questions and optional improvements.
 

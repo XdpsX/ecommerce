@@ -6,6 +6,6 @@
 - [Engineering conventions](conventions.md): project-wide engineering, security, compatibility and documentation rules.
 - [Code organization](code-organization.md): backend and frontend structure defaults, dependency boundaries and flexibility for individual capabilities.
 - [Workflow](workflow.md): CR lifecycle, branch strategy, GitHub tracking and PR handoff.
-- [Testing](testing.md): unit, integration, component and E2E strategy.
+- [Testing](testing.md): pragmatic unit, integration and component testing.
 
 Agent-specific instructions and repository-local skills live in [AGENTS.md](../../AGENTS.md) and [`.agents/skills/`](../../.agents/skills/). [AI workflow plugin setup](../../tooling/ai-workflow.md) and optional [Serena tooling](../../tooling/code-intelligence.md) are documented separately.

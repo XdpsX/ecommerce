@@ -11,6 +11,13 @@ Canonical engineering rules for this monorepo. Agent-specific permissions and sk
 - Preserve observable behavior unless approved scope changes it; document migrations, compatibility and rollout requirements.
 - Avoid speculative infrastructure, dependencies, shared libraries and abstractions without demonstrated need.
 
+## Maintainability
+
+- Search for existing implementations and library capabilities before adding code.
+- Prefer straightforward, readable code over minimum line count or speculative abstractions.
+- Reuse genuinely shared behavior; do not eliminate incidental duplication by coupling unrelated domains or adding unnecessary indirection.
+- Treat quality findings as review evidence, not a mandate to optimize metrics. Preserve correctness, security and data integrity.
+
 ## Code organization
 
 Follow [code organization](code-organization.md) for backend and frontend feature organization, responsibility and dependency boundaries, and justified exceptions. Apply it to new code and scoped refactors; internal packages and folders may vary by capability.
