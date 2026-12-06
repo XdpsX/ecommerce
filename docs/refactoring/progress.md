@@ -1,0 +1,47 @@
+# Ecommerce reconstruction — progress
+
+Temporary review ledger. Reconstructed from conversation history; commit references are review pointers, not proof that every claim has been independently verified. Update after each phase and record new evidence. Baseline before this documentation commit: 95aa360fb137ca4446a7af863c84fbdd62d05496 on refactor/x.
+
+## Phase 0 — Completed with deferred checks
+Audited repository structure, workflow, existing UI and quality tooling; selected master plan. Full source/CI audit and runtime compatibility deferred to relevant phases. No AI benchmark.
+
+## Phase 1 — Completed with deferred runtime checks
+Replaced CR orchestration with Superpowers; retained focused skills including code walkthrough; installed Ponytail and Impeccable per owner confirmation, removed repository-local Impeccable and legacy agent-work/GitNexus configuration. Impeccable initialization deferred to Phase 5.
+- 7a9f2e91b745e4a336d9975dc84fddb14422e638 — simplify AI workflow
+- fa633448141af361665988743a194c65bf4c2e65 — align workflow with Superpowers, approval and review boundaries
+- 3a1efeb52a9fa0a2c7100f580d1ba1bf241b377e — remove legacy agent tooling
+Review: approved with minor notes; docs-update commit authorization wording, P2.5-specific workflow paragraph and Ponytail runtime modes remain to review. No application tests or token savings measurement.
+
+## Phase 2 — Completed with deferred runtime checks
+Configured Serena Java/TypeScript, documented Context-mode and Context7, local memories by default and approved shared Markdown only. Owner confirmed installation; GitNexus disabled.
+- 0945b3abb9a2f8e5378ac7b4958f50f325015fe4 — configure AI context tooling
+- 66b9b4fa57bcf50ec129853777cc4117f34c84c5 — refine context tooling rules
+Review: plugin/hook compatibility, Java/TS symbol lookup, shared memory ignore behavior and root workspace cost not independently verified. Context7 login was outstanding in observed output.
+
+## Phase 3 — Completed (owner confirmed SonarQube runs)
+Changed testing policy to happy-path-first and optional TDD; removed automated Playwright E2E. Initially added jscpd, PMD, Knip and extra ESLint warnings, then replaced them with local SonarQube to reduce tooling. PMD rule fixes were attempted twice before removal. Retained existing Spotless, ESLint and Prettier.
+- d781ba3bd5d058286214f5447a10942b8dabc88a — simplify testing policy
+- b188e71439bc0ab5067d91b045abdedf510da728 — duplication detection
+- 51b502c3515188acf104154f705084387b153a80 — quality tooling
+- 84395b8b4e1f59c3ef1a43e2cfe7ff9ffb6c8d82 — PMD rule fix
+- cb2c8b306455c0ea1bae411825ce3594487507cd — remove invalid PMD rule
+- 2d336cb1e6ee6b65f268ba2e2e5b603b8b9fbcd6 — local SonarQube infrastructure
+- a51ee881b1346c9b2d49a97d6753405efd435cf9 — remove redundant quality tooling
+- a19065cc50c43fa2dc6a71bb30276183cf1bf9c4 — initial scanner configuration (superseded)
+- 3c08e87ce6fec402d98455d333a2f02f07171169 — per-application scanners (Maven backend, Docker CLI frontend)
+- 51d33469c9d56abed262fd8b9fe1ece7535f7766 — branch guard, scanner pin, MCP and cleanup
+- 3c789905f9881da810942da6f67f2a34a672aaac — workstation setup guide
+- d11de7877d136b03ca1df55bb6d4c98877387550 — MCP and Corepack guide refinements
+- 95aa360fb137ca4446a7af863c84fbdd62d05496 — usage guide and .sonar ignore
+
+Owner confirmed setup runs and requested deferring findings fixes. Six successful scans, actual MCP read-only handshake, baseline measures, frozen lockfile and affected builds/tests have not been independently evidenced here. Corepack cache failure and missing session token were observed earlier; remediation documented, exact successful output not recorded. Review scanner compatibility and security permissions if needed. Quality fixes deferred to Phase 6.
+
+## Phase 4 — In progress; discussion only
+Initial source tree and selected implementations inspected. F01 docs drift: owner clarified P2.5 interrupted after first Shop issue. F02 JPA + jOOQ approved for Ecommerce; technical design pending. F03 feature-first pragmatic layered architecture and selective hexagonal principles approved. F04 BFF filter duplication candidate deferred to Phase 6; F05 preserve essential security/concurrency complexity. See target-architecture.md.
+Research to date is preliminary; reference repository source audit, production evidence and version compatibility are incomplete. No application changes authorized. Remaining: persistence technical design, frontend audit, domain/shop audit, migration scope, final approved architecture and review.
+
+## Phase 5–7 — Not started
+Phase 5 approved UI prototype; Phase 6 implementation; Phase 7 independent verification and permanent documentation transfer. Update this ledger with actual decisions, changes, commits, verification and outstanding risks after each phase.
+
+## Review handoff
+Reviewer should inspect commit diffs and current source, not rely solely on this ledger. Compare requirements, approved target decisions and implementation; report findings first with severity and evidence. Verify durable docs before owner removes this directory.
