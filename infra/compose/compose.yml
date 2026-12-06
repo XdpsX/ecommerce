@@ -79,6 +79,16 @@ services:
       retries: 20
     networks: [quality]
 
+  sonar-scanner:
+    profiles: [quality-scan]
+    image: sonarsource/sonar-scanner-cli:latest
+    environment:
+      SONAR_HOST_URL: http://sonarqube:9000
+      SONAR_TOKEN:
+    volumes:
+      - ../../web/backoffice:/usr/src
+    networks: [quality]
+
 volumes:
   sonar-data:
   sonar-extensions:

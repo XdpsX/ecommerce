@@ -23,4 +23,4 @@ From the repository root:
 
 For CI, prefer a separate job per service so builds are isolated and can run in parallel.
 
-For local SonarQube analysis, use `.\\tooling\\scripts\\sonar.ps1`. See [code quality](../../docs/09-quality/code-quality.md) for prerequisites and scope.
+For local SonarQube analysis, use `.\tooling\scripts\sonar.ps1` or select an application with `-Target`. See [code quality](../../docs/09-quality/code-quality.md).

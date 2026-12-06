@@ -1,6 +1,9 @@
-# Local SonarQube analysis. Requires Java 25, Corepack and SonarScanner CLI on PATH.
+# Local SonarQube analysis. Requires Java 25, Corepack and Docker Desktop.
 [CmdletBinding()]
-param()
+param(
+    [ValidateSet('all','backend','frontend','identity','ecommerce','media','notification','backoffice-bff','backoffice')]
+    [string]$Target = 'all'
+)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $oldToken = $env:SONAR_TOKEN
@@ -24,27 +27,30 @@ try {
     if (-not $uri.IsLoopback -or $uri.Scheme -notin @('http','https')) {
         throw 'This local scanner requires a loopback SonarQube URL.'
     }
-    $scanner = Get-Command sonar-scanner -ErrorAction Stop
     $status = Invoke-RestMethod ($env:SONAR_HOST_URL.TrimEnd('/') + '/api/system/status')
     if ($status.status -ne 'UP') { throw 'SonarQube is not ready.' }
 
-    foreach ($service in @('identity','ecommerce','media','notification','backoffice-bff')) {
+    $services = @('identity','ecommerce','media','notification','backoffice-bff')
+    $selected = if ($Target -in @('all','backend')) { $services } elseif ($Target -in $services) { @($Target) } else { @() }
+    foreach ($service in $selected) {
+        $key = if ($service -eq 'ecommerce') { 'ecommerce-api' } else { "ecommerce-$service" }
         Push-Location (Join-Path $root "services/$service")
         try {
-            Write-Host "Compiling $service"
-            & .\mvnw.cmd -B --no-transfer-progress '-DskipTests' '-Dspotless.skip=true' clean compile dependency:copy-dependencies '-DincludeScope=compile' '-DoutputDirectory=target/sonar-libs'
-            if ($LASTEXITCODE -ne 0) { throw "Compilation failed: $service" }
+            Write-Host "Analyzing $service"
+            & .\mvnw.cmd -B --no-transfer-progress '-DskipTests' '-Dspotless.skip=true' "-Dsonar.projectKey=$key" '-Dsonar.scanner.skipJreProvisioning=true' '-Dsonar.exclusions=**/generated/**' compile 'org.sonarsource.scanner.maven:sonar-maven-plugin:5.5.0.6356:sonar'
+            if ($LASTEXITCODE -ne 0) { throw "Analysis failed: $service" }
         } finally { Pop-Location }
     }
 
-    Push-Location (Join-Path $root 'web/backoffice')
-    try {
-        & corepack pnpm install --frozen-lockfile
-        if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency installation failed.' }
-    } finally { Pop-Location }
-
-    & $scanner.Source
-    if ($LASTEXITCODE -ne 0) { throw 'SonarScanner failed.' }
+    if ($Target -in @('all','frontend','backoffice')) {
+        Push-Location (Join-Path $root 'web/backoffice')
+        try {
+            & corepack pnpm install --frozen-lockfile
+            if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency installation failed.' }
+        } finally { Pop-Location }
+        & docker compose --env-file .env -f infra/compose/compose.yml --profile quality-scan run --rm --no-deps sonar-scanner
+        if ($LASTEXITCODE -ne 0) { throw 'Frontend analysis failed.' }
+    }
     Write-Host 'Analysis submitted. Check the SonarQube background task and dashboard for completion.'
 } finally {
     $env:SONAR_TOKEN = $oldToken
