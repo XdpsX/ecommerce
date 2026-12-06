@@ -41,3 +41,6 @@ Thumbs.db
 
 # Superpowers manual worktrees
 .worktrees/
+
+# Local quality reports
+.quality/

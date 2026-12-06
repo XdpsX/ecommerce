@@ -1,0 +1,35 @@
+{
+  "minTokens": 70,
+  "minLines": 8,
+  "mode": "weak",
+  "reporters": [
+    "console",
+    "json",
+    "html"
+  ],
+  "output": ".quality/duplication",
+  "ignore": [
+    "**/node_modules/**",
+    "**/target/**",
+    "**/dist/**",
+    "**/coverage/**",
+    "**/generated/**",
+    "**/src/test/**",
+    "**/src/testFixtures/**",
+    "**/*.test.*",
+    "**/*.spec.*",
+    "**/__tests__/**",
+    "**/__mocks__/**",
+    "**/fixtures/**",
+    "**/routeTree.gen.ts",
+    "**/mockServiceWorker.js"
+  ],
+  "format": [
+    "java",
+    "typescript",
+    "javascript",
+    "tsx",
+    "jsx",
+    "css"
+  ]
+}
