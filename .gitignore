@@ -42,5 +42,5 @@ Thumbs.db
 # Superpowers manual worktrees
 .worktrees/
 
-# Local quality reports
-.quality/
+# Local SonarQube scanner output
+.scannerwork/

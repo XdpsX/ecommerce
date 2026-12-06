@@ -7,7 +7,7 @@
 - Use repository-local skills for issue/PR creation, architecture review, codebase exploration, documentation, manual QA and optional code walkthroughs.
 - Read relevant context only: [engineering conventions](docs/06-development/conventions.md), [code organization](docs/06-development/code-organization.md), [testing](docs/06-development/testing.md), [delivery workflow](docs/06-development/workflow.md), affected application instructions and relevant contracts/ADRs.
 - Testing follows the repository's pragmatic [testing policy](docs/06-development/testing.md), which explicitly overrides mandatory test-first/TDD in Superpowers. Prioritize main flows and critical risks; no exhaustive coverage or automated E2E suite.
-- For maintainability reviews, use the relevant [quality reports](docs/09-quality/code-quality.md); search for existing implementations before adding abstractions and treat findings as advisory.
+- For maintainability reviews, use available [SonarQube findings](docs/09-quality/code-quality.md); search for existing implementations before adding abstractions and treat findings as advisory.
 - Verify changes proportionately; report actual checks, skipped checks, deviations and risks. Keep Superpowers specs and plans in its documented tracked locations; other temporary artifacts stay inline.
 - Optional code intelligence: [tooling guide](tooling/code-intelligence.md). Verify tool findings against source; use direct search when unavailable. Do not install or index automatically.
 - Use Context-mode for large tool outputs and Context7 for version-sensitive external documentation when available; prefer direct reads for small inputs and verify results against source.
