@@ -14,5 +14,5 @@
     <rule ref="category/java/design.xml/ExcessiveParameterList"/>
     <rule ref="category/java/bestpractices.xml/UnusedPrivateMethod"/>
     <rule ref="category/java/bestpractices.xml/UnusedLocalVariable"/>
-    <rule ref="category/java/codestyle.xml/SimplifyBooleanReturns"/>
+    <rule ref="category/java/codestyle.xml/SimplifyBooleanReturn"/>
 </ruleset>
