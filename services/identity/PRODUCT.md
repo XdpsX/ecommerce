@@ -1,0 +1,58 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+## Users
+
+People authenticating through Identity to reach Backoffice. The current design scope is the administrator sign-in journey, not a new consumer account or Storefront experience.
+
+## Product Purpose
+
+Provide a clear, trustworthy credential-entry step in the existing OIDC authentication journey and return the user through the established authorization flow.
+
+## Operating Context
+
+- Identity is an independent service. Its login page is server-rendered with Thymeleaf, localized message bundles and service-owned static assets.
+- Backoffice initiates authentication through its BFF; Identity owns credential entry. Visual continuity across the redirect must not blur that security boundary.
+- English and Vietnamese, desktop-first responsive behavior and alignment with Backoffice light/dark/system themes are approved design requirements. They are not a claim that the current login supports every target theme or cross-origin preference handoff.
+
+## Capabilities and Constraints
+
+- Preserve the existing login form, validation/error feedback, CSRF protection, OAuth/OIDC behavior and approved navigation back to Backoffice.
+- Preserve safe return paths and locale through authentication. Verify actual callback, locale, cookie and session behavior before implementing a handoff; do not assume cross-domain storage is shared.
+- Normal unauthenticated Backoffice entry is intended to initiate BFF authorization automatically. Explicit logout/retry/error states must not cause unintended re-login or redirect loops. This does not change Identity's authentication protocol.
+- No credentials or OAuth tokens move into Backoffice frontend state. Consistent styling does not require React, a shared frontend runtime or a cross-service component library.
+- No registration, password-reset, account-management or other business functionality is added by this design scope.
+- This record covers the Identity login surface only; it does not redefine the whole Identity service or the future Storefront authentication design.
+
+## Brand Commitments
+
+Use a visual language consistent with the approved Backoffice direction: Modern Minimal with Commerce Professional usability, blue primary accent, neutral surfaces, readable Vietnamese-capable sans serif, restrained radius/shadow and accessible focus/contrast. Medusa Admin, Shopify Admin and Linear are supplied references, not verified implementation requirements or a source of new functionality.
+
+Preserve product truth and approved assets while treating the existing login styling as functional evidence. Exact tokens, typography, layout and theme treatment await prototype approval. Do not apply a Backoffice sidebar requirement to this credential-entry surface.
+
+## Evidence on Hand
+
+- [Service overview](README.md).
+- [Login template](src/main/resources/templates/login.html), [English messages](src/main/resources/messages.properties), [Vietnamese messages](src/main/resources/messages_vi.properties) and [existing login assets](src/main/resources/static/login-assets/identity.css).
+- [Backoffice product context](../../web/backoffice/PRODUCT.md) records the related administrative product direction. Future visual authority belongs in application-scoped DESIGN.md files, not in a repository-wide Storefront default.
+- No replacement prototype or runtime authentication/theme-handoff verification is claimed by initialization.
+
+## Product Principles
+
+- Keep credential entry understandable and the authentication boundary intact.
+- Preserve security and observable authentication outcomes during visual changes.
+- Provide clear localized errors and keyboard-accessible form behavior.
+- Share visual language with Backoffice without coupling application runtimes.
+
+## Accessibility & Inclusion
+
+Preserve explicit input labels, appropriate autocomplete, visible keyboard focus and accessible error announcements. Support Vietnamese text and translated copy expansion. Validate responsive behavior and both theme appearances at prototype review.
+
+## Open Decisions
+
+Exact login composition and tokens await prototype review. Theme preference handoff across origins remains an implementation verification question; no new mechanism is selected here. Storefront-specific styling and user journeys remain undecided and out of scope.

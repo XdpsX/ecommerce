@@ -1,0 +1,60 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+## Users
+
+Platform administrators managing the implemented commerce configuration and Shop registry. Shop Owners are a future Backoffice audience; Owner Workspace/Profile and Shop switching are not delivered or authorized by this initialization.
+
+## Product Purpose
+
+Help administrators find, inspect and maintain commerce configuration with clear feedback and safe editing. Success means completing existing tasks without losing drafts, confusing permission boundaries or misrepresenting whether a write succeeded.
+
+## Operating Context
+
+- Desktop-first responsive application, supporting English and Vietnamese and light, dark and system themes.
+- Current functional inventory: home, Category list and structure, Brand list, Variant Option list/detail, Platform Shop registry, their existing editors, Identity account owner picker and existing Media upload flows.
+- Lists, search/filtering, sorting, pagination, hierarchy editing and mutation feedback must retain their existing business semantics. Home must not acquire invented KPIs or business features.
+- Existing screens are a functional inventory, not a visual reference or an approved replacement design.
+
+## Capabilities and Constraints
+
+- Retain React/TypeScript/Vite, TanStack Router/Query/Table, Orval/Axios, RHF/Zod, Tailwind/shadcn/Base UI and i18next. This context does not authorize dependency changes or architecture implementation.
+- Browser authentication uses the Backoffice BFF; credentials remain on Identity and tokens remain server-owned. Preserve CSRF, authorization, session/cache isolation and safe return paths.
+- Approved target UX: normal unauthenticated navigation starts BFF OIDC authorization automatically, carrying the safe return path and locale. Explicit signed-out/unconfirmed-logout, error and retry states must prevent redirect loops or unintended re-login. This is intended behavior, not a claim that it is implemented; verify callback, logout and expiry behavior before implementation.
+- Preserve dirty-navigation protection, cancellation and stale-response handling, conflict and uncertain-write recovery, upload recovery and existing accessibility behavior.
+- Keep loading, empty, error, validation, conflict and uncertain-result states in the design inventory.
+- Preserve implemented Shop provisioning and immutable ownership. Owner Workspace/Profile, new Shop Media integration and Product/SKU functionality remain outside reconstruction scope.
+- Storefront is a separate future product surface. This record and the future Backoffice visual system do not prescribe its audience, workflows or design direction.
+
+## Brand Commitments
+
+Owner-approved constraints: Modern Minimal combined with Commerce Professional usability; Medusa Admin, Shopify Admin and Linear as references; blue primary accent, balanced information density and a light sidebar in light mode. Backoffice and Identity login must share a consistent visual language without requiring a shared frontend library.
+
+Use neutral surfaces, a readable Vietnamese-capable sans serif, restrained radius/shadow, accessible focus/contrast and purposeful motion. These are supplied constraints, not an approved token system. Exact typography, tokens, component treatments and layouts remain subject to prototype review; do not extract the old UI as the target design.
+
+## Evidence on Hand
+
+- [Application overview](README.md), [route inventory](src/app/router/router.tsx) and [dependencies and scripts](package.json) evidence current functionality and tooling.
+- [Identity login context](../../services/identity/PRODUCT.md) defines the related authentication surface and its boundaries.
+- Existing content and source provide a functional inventory only. No live UI audit, reference-product audit, usability benchmark or approved replacement prototype is claimed here.
+
+## Product Principles
+
+- Make existing administrative tasks clear and predictable.
+- Make mutation outcomes and recovery actions understandable without weakening safeguards.
+- Respect authorization, data ownership and application boundaries.
+- Treat English/Vietnamese and theme support as part of each surface, not later additions.
+- Introduce no business functionality merely to fill a design.
+
+## Accessibility & Inclusion
+
+Preserve keyboard operation, meaningful labels, focus visibility and accessible feedback. Support Vietnamese diacritics and translated text expansion. Verify contrast, responsive usability and light/dark states during prototype review; no new compliance certification is claimed.
+
+## Open Decisions
+
+The replacement visual system and detailed responsive treatments await prototype approval. Future Storefront direction is deliberately undecided. Initialization does not establish runtime readiness or authorize application changes.
