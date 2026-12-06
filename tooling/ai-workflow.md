@@ -46,3 +46,7 @@ Complete OAuth login and start a new Codex thread. Do not register a second MCP 
 ### Verification
 
 Check local installation and permissions, then verify a Java and TypeScript symbol lookup, a large-output command through Context-mode and a version-specific documentation lookup through Context7. Report actual outcomes and skipped checks. No token-saving target or runtime success is assumed. No additional hosted memory service is required; see [memory policy](code-intelligence.md#memory-policy).
+
+## Optional SonarQube MCP
+
+Follow the [SonarQube workstation setup guide](sonarqube-setup.md#6-optional-codex-mcp-after-first-scan) for read-only findings access. Do not run full scans automatically or modify finding status.

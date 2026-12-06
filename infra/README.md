@@ -59,7 +59,7 @@ Wait for status UP, open http://localhost:9002, sign in with the initial admin/a
 docker compose --env-file .env -f infra/compose/compose.yml --profile quality stop sonarqube sonar-db
 ```
 
-The quality network and volumes are separate from application data, but belong to the same Compose project. Do not use down -v to stop them. Scanner configuration and first analysis are separate verification steps.
+The quality network and volumes are separate from application data, but belong to the same Compose project. Do not use down -v to stop them. Scanner configuration and first analysis are separate verification steps. Follow the [complete SonarQube setup guide](../tooling/sonarqube-setup.md) after first login.
 
 ## Connections
 
