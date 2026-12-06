@@ -42,3 +42,4 @@ Thumbs.db
 
 # Local SonarQube scanner output
 .scannerwork/
+.sonar/

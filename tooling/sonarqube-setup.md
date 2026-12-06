@@ -133,6 +133,8 @@ Restart Codex completely. In a new PowerShell session check registration and aut
 
 ```powershell
 codex mcp list
+# Refresh the current shell from the persisted Windows user environment.
+$env:SONARQUBE_TOKEN = [Environment]::GetEnvironmentVariable("SONARQUBE_TOKEN", "User")
 if (-not $env:SONARQUBE_TOKEN) { throw 'MCP token is missing from this session.' }
 $headers = @{ Authorization = "Bearer $env:SONARQUBE_TOKEN" }
 Invoke-RestMethod -Uri http://localhost:9002/api/authentication/validate -Headers $headers
@@ -143,22 +145,73 @@ Expect valid=true; adjust the port if needed. This checks host API authenticatio
 
 ## 7. Daily use and branch safety
 
+This section is a reference, not another installation step. Run commands from the repository root after starting SonarQube and waiting for UP.
+
+### 7.1 Select the analysis scope
+
+Use the smallest relevant target after a change; scan all applications for a full baseline.
+
+| Command | Scope |
+| --- | --- |
+| ` .\tooling\scripts\sonar.ps1 ` | All six projects |
+| ` .\tooling\scripts\sonar.ps1 -Target all ` | All six projects |
+| ` .\tooling\scripts\sonar.ps1 -Target backend ` | Five backend services |
+| ` .\tooling\scripts\sonar.ps1 -Target frontend ` | Backoffice frontend |
+| ` .\tooling\scripts\sonar.ps1 -Target ecommerce ` | Ecommerce API |
+| ` .\tooling\scripts\sonar.ps1 -Target identity ` | Identity |
+| ` .\tooling\scripts\sonar.ps1 -Target media ` | Media |
+| ` .\tooling\scripts\sonar.ps1 -Target notification ` | Notification |
+| ` .\tooling\scripts\sonar.ps1 -Target backoffice-bff ` | Backoffice BFF |
+| ` .\tooling\scripts\sonar.ps1 -Target backoffice ` | Backoffice frontend |
+
+Check the background task and dashboard after each scan. Compare findings against the intended baseline and prioritize maintainability, duplication and critical risks; do not fix every finding indiscriminately.
+
+### 7.2 Protect the baseline
+
+Community Build does not provide independent analysis of multiple branches in one project. For example, scanning ecommerce-api on refactor/x and then scanning feature/product with the same key replaces the current analysis with the feature branch's results; it does not create a separate branch dashboard. Historical analyses may remain, but the current findings no longer represent refactor/x.
+
+The script defaults to refactor/x and rejects other branches (including detached HEAD). No special flag is needed during reconstruction. After intentionally switching the baseline to develop and aligning the SonarQube project main branch labels, use:
+
 ```powershell
-.\tooling\scripts\sonar.ps1 -Target backend
-.\tooling\scripts\sonar.ps1 -Target frontend
-.\tooling\scripts\sonar.ps1 -Target identity
 .\tooling\scripts\sonar.ps1 -BaselineBranch develop
 ```
 
-The last example applies only after intentionally changing the baseline to develop. The script defaults to refactor/x and refuses other branches unless explicitly overridden with -AllowOtherBranch. Community Build cannot keep independent branch baselines or cross-project duplication results. Do not overwrite the baseline accidentally.
+This parameter changes the script guard for that invocation only; it does not switch Git branches, rename the SonarQube main branch or persist a new default. Update the script default through a reviewed change when the permanent baseline changes. For an intentional one-off scan on another named branch:
 
-Stop only quality services when finished:
+```powershell
+.\tooling\scripts\sonar.ps1 -Target ecommerce -AllowOtherBranch
+```
+
+This bypasses the guard and can replace the current analysis. Rescan the intended baseline afterward. Duplication results are scoped to each SonarQube project, not all six combined.
+
+### 7.3 Stop and restart
+
+Stop only quality services when finished to release resources:
 
 ```powershell
 docker compose --env-file .env -f infra/compose/compose.yml --profile quality stop sonarqube sonar-db
 ```
 
-Restart using step 1. Do not run down -v; the Compose project also contains application volumes.
+Restart when needed:
+
+```powershell
+docker compose --env-file .env -f infra/compose/compose.yml --profile quality up -d sonarqube
+Invoke-RestMethod http://localhost:9002/api/system/status
+```
+
+Wait for UP. Adjust the host port if configured differently. Stopping containers preserves named volumes, including the database, accounts, tokens and analysis history. Do not run down -v; the Compose project also contains application volumes. MCP requires a running server.
+
+### 7.4 Keep scanner artifacts local
+
+Do not commit generated .sonar/ or .scannerwork/ directories, Maven target/ output or tokens. The root .gitignore covers these directories at any depth. Commit intentional scanner configuration (such as web/backoffice/sonar-project.properties), scripts and documentation instead. Verify local ignore rules with:
+
+```powershell
+git check-ignore -v services/ecommerce/.sonar/
+git status --short
+git ls-files -- services/ecommerce/.sonar/
+```
+
+If generated files are already tracked, inspect the last command's output and remove only those generated paths from the index with git rm -r --cached -- services/ecommerce/.sonar/; this preserves local files. Review the staged changes before committing. Do not remove unrelated configuration.
 
 ## 8. Moving to another machine
 
