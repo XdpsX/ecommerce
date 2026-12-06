@@ -74,34 +74,72 @@ Use Sonar way defaults initially; do not change quality gates or fix every issue
 
 ## 6. Optional Codex MCP (after first scan)
 
+MCP can be installed before the first scan as soon as SonarQube is UP. Findings require completed analysis. The heading retains the recommended setup order, not a prerequisite.
 
-Use the official [SonarQube MCP server](https://github.com/SonarSource/sonarqube-mcp-server). Create a separate non-admin SonarQube account with Browse permission on the six projects and generate a **User Token** for it. Analysis tokens do not work for MCP. Keep the token outside Git.
+### 6.1 Choose one installation route
 
-On Windows, set SONARQUBE_TOKEN in your user environment (for example through Windows Environment Variables), then restart Codex so it inherits the variable. Add this to your personal Codex config.toml, not the repository:
+Use the standalone official [SonarQube MCP server](https://github.com/SonarSource/sonarqube-mcp-server) over Docker stdio for this repository. The [configuration generator](https://mcp.sonarqube.com/) provides client-specific alternatives. VS Code Marketplace MCP registration is for that client and does not automatically register Codex Desktop. SonarQube for IDE is editor diagnostics, not a replacement for MCP. The broader [SonarSource agent plugin](https://github.com/SonarSource/sonarqube-agent-plugins) is not required; avoid adding overlapping skills/hooks or duplicate MCP registrations.
 
-```toml
-[mcp_servers.sonarqube]
-command = "docker"
-args = ["run", "--init", "-i", "--rm", "--network", "ecommerce_quality", "-e", "SONARQUBE_TOKEN", "-e", "SONARQUBE_URL=http://sonarqube:9000", "-e", "SONARQUBE_READ_ONLY=true", "-e", "SONARQUBE_TOOLSETS=issues,projects,quality-gates,rules", "sonarsource/sonarqube-mcp"]
-startup_timeout_sec = 60
-```
+### 6.2 Create a dedicated account and token
 
-Start SonarQube before connecting; the Compose quality network must exist. Pull the official MCP image before restarting Codex. Check codex mcp list and ask Codex to list projects and retrieve findings for ecommerce-api. Confirm write tools are absent. No source mount, IDE bridge or automatic full scans are needed. MCP image uses the upstream default tag pending runtime validation. Disable the MCP when not using SonarQube if startup fails while the server is stopped.
+As admin, open Administration > Security > Users and create a local user named codex. Grant Browse on each of the six projects via project permissions (public projects may already allow it). Check inherited group permissions too; do not grant administration, issue administration or Execute Analysis. Sign in as codex, open My Account > Security, generate a User Token named codex-mcp with an appropriate expiry (e.g. 90 days). Copy it once. Project/global analysis tokens are not supported for MCP.
 
-
-For the separate account, use Administration > Security > Users to create a local user (e.g. codex). In each project permission settings grant Browse; do not grant administration or Execute Analysis to that user. Sign in as codex, open My Account > Security, generate a User Token and copy it. Public projects may already grant Browse. Keep scanner and MCP tokens separate.
-
-To set the Windows user environment variable without putting the token in command history:
+### 6.3 Store the token on Windows
 
 ```powershell
 $token = Read-Host "SonarQube MCP User Token"
 [Environment]::SetEnvironmentVariable("SONARQUBE_TOKEN", $token, "User")
+$env:SONARQUBE_TOKEN = $token
 Remove-Variable token
-docker pull sonarsource/sonarqube-mcp
-notepad "$HOME\.codex\config.toml"
 ```
 
-Use the TOML block above, preserving other MCP entries. Restart Codex completely. Verify the MCP when usage is available; do not assume registration proves connection. Check upstream MCP documentation for version-specific environment variables and toolsets before troubleshooting.
+The prompt is visible while typing; do not share the screen. The user environment is not a secret vault; other processes under your account may access it. Never commit the token. Restart Codex completely to inherit it; if necessary sign out and back into Windows.
+
+### 6.4 Pull image and check network
+
+```powershell
+docker pull sonarsource/sonarqube-mcp
+docker network inspect ecommerce_quality
+Invoke-RestMethod http://localhost:9002/api/system/status
+```
+
+Use the configured host port if different. The network is created by the Compose quality profile. The MCP image uses the upstream default tag pending runtime validation; record and pin a tested version later.
+
+### 6.5 Configure Codex
+
+Open `notepad "$HOME\.codex\config.toml"` and add or replace the sonarqube entry, preserving other MCP entries.
+
+```toml
+[mcp_servers.sonarqube]
+command = "docker"
+args = [
+    "run", "--init", "-i", "--rm",
+    "--network", "ecommerce_quality",
+    "-e", "SONARQUBE_TOKEN",
+    "-e", "SONARQUBE_URL=http://sonarqube:9000",
+    "-e", "SONARQUBE_READ_ONLY=true",
+    "-e", "SONARQUBE_TOOLSETS=issues,projects,quality-gates,rules",
+    "sonarsource/sonarqube-mcp"
+]
+env_vars = ["SONARQUBE_TOKEN"]
+startup_timeout_sec = 60
+```
+
+The internal Docker URL is intentional; localhost inside the MCP container is not the SonarQube server. Read-only and toolset filters are documented upstream, as is env_vars in the [Codex MCP reference](https://developers.openai.com/codex/mcp). No source mount, additional hooks, exposed MCP port or automatic scan is required.
+
+### 6.6 Verify
+
+Restart Codex completely. In a new PowerShell session check registration and authentication without printing the token:
+
+```powershell
+codex mcp list
+if (-not $env:SONARQUBE_TOKEN) { throw 'MCP token is missing from this session.' }
+$headers = @{ Authorization = "Bearer $env:SONARQUBE_TOKEN" }
+Invoke-RestMethod -Uri http://localhost:9002/api/authentication/validate -Headers $headers
+Remove-Variable headers
+```
+
+Expect valid=true; adjust the port if needed. This checks host API authentication, not the MCP handshake. When Codex usage is available, inspect MCP tools and use project listing and issue search for ecommerce-api. Confirm write tools are absent without attempting a write. An empty findings list before analysis is expected. If the server is stopped, disable this optional MCP with enabled = false in its TOML table until needed. Registration alone does not prove runtime success.
 
 ## 7. Daily use and branch safety
 
@@ -132,6 +170,7 @@ The repository carries Compose, scanner configuration, scripts and this guide, n
 - Unauthorized: check token type, expiry, project key and Execute Analysis permission. Never print the token.
 - Maven failure: check Java 25 and the first actual compiler/scanner error; do not bypass compilation or add guessed plugin versions.
 - Frontend failure: check the pinned image pull, mount permissions, TypeScript analyzer support and frozen lockfile (`corepack pnpm install --frozen-lockfile` from web/backoffice). Do not regenerate the lockfile just to hide an error.
+- Corepack MODULE_NOT_FOUND for pnpm.cjs: run `corepack cache clean` and `corepack install --global pnpm@12.9.1`, then from web/backoffice run `corepack pnpm --version` (expect 12.9.1) and `corepack pnpm install --frozen-lockfile`. Retry the Backoffice scan only after installation succeeds. Cache cleaning affects other cached package-manager versions; they can be downloaded again. Do not change package.json or the lockfile to repair a missing cache file.
 - MCP failure: check the quality network, server readiness, User Token, Codex restart and official MCP configuration. Disable MCP temporarily if needed; dashboard and scanner still work.
 
 Runtime verification of the scanner versions, lockfile and MCP remains pending. UI labels and upstream options may differ by version. Report actual errors and do not treat this guide as evidence of successful execution.
