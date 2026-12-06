@@ -65,6 +65,16 @@ export default defineConfig([
     },
   },
   {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.*', '**/*.spec.*', 'src/test/**'],
+    rules: {
+      complexity: ['warn', 15],
+      'max-depth': ['warn', 4],
+      'max-params': ['warn', 5],
+      'max-nested-callbacks': ['warn', 4],
+    },
+  },
+  {
     files: ['*.config.ts'],
     languageOptions: {
       globals: globals.node,

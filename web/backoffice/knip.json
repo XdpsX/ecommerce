@@ -1,0 +1,17 @@
+{
+  "entry": [
+    "src/main.tsx",
+    "src/routes/**/*.{ts,tsx}",
+    "src/**/*.test.{ts,tsx}",
+    "src/test/setup.ts"
+  ],
+  "project": [
+    "src/**/*.{ts,tsx}",
+    "scripts/**/*.ts",
+    "*.config.ts"
+  ],
+  "ignore": [
+    "src/shared/api/generated/**",
+    "src/routeTree.gen.ts"
+  ]
+}

@@ -12,7 +12,7 @@ Durable project documentation lives in `docs/`. Superpowers specs and plans are 
 | `06-development/` | Developer setup and workflow | [Development index](06-development/README.md) |
 | `07-operations/` | Operational runbooks | Reserved; [local infrastructure](../infra/README.md) |
 | `08-design/` | UI/UX and design system | Reserved |
-| `09-quality/` | QA specifications | [Manual QA](09-quality/manual/README.md) |
+| `09-quality/` | QA specifications | [Code quality](09-quality/code-quality.md), [Manual QA](09-quality/manual/README.md) |
 | `10-learning/` | Technical learning notes | [Docker networking](10-learning/001-docker-networking-fundamentals.md) |
 
 Additional guides: [Conventions](06-development/conventions.md), [Agent instructions](../AGENTS.md), [AI workflow tooling](../tooling/ai-workflow.md), [Code intelligence](../tooling/code-intelligence.md), [Backoffice](../web/backoffice/README.md), [Windows Maven runner](../tooling/scripts/README.md).
