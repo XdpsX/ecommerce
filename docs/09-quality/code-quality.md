@@ -32,7 +32,7 @@ Get-ChildItem services -Directory | ForEach-Object {
 }
 ```
 
-The shared ruleset targets cognitive/cyclomatic/NPath complexity, parameter lists, unused private methods/local variables and simple boolean returns. Source-only analysis lacks a complete dependency classpath; inspect false positives and processing errors. No automatic fixes.
+The shared ruleset targets cognitive/cyclomatic/NPath complexity, parameter lists and unused private methods/local variables. Source-only analysis lacks a complete dependency classpath; inspect false positives and processing errors. No automatic fixes.
 
 ## Frontend maintainability
 
