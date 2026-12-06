@@ -55,7 +55,10 @@ Phase 4 commits (review pointers):
 
 Final review: approved with deferred verification. Three temporary documents checked for consistency; stale approval/status wording corrected. No application implementation or tests in this phase. Compatibility/codegen/transaction and full feature/security audit must be validated before affected migration; reference research incomplete. No independent Sol review claimed. Phase 5 unblocked; Phase 6 remains gated by approved prototype and technical prerequisites.
 
-## Phase 5–7 — Not started
+## Phase 5 — In progress
+Owner approved design direction: Operate register, Modern Minimal with Commerce Professional usability, blue accent, balanced density, light sidebar in light mode; EN/VI, light/dark/system, desktop-first responsive. Inventory from source tree, not live UI audit. Remove normal SSO entry click; automatically initiate BFF authorization for unauthenticated navigation, retain explicit retry/error/logout fallback and avoid redirect loops or unintended re-login. Identity login included in visual scope; preserve credentials boundary, safe return path and locale. FE login/router inspected; BFF security file lookup failed, callback/logout/session behavior must be verified before implementation. Impeccable init and prototype pending; no application changes. See approved Phase 5 brief in target-architecture.md.
+
+## Phase 6–7 — Not started
 Phase 5 must produce an owner-approved UI prototype; Phase 6 implementation; Phase 7 independent verification and permanent documentation transfer. Update this ledger with actual decisions, changes, commits, verification and outstanding risks after each phase.
 
 ## Review handoff
