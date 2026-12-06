@@ -43,13 +43,34 @@ Planning must identify applicable constraints and migration risks. Implementatio
 - FE-D14: publish canonical frontend conventions before Phase 6 frontend implementation, proposed docs/06-development/frontend.md, with AGENTS.md links for implementers and reviewers; separate visual design guidance. Review state ownership, cache scope, cancellation, accessibility, API compatibility, recovery and unnecessary abstraction.
 Audit evidence at ef45a0a: BrandFormDialog 917 lines, CategoryFormDialog 853, ShopEditorDialog 745, VariantOptionDetailPage 1393, BrandListPage 436 (including JSX/whitespace). Candidate issues: concentrated responsibilities, repeated editor logic, manual popstate synchronization, redundant prefix invalidation, route wrappers, inconsistent use of declared form libraries. These are candidates, not confirmed defects or LOC targets. Selected source excerpts inspected; full behavior audit and runtime verification pending.
 
+## Approved business domain and multi-vendor direction (BD-D01–BD-D14)
+- BD-D01–02,14: retain roadmap and ADR-0004; refactor implemented capabilities including #47, not unfinished #48 Owner Workspace/Profile or #49 Media integration, nor P3 Product/SKU. Resume P2.5 after reconstruction and verification.
+- BD-D03–05: direct immutable Shop owner UUID referencing Identity account; one account may own multiple Shops. Preserve database immutable-field trigger, globally unique slug, VND creation, explicit PENDING-to-ACTIVE activation, independent visibility, version and audit semantics. No Merchant, Organization, Membership, Tenant Service, transfer or additional lifecycle states in this scope.
+- BD-D06–09: shared schema with scoped rows for future Shop resources, no default Hibernate multitenancy or RLS. Explicit operation permission, current ownership and resource scope checks; client Shop ID is not authorization. Scope detail, list, counts, joins and mutations; no implicit Platform override. Platform Category/Brand/Option/Value remain global, no indiscriminate shop_id. Future schema constraints designed per capability.
+- BD-D10: preserve approved master-data discovery versus assignment versus publication rules, including existing inactive associations and active SKUs. Product reference guards and lookup APIs remain future P3 work.
+- BD-D11: request validation for shape/format, service/domain for business invariants, database for integrity/concurrency, frontend for UX. Do not remove protective constraints as duplicate validation.
+- BD-D12: retain external integration boundaries, delegated Identity verification before local Shop mutation, bounded timeouts, fail-closed behavior and version recheck. Avoid holding database transactions across remote calls; no distributed transaction or cross-service database access.
+- BD-D13: canonical business architecture and development conventions must expose ownership, scope, validation and transaction rules to implementation and review agents; preserve current security and testing requirements.
+Evidence: ecommerce-shop.md, roadmap.md, V5__shops.sql, ShopService and ShopController inspected at 1fc555a. Detailed Shop document correctly describes #47; some overview docs drift. Full persistence/security configuration, integration tests and legacy modules not audited; no runtime security verification.
+
+## Consolidated reconstruction proposal (Phase 4.5 — awaiting owner approval)
+1. Phase 5: initialize Impeccable against desired product/design direction; inventory existing screens, create nonfunctional HTML/CSS prototype, review EN/VI, light/dark, responsive and loading/empty/error states; owner approves before UI implementation.
+2. Phase 6 baseline and conventions: inspect current diff, capture existing build/test and Sonar findings, distinguish pre-existing failures; publish canonical target conventions with transitional scope and AGENTS links before affected code changes. Verify dependency compatibility and codegen design before migration.
+3. Ecommerce persistence foundation and Brand pilot: prove generation, compilation, mixed transaction rollback/visibility and optimistic concurrency; preserve API and schema. Review pilot before expanding.
+4. Category, Variant Option, Shop: migrate one feature at a time, preserving hierarchy, atomic updates, owner verification, version/no-op and scoped reads. Remove obsolete wrappers only after usage checks. No destructive schema reset or migration history rewrite.
+5. Backoffice foundation and feature slices: implement approved design system, shared UI, state/form/API conventions; migrate Brand then Category, Variant Option and Platform Shop registry, preserving recovery and navigation. Sequence may be adjusted for dependencies; no new P2.5 features.
+6. Identity, Media, BFF and Notification: targeted evidence-based cleanup only; retain essential security/lifecycle mechanisms and service boundaries. No forced persistence migration or skeleton expansion.
+7. Quality cleanup and Phase 7 independent review: address meaningful duplication, complexity and dead code; no metric gaming or blanket finding fixes. Verify affected builds, tests, contracts/generated clients, manual browser flows, security and data invariants, canonical docs and agent entry points. Record evidence, blockers and residual risks. Owner acceptance before removing temporary docs; no automatic merge or deletion.
+
+Acceptance: behavior and API compatibility, preserved data/migrations and security, reproducible build/codegen, maintainability improvements supported by diff and advisory Sonar evidence, approved UI and manual verification, no automated E2E or coverage gate. Each slice must be independently reviewable and leave a usable baseline. Exact task breakdown, commit strategy and technical implementation remain Phase 6 planning decisions.
+
 ## Pending decisions and evidence
 - Verify Java 25, Spring Boot 4.1.2, Hibernate, PostgreSQL 18 and jOOQ edition/version/license compatibility using official sources.
 - Validate approved code generation design and exact Maven/CI/local integration during Phase 6.
 - Validate approved transaction design with real mixed JPA/jOOQ integration tests during Phase 6.
 - Audit actual Category, Brand, Variant Option and Shop implementation and migration cost; preserve API, Unicode semantics, locking, ownership and data.
 - Complete reference research (YAS, hospital-management-system, internal/legacy repositories and credible production experience); distinguish examples from verified production adoption.
-- Domain and multi-vendor assessment, migration sequencing, acceptance tests and final owner approval. Frontend direction approved; detailed behavior audit deferred to implementation.
+- Owner approval of consolidated reconstruction proposal, detailed migration/acceptance planning and final Phase 4 review. Frontend and business directions approved; detailed behavior audit deferred to implementation.
 - No dependency changes, code migration or canonical architecture updates in Phase 4. Phase 6 implements approved decisions; durable documentation is updated to reflect actual implementation.
 
 ## Phase 4 completion gate

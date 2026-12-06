@@ -38,11 +38,13 @@ Owner confirmed setup runs and requested deferring findings fixes. Six successfu
 
 ## Phase 4 — In progress; discussion only
 Initial source tree and selected implementations inspected. F01 docs drift: owner clarified P2.5 interrupted after first Shop issue. F02 JPA + jOOQ approved for Ecommerce; technical design P01–P13 approved; runtime validation deferred to Phase 6. F03 feature-first pragmatic layered architecture and selective hexagonal principles approved. F04 BFF filter duplication candidate deferred to Phase 6; F05 preserve essential security/concurrency complexity. See target-architecture.md.
-Research to date is preliminary; reference repository source audit, production evidence and version compatibility are incomplete. No application changes authorized. Remaining: domain/shop audit, migration scope, final approved architecture and review.
+Research to date is preliminary; reference repository source audit, production evidence and version compatibility are incomplete. No application changes authorized. Remaining: consolidated migration scope approval, handoff completion and final review.
 
 Persistence design approval includes Flyway/Testcontainers generation, untracked generated sources, shared transaction, flush/version rules, repository roles, Brand-first migration and targeted integration tests. Owner requires durable conventions discoverable by both implementation and review agents. Handoff destinations and review requirements recorded in target-architecture.md; canonical docs not changed yet. Exact BOM/license, codegen and transaction behavior remain unverified.
 
 Frontend architecture FE-D01–FE-D14 approved. Retain stack and feature-first structure; standardize state ownership, RHF/Zod, Orval usage, routing, component boundaries and workspace-aware lifecycle. Selected source excerpts and configuration inspected; full editor behavior, legacy comparison and runtime checks not completed. Canonical frontend conventions and agent review entry points required before Phase 6 implementation. No application changes.
+
+Business domain BD-D01–BD-D14 approved. Retain ADR-0004 and #47 behavior; defer #48/#49 and P3. Reviewed roadmap, detailed Shop architecture, V5 migration, service and controller. Full persistence/security and runtime verification pending. Phase 4.5 consolidated reconstruction proposal recorded in target-architecture.md, awaiting owner approval. No application or canonical documentation changes.
 
 ## Phase 5–7 — Not started
 Phase 5 approved UI prototype; Phase 6 implementation; Phase 7 independent verification and permanent documentation transfer. Update this ledger with actual decisions, changes, commits, verification and outstanding risks after each phase.
