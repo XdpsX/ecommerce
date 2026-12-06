@@ -42,6 +42,25 @@ Use `stop` to stop the stack while preserving containers and data. To remove con
 
 Use only **one** `-f` file for either mode. Both use Compose project name `ecommerce`, sharing infrastructure containers and named volumes. The `include` feature requires Docker Compose v2.20.0+.
 
+## Optional SonarQube
+
+The base Compose file includes an opt-in `quality` profile with SonarQube Community Build and a dedicated PostgreSQL 17 database. It does not change application databases or start with ordinary development commands. Set `SONAR_DB_PASSWORD` in root `.env` to a strong local password before first startup. The default is for local development only. The host port defaults to 9002 because Identity uses 9000.
+
+From the repository root:
+
+```powershell
+docker compose --env-file .env -f infra/compose/compose.yml --profile quality up -d sonarqube
+Invoke-RestMethod http://localhost:9002/api/system/status
+```
+
+Wait for status UP, open http://localhost:9002, sign in with the initial admin/admin credentials and change the password. Adjust the URL if SONAR_PORT differs. Stop only the quality services with:
+
+```powershell
+docker compose --env-file .env -f infra/compose/compose.yml --profile quality stop sonarqube sonar-db
+```
+
+The quality network and volumes are separate from application data, but belong to the same Compose project. Do not use down -v to stop them. Scanner configuration and first analysis are separate verification steps.
+
 ## Connections
 
 | Service | Inside Docker network | Developer host | Credentials |
