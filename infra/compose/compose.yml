@@ -81,7 +81,7 @@ services:
 
   sonar-scanner:
     profiles: [quality-scan]
-    image: sonarsource/sonar-scanner-cli:latest
+    image: sonarsource/sonar-scanner-cli:12.5.0.4351_8.5.0
     environment:
       SONAR_HOST_URL: http://sonarqube:9000
       SONAR_TOKEN:

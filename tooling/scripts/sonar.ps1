@@ -2,7 +2,9 @@
 [CmdletBinding()]
 param(
     [ValidateSet('all','backend','frontend','identity','ecommerce','media','notification','backoffice-bff','backoffice')]
-    [string]$Target = 'all'
+    [string]$Target = 'all',
+    [string]$BaselineBranch = 'refactor/x',
+    [switch]$AllowOtherBranch
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
@@ -10,6 +12,12 @@ $oldToken = $env:SONAR_TOKEN
 $oldUrl = $env:SONAR_HOST_URL
 Push-Location $root
 try {
+    $branch = git branch --show-current
+    if ($LASTEXITCODE -ne 0 -or -not $branch) { throw 'A named Git branch is required.' }
+    Write-Host "Current branch: $branch; baseline: $BaselineBranch"
+    if ($branch -ne $BaselineBranch -and -not $AllowOtherBranch) {
+        throw 'Scan would replace the baseline. Use -AllowOtherBranch only if intentional.'
+    }
     if (Test-Path '.env') {
         foreach ($line in Get-Content '.env') {
             if ($line -match '^\s*(SONAR_TOKEN|SONAR_HOST_URL)\s*=\s*(.*?)\s*$') {
@@ -21,12 +29,17 @@ try {
             }
         }
     }
-    if (-not $env:SONAR_HOST_URL) { $env:SONAR_HOST_URL = 'http://localhost:9002' }
     if (-not $env:SONAR_TOKEN) { throw 'Set SONAR_TOKEN in root .env or the process environment.' }
-    $uri = [Uri]$env:SONAR_HOST_URL
-    if (-not $uri.IsLoopback -or $uri.Scheme -notin @('http','https')) {
-        throw 'This local scanner requires a loopback SonarQube URL.'
+    $compose = @('--env-file', '.env', '-f', 'infra/compose/compose.yml', '--profile', 'quality')
+    $binding = docker compose @compose port sonarqube 9000
+    if ($LASTEXITCODE -ne 0 -or $binding -notmatch '^127\.0\.0\.1:(\d+)$') {
+        throw 'Start the local Compose SonarQube service first.'
     }
+    $expectedUrl = "http://localhost:$($Matches[1])"
+    if ($env:SONAR_HOST_URL -and $env:SONAR_HOST_URL.TrimEnd('/') -ne $expectedUrl) {
+        throw "SONAR_HOST_URL must match the Compose server: $expectedUrl"
+    }
+    $env:SONAR_HOST_URL = $expectedUrl
     $status = Invoke-RestMethod ($env:SONAR_HOST_URL.TrimEnd('/') + '/api/system/status')
     if ($status.status -ne 'UP') { throw 'SonarQube is not ready.' }
 
