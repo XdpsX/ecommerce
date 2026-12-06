@@ -1,4 +1,4 @@
-# Target architecture — Phase 4 working decision record
+# Target architecture — approved Phase 4 handoff
 
 Temporary implementation handoff. This is not a description of the implemented architecture. Approved means owner agreed to direction, not that implementation or technical validation is complete. Phase 4 is read-only with respect to application code.
 
@@ -53,7 +53,7 @@ Audit evidence at ef45a0a: BrandFormDialog 917 lines, CategoryFormDialog 853, Sh
 - BD-D13: canonical business architecture and development conventions must expose ownership, scope, validation and transaction rules to implementation and review agents; preserve current security and testing requirements.
 Evidence: ecommerce-shop.md, roadmap.md, V5__shops.sql, ShopService and ShopController inspected at 1fc555a. Detailed Shop document correctly describes #47; some overview docs drift. Full persistence/security configuration, integration tests and legacy modules not audited; no runtime security verification.
 
-## Consolidated reconstruction proposal (Phase 4.5 — awaiting owner approval)
+## Approved consolidated reconstruction plan (C01–C10)
 1. Phase 5: initialize Impeccable against desired product/design direction; inventory existing screens, create nonfunctional HTML/CSS prototype, review EN/VI, light/dark, responsive and loading/empty/error states; owner approves before UI implementation.
 2. Phase 6 baseline and conventions: inspect current diff, capture existing build/test and Sonar findings, distinguish pre-existing failures; publish canonical target conventions with transitional scope and AGENTS links before affected code changes. Verify dependency compatibility and codegen design before migration.
 3. Ecommerce persistence foundation and Brand pilot: prove generation, compilation, mixed transaction rollback/visibility and optimistic concurrency; preserve API and schema. Review pilot before expanding.
@@ -64,14 +64,29 @@ Evidence: ecommerce-shop.md, roadmap.md, V5__shops.sql, ShopService and ShopCont
 
 Acceptance: behavior and API compatibility, preserved data/migrations and security, reproducible build/codegen, maintainability improvements supported by diff and advisory Sonar evidence, approved UI and manual verification, no automated E2E or coverage gate. Each slice must be independently reviewable and leave a usable baseline. Exact task breakdown, commit strategy and technical implementation remain Phase 6 planning decisions.
 
-## Pending decisions and evidence
+## Deferred verification and implementation prerequisites
 - Verify Java 25, Spring Boot 4.1.2, Hibernate, PostgreSQL 18 and jOOQ edition/version/license compatibility using official sources.
 - Validate approved code generation design and exact Maven/CI/local integration during Phase 6.
 - Validate approved transaction design with real mixed JPA/jOOQ integration tests during Phase 6.
 - Audit actual Category, Brand, Variant Option and Shop implementation and migration cost; preserve API, Unicode semantics, locking, ownership and data.
 - Complete reference research (YAS, hospital-management-system, internal/legacy repositories and credible production experience); distinguish examples from verified production adoption.
-- Owner approval of consolidated reconstruction proposal, detailed migration/acceptance planning and final Phase 4 review. Frontend and business directions approved; detailed behavior audit deferred to implementation.
+- Detailed migration/acceptance planning and full feature behavior audit belong to Phase 6. Owner approved C01–C10; no outstanding architecture choice blocks Phase 5.
 - No dependency changes, code migration or canonical architecture updates in Phase 4. Phase 6 implements approved decisions; durable documentation is updated to reflect actual implementation.
 
-## Phase 4 completion gate
-All material decisions and migration constraints documented, unresolved risks explicitly accepted or resolved, owner approves this handoff and progress ledger updated. Implementation belongs to later phases. Transfer durable decisions into canonical docs before temporary directory removal after Phase 7.
+## Phase 6 execution gates
+| Slice | Required evidence before proceeding |
+| --- | --- |
+| 6.1 Baseline and canonical conventions | Current branch/diff, affected builds/tests, advisory Sonar baseline, pre-existing failures recorded; canonical rules and AGENTS links published with transitional scope |
+| 6.2 Persistence foundation | Official compatibility/license and effective POM verified; clean and incremental generation, CI and scanner integration demonstrated; real PostgreSQL mixed rollback and visibility tests |
+| 6.3 Brand pilot | Full diff review, search/Unicode/slug/version/no-op and API regression evidence; approve pilot before wider migration |
+| 6.4 Remaining Ecommerce | Category hierarchy/reorder, Variant Option CAS and Shop immutable ownership/version/delegation/scoped access preserved; review each feature |
+| 6.5 Frontend foundation | Phase 5 owner-approved prototype and design rules; shared UI, API, routing and form conventions verified |
+| 6.6 Backoffice features | Existing flows, dirty navigation, conflict/uncertain writes, upload recovery, session isolation, keyboard accessibility and EN/VI/light/dark manual checks |
+| 6.7 Supporting services | Evidence-based changes only; preserve token rotation/replay, BFF header and route policy, Media lifecycle/recovery; no forced rewrite |
+| 6.8 Cleanup and integration | Affected builds/tests, generated contract checks, advisory Sonar comparison, obsolete code usage checks and synchronized docs |
+
+C01–C10 cover application scope, compatibility, eight execution slices, Brand pilot, advisory Sonar checkpoints, canonical conventions, acceptance criteria, independent review, business scope freeze and temporary-doc cleanup. Sonar findings are not a blanket fix requirement. No automated E2E or coverage gate. Existing critical tests must not be removed without equivalent protection. If compatibility or behavior verification fails, stop the affected slice and report options; material deviations require owner approval. Do not infer authorization to push, merge, delete data or deploy.
+
+## Phase 4 final review and completion
+Owner approved P01–P13, FE-D01–FE-D14, BD-D01–BD-D14 and C01–C10, plus system and backend direction. Documentation review verdict: approved with deferred verification. No unresolved design decision blocks Phase 5. Technical readiness is not established: exact dependency compatibility, reproducible codegen, transaction behavior, full source/security audit and reference research remain incomplete. These are implementation prerequisites or evidence tasks, not completed checks. Reference examples are not verified production adoption. No application tests were run in Phase 4. Independent Sol review remains Phase 7; this is a handoff consistency review, not independent implementation verification.
+Phase 5 may start with Impeccable initialization and nonfunctional prototype only. Phase 6 requires approved design and relevant prerequisites. Transfer durable decisions into canonical docs before owner-authorized temporary directory removal after Phase 7.

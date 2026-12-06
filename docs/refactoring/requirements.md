@@ -27,6 +27,8 @@ The personal Ecommerce project has accumulated AI-generated code, workflow overh
 | 7 | Final verification; independent review against requirements, regression checks, durable documentation and cleanup |
 
 ## Acceptance
+Approved target-architecture.md governs reconstruction scope and execution gates. Before affected implementation, publish canonical conventions and concise AGENTS.md entry points for both implementation and review; distinguish target rules from legacy implementation. Preserve #47 and defer #48/#49 and P3. Phase 4 approval is design approval, not technical readiness or permission to bypass Phase 5 prototype approval.
+
 Review actual diffs and behavior against these requirements and approved decisions. Record commands/results, failures and unavailable checks; distinguish owner confirmation from independently verified evidence. Validate affected builds/tests, critical security and business flows, and manual UI states. No blanket requirement to fix all Sonar findings. Transfer durable decisions to appropriate architecture ADRs, development conventions, testing, design and tooling docs when applicable. Owner accepts final results before temporary documents are removed. No automatic deletion or merge.
 
 ## Non-goals
