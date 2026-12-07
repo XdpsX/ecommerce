@@ -14,11 +14,15 @@ const icons = {
   sort: '<path d="M8 4v16m-4-4 4 4 4-4M16 20V4m-4 4 4-4 4 4"/>',
   arrow: '<path d="M12 4v16m-5-5 5 5 5-5"/>',
   trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>',
+  pencil: '<path d="m16 3 5 5-12 12-6 1 1-6Z M13 6l5 5"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1 .5-1.5 1-1.5 2M12 17h.01"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2m-15-7 1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/>',
+  moon: '<path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/>',
   more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   globe:
     '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a18 18 0 0 0 0 18 18 18 0 0 0 0-18Z"/>',
   lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
-  theme: '<circle cx="12" cy="12" r="8"/><path d="M12 4v16"/>',
   close: '<path d="m6 6 12 12M6 18 18 6"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
@@ -37,22 +41,27 @@ const copy = {
   platform: ["Platform", "Nền tảng"],
   home: ["Home", "Trang chủ"],
   categories: ["Categories", "Danh mục"],
+  categoryList: ["List", "Danh sách"],
+  categoryStructure: ["Structure", "Cấu trúc"],
   brands: ["Brands", "Thương hiệu"],
   options: ["Variant options", "Tùy chọn biến thể"],
   shops: ["Shops", "Cửa hàng"],
   administrator: ["Platform administrator", "Quản trị viên nền tảng"],
   demoName: ["Demo administrator", "Quản trị viên mẫu"],
   language: ["Language", "Ngôn ngữ"],
-  theme: ["Theme", "Giao diện"],
-  light: ["Light", "Sáng"],
-  dark: ["Dark", "Tối"],
-  system: ["System", "Hệ thống"],
+  toLight: ["Switch to light mode", "Chuyển sang giao diện sáng"],
+  toDark: ["Switch to dark mode", "Chuyển sang giao diện tối"],
   description: [
     "Manage brand details, availability and logos.",
     "Quản lý thông tin, trạng thái hiển thị và logo thương hiệu.",
   ],
   newBrand: ["New brand", "Thêm thương hiệu"],
   search: ["Search", "Tìm kiếm"],
+  searchFunctions: ["Search functions…", "Tìm chức năng…"],
+  backofficeFunctions: [
+    "Search Backoffice functions",
+    "Tìm chức năng Backoffice",
+  ],
   searchPlaceholder: ["Search by name or slug…", "Tìm theo tên hoặc slug…"],
   anyStatus: ["Any status", "Mọi trạng thái"],
   anyVisibility: ["Any visibility", "Mọi chế độ hiển thị"],
@@ -66,6 +75,7 @@ const copy = {
   status: ["Status", "Trạng thái"],
   visibility: ["Visibility", "Hiển thị"],
   updated: ["Updated", "Cập nhật"],
+  updatedBy: ["Updated by", "Người cập nhật"],
   actions: ["Actions", "Thao tác"],
   edit: ["Edit", "Chỉnh sửa"],
   delete: ["Delete", "Xóa"],
@@ -80,7 +90,6 @@ const copy = {
   ],
   close: ["Close editor", "Đóng trình chỉnh sửa"],
   details: ["Brand details", "Thông tin thương hiệu"],
-  optional: ["Optional", "Không bắt buộc"],
   nameHelp: [
     "1–100 Unicode characters after trimming and normalization.",
     "1–100 ký tự Unicode sau khi bỏ khoảng trắng và chuẩn hóa.",
@@ -95,7 +104,13 @@ const copy = {
   ],
   regenerate: ["Regenerate slug", "Tạo lại slug"],
   descriptionField: ["Description", "Mô tả"],
-  descriptionHelp: ["Up to 4,000 characters.", "Tối đa 4.000 ký tự."],
+  chars: ["chars", "ký tự"],
+  statusHelpLabel: ["About brand status", "Về trạng thái thương hiệu"],
+  visibilityHelpLabel: ["About brand visibility", "Về chế độ hiển thị"],
+  statusHelp: [
+    "Status and visibility are independent. A brand is eligible for storefront display only when Active and Public.",
+    "Trạng thái và chế độ hiển thị độc lập. Thương hiệu chỉ đủ điều kiện hiển thị ngoài storefront khi Hoạt động và Công khai.",
+  ],
   availability: ["Availability", "Trạng thái hiển thị"],
   visibilityHelp: [
     "Status and visibility are independent. A brand is eligible for storefront display only when Active and Public.",
@@ -253,7 +268,10 @@ let language =
       ? "en"
       : localStorage.getItem("prototype-language") || "en";
 let theme =
-  params.get("theme") || localStorage.getItem("prototype-theme") || "system";
+  (params.get("theme") || localStorage.getItem("prototype-theme")) === "dark"
+    ? "dark"
+    : "light";
+let categoriesExpanded = false;
 const login = params.get("screen") === "login";
 let scene = params.get("state") || "normal";
 let page = 0,
@@ -382,16 +400,13 @@ const brands = [
   mark: b[2],
   status: b[3],
   visibility: b[4],
-  updated: b[5],
+  updatedAt: `${b[5]}T08:30:00+07:00`,
+  updatedBy: "demo.admin",
   description: b[6],
 }));
 function setTheme() {
-  const dark =
-    theme === "dark" ||
-    (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.documentElement.dataset.theme = theme;
 }
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", setTheme);
 const options = (values, selected) =>
   values
     .map(
@@ -400,14 +415,25 @@ const options = (values, selected) =>
     )
     .join("");
 function preferences() {
-  return `<div class="preferences"><label class="preference">${icon("globe")}<span class="sr-only">${t("language")}</span><select id="language"><option value="en" ${language === "en" ? "selected" : ""}>English</option><option value="vi" ${language === "vi" ? "selected" : ""}>Tiếng Việt</option></select></label><label class="preference">${icon("theme")}<span class="sr-only">${t("theme")}</span><select id="theme">${options(
-    [
-      ["light", "light"],
-      ["dark", "dark"],
-      ["system", "system"],
-    ],
-    theme,
-  )}</select></label></div>`;
+  return `<div class="preferences"><label class="preference"><span class="sr-only">${t("language")}</span><select id="language"><option value="en" ${language === "en" ? "selected" : ""}>English</option><option value="vi" ${language === "vi" ? "selected" : ""}>Tiếng Việt</option></select></label><button class="button icon-button" id="theme" type="button" data-action="theme" aria-label="${t(theme === "dark" ? "toLight" : "toDark")}" title="${t(theme === "dark" ? "toLight" : "toDark")}">${icon(theme === "dark" ? "sun" : "moon")}</button></div>`;
+}
+function profile() {
+  return `<div class="profile"><span class="avatar" aria-hidden="true">DA</span><div class="profile-copy"><strong>${t("demoName")}</strong><small>${t("administrator")}</small></div></div>`;
+}
+function fieldHelp(key) {
+  return `<span class="field-help"><button class="help-button" type="button" data-help="${key}" aria-label="${t(`${key}HelpLabel`)}" aria-controls="${key}-tooltip" aria-expanded="false">${icon("help")}</button><span class="help-tooltip" popover="manual" role="tooltip" id="${key}-tooltip" hidden>${t(`${key}Help`)}</span></span>`;
+}
+function formattedUpdated(brand) {
+  return new Date(brand.updatedAt).toLocaleString(
+    language === "vi" ? "vi-VN" : "en-GB",
+    {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    },
+  );
 }
 function brandLink(identity = false) {
   return `<a class="brand" href="index.html" aria-label="${t("return")}"><span class="brand-mark">c</span><span>Commerce${identity ? "" : `<small>Backoffice</small>`}</span>${identity ? '<span class="login-brand-label">Identity</span>' : ""}</a>`;
@@ -421,21 +447,38 @@ function render() {
   document.title = `${t(login ? "signIn" : "brands")} · Commerce — prototype`;
   document.getElementById("app").innerHTML = login
     ? renderLogin()
-    : `<div class="shell"><aside class="sidebar" id="sidebar"><div style="display:flex;align-items:center">${brandLink()}<button class="button ghost icon-button nav-close" data-action="menu" aria-label="${t("closeMenu")}">${icon("close")}</button></div><nav aria-label="Backoffice"><div class="nav-group">${navItem("home", "home")}</div><div class="nav-group"><div class="nav-title">${t("catalog")}</div>${navItem("categories", "grid")}${navItem("brands", "tag", true)}${navItem("options", "sliders")}</div><div class="nav-group"><div class="nav-title">${t("platform")}</div>${navItem("shops", "store")}</div></nav><div class="sidebar-footer"><div class="profile"><span class="avatar">DA</span><div><strong>${t("demoName")}</strong><small>${t("administrator")}</small></div></div></div></aside><div class="content"><header class="topbar"><div class="breadcrumb"><button class="button ghost icon-button mobile-menu" data-action="menu" aria-label="${t("menu")}" aria-expanded="false">${icon("menu")}</button><span>${t("catalog")}</span>${icon("chevron")}<strong>${t("brands")}</strong></div>${preferences()}</header><main id="main" class="main" tabindex="-1"><div class="page-heading"><div><h1>${t("brands")}</h1><p>${t("description")}</p></div><button class="button primary" data-action="create" ${scene === "readonly" || scene === "denied" ? "disabled" : ""}>${icon("plus")}${t("newBrand")}</button></div><form class="filters" id="filters"><label class="search">${icon("search")}<span class="sr-only">${t("search")}</span><input name="q" maxlength="200" placeholder="${t("searchPlaceholder")}" value="${esc(applied.q)}"></label><label><span class="sr-only">${t("status")}</span><select name="status">${options(
-        [
-          ["", "anyStatus"],
-          ["ACTIVE", "active"],
-          ["INACTIVE", "inactive"],
-        ],
-        applied.status,
-      )}</select></label><label><span class="sr-only">${t("visibility")}</span><select name="visibility">${options(
-        [
-          ["", "anyVisibility"],
-          ["PUBLIC", "public"],
-          ["PRIVATE", "private"],
-        ],
-        applied.visibility,
-      )}</select></label><button class="button" type="submit">${t("search")}</button><button class="button ghost" type="button" data-action="clear">${t("clear")}</button></form><div id="list"></div></main></div></div>`;
+    : `<div class="shell"><aside class="sidebar" id="sidebar">
+      <div style="display:flex;align-items:center">${brandLink()}<button class="button ghost icon-button nav-close" data-action="menu" aria-label="${t("closeMenu")}">${icon("close")}</button></div>
+      <nav aria-label="Backoffice"><div class="nav-group">${navItem("home", "home")}</div>
+        <div class="nav-group"><div class="nav-title">${t("catalog")}</div>
+          <details class="nav-section" id="category-nav" ${categoriesExpanded ? "open" : ""}><summary class="nav-item">${icon("grid")}<span>${t("categories")}</span>${icon("down")}</summary><div class="subnav">${navItem("categoryList", "menu")}${navItem("categoryStructure", "grid")}</div></details>
+          ${navItem("brands", "tag", true)}${navItem("options", "sliders")}
+        </div><div class="nav-group"><div class="nav-title">${t("platform")}</div>${navItem("shops", "store")}</div>
+      </nav><div class="sidebar-footer">${profile()}</div>
+    </aside><div class="content"><header class="topbar">
+      <button class="button icon-button mobile-menu" data-action="menu" aria-label="${t("menu")}" aria-expanded="false">${icon("menu")}</button>
+      <label class="global-search">${icon("search")}<span class="sr-only">${t("backofficeFunctions")}</span><input type="search" placeholder="${t("searchFunctions")}" disabled></label>
+      <div class="header-actions">${preferences()}<div class="header-profile">${profile()}</div></div>
+    </header><main id="main" class="main" tabindex="-1">
+      <nav class="breadcrumb" aria-label="${t("brands")}"><span>${t("catalog")}</span>${icon("chevron")}<strong aria-current="page">${t("brands")}</strong></nav>
+      <div class="page-heading"><div><h1>${t("brands")}</h1><p>${t("description")}</p></div><button class="button primary" data-action="create" ${scene === "readonly" || scene === "denied" ? "disabled" : ""}>${icon("plus")}${t("newBrand")}</button></div>
+      <form class="filters" id="filters">
+        <label class="filter-field"><span>${t("search")}</span><span class="search">${icon("search")}<input name="q" maxlength="200" placeholder="${t("searchPlaceholder")}" value="${esc(applied.q)}"></span></label>
+        <label class="filter-field"><span>${t("status")}</span><select name="status">${options(
+          [
+            ["", "anyStatus"],
+            ["ACTIVE", "active"],
+            ["INACTIVE", "inactive"],
+          ],
+          applied.status,
+        )}</select></label><label class="filter-field"><span>${t("visibility")}</span><select name="visibility">${options(
+          [
+            ["", "anyVisibility"],
+            ["PUBLIC", "public"],
+            ["PRIVATE", "private"],
+          ],
+          applied.visibility,
+        )}</select></label><button class="button primary" type="submit">${t("search")}</button><button class="button" type="button" data-action="clear">${t("clear")}</button></form><div id="list"></div></main></div></div>`;
   if (!login) renderList();
   document
     .querySelectorAll("[data-i]")
@@ -480,7 +523,7 @@ function filtered() {
         direction *
         (sortKey === "name"
           ? a.name.localeCompare(b.name, language)
-          : a.updated.localeCompare(b.updated)),
+          : a.updatedAt.localeCompare(b.updatedAt)),
     );
   return result;
 }
@@ -523,7 +566,7 @@ function renderList() {
           .slice(page * size, page * size + size)
           .map(
             (b) =>
-              `<tr><td><div class="brand-cell"><span class="logo-tile" aria-hidden="true">${esc(b.mark)}</span><div><div class="brand-name">${esc(b.name)}</div><div class="slug">${esc(b.slug)}</div></div></div></td><td><span class="status ${b.status === "ACTIVE" ? "active" : ""}">${t(b.status.toLowerCase())}</span></td><td><span class="visibility">${icon(b.visibility === "PUBLIC" ? "globe" : "lock")}${t(b.visibility.toLowerCase())}</span></td><td class="date updated-column"><time datetime="${b.updated}">${new Date(b.updated + "T12:00:00Z").toLocaleDateString(language === "vi" ? "vi-VN" : "en-GB", { day: "numeric", month: "short", year: "numeric" })}</time></td><td><div class="row-actions"><button class="button ghost" data-edit="${b.id}" ${scene === "readonly" ? "disabled" : ""}>${t("edit")}</button><button class="button ghost icon-button" data-delete="${b.id}" aria-label="${t("delete")} ${esc(b.name)}" ${scene === "readonly" ? "disabled" : ""}>${icon("trash")}</button></div></td></tr>`,
+              `<tr><td><div class="brand-cell"><span class="logo-tile" aria-hidden="true">${esc(b.mark)}</span><div><div class="brand-name">${esc(b.name)}</div><div class="slug">${esc(b.slug)}</div></div></div></td><td><span class="status ${b.status === "ACTIVE" ? "active" : ""}">${t(b.status.toLowerCase())}</span></td><td><span class="visibility">${icon(b.visibility === "PUBLIC" ? "globe" : "lock")}${t(b.visibility.toLowerCase())}</span></td><td class="date updated-column"><time datetime="${b.updatedAt}">${formattedUpdated(b)}</time><span class="audit-actor">${t("updatedBy")}: ${esc(b.updatedBy)}</span></td><td><div class="row-actions"><button class="button icon-button" data-edit="${b.id}" aria-label="${t("edit")} ${esc(b.name)}" title="${t("edit")} ${esc(b.name)}" ${scene === "readonly" ? "disabled" : ""}>${icon("pencil")}</button><button class="button icon-button danger" data-delete="${b.id}" aria-label="${t("delete")} ${esc(b.name)}" title="${t("delete")} ${esc(b.name)}" ${scene === "readonly" ? "disabled" : ""}>${icon("trash")}</button></div></td></tr>`,
           )
           .join("")
   }</tbody></table></div><div class="pagination"><span>${scene === "loading" ? t("loading") : language === "vi" ? `${page * size + 1}–${Math.min((page + 1) * size, all.length)} trong ${all.length} thương hiệu` : `${page * size + 1}–${Math.min((page + 1) * size, all.length)} of ${all.length} brands`}</span><div class="page-controls"><label><span class="sr-only">${t("rows")}</span><select id="page-size">${[8, 12].map((n) => `<option ${size === n ? "selected" : ""}>${n}</option>`).join("")}</select></label><button class="button icon-button" data-action="prev" aria-label="${t("previous")}" ${page === 0 || scene === "loading" ? "disabled" : ""}>${icon("left")}</button><span class="page-number">${page + 1} / ${Math.max(1, Math.ceil(all.length / size))}</span><button class="button icon-button" data-action="next" aria-label="${t("next")}" ${(page + 1) * size >= all.length || scene === "loading" ? "disabled" : ""}>${icon("chevron")}</button></div></div>`;
@@ -532,7 +575,11 @@ function emptyState(i, title, body, action = "") {
   return `<div class="table-frame"><div class="empty-state">${icon(i)}<h2>${t(title)}</h2><p>${t(body)}</p>${action}</div></div>`;
 }
 function renderLogin() {
-  return `<div class="login-shell"><header class="login-top">${brandLink(true)}${preferences()}</header><main class="login-main" id="main" tabindex="-1"><div class="login-heading"><h1>${t("signIn")}</h1><p>${t("signInDescription")}</p></div><div id="login-error" class="notice error" role="alert" ${scene === "error" ? "" : "hidden"}>${icon("info")}<span>${t("loginError")}</span></div><form class="login-form" id="login-form"><div class="field"><label for="username">${t("username")}</label><input class="control" id="username" name="username" autocomplete="off" placeholder="demo.admin" required></div><div class="field"><label for="password">${t("password")}</label><input class="control" id="password" name="password" type="password" autocomplete="off" placeholder="••••••••••" required></div><button class="button primary" type="submit">${t("submit")}${icon("chevron")}</button><p class="preview-note">${t("loginNote")}</p></form></main><footer class="login-footer">Commerce Identity</footer></div>`;
+  return `<div class="login-shell"><header class="login-top">${brandLink(true)}${preferences()}</header>
+    <div class="login-layout"><aside class="login-workspace" aria-hidden="true">
+      <div class="workspace-caption">${icon("store")}<span>Commerce Backoffice</span></div>
+      <div class="workspace-preview"><img class="workspace-light" src="screenshots/brands-desktop-light.png" alt="" loading="lazy" width="1440" height="1000"><img class="workspace-dark" src="screenshots/brands-desktop-dark-vi.png" alt="" loading="lazy" width="1440" height="1000"></div>
+    </aside><main class="login-main" id="main" tabindex="-1"><div class="login-heading"><h1>${t("signIn")}</h1><p>${t("signInDescription")}</p></div><div id="login-error" class="notice error" role="alert" ${scene === "error" ? "" : "hidden"}>${icon("info")}<span>${t("loginError")}</span></div><form class="login-form" id="login-form"><div class="field"><label for="username">${t("username")} <span class="required" aria-hidden="true">*</span></label><input class="control" id="username" name="username" autocomplete="off" placeholder="demo.admin" required></div><div class="field"><label for="password">${t("password")} <span class="required" aria-hidden="true">*</span></label><input class="control" id="password" name="password" type="password" autocomplete="off" placeholder="••••••••••" required></div><button class="button primary" type="submit">${t("submit")}${icon("chevron")}</button><p class="preview-note">${t("loginNote")}</p></form></main></div><footer class="login-footer">Commerce Identity</footer></div>`;
 }
 function openEditor(brand) {
   creating = !brand;
@@ -549,20 +596,21 @@ function openEditor(brand) {
   dirty = false;
   logoRemoved = false;
   const dialog = document.getElementById("editor");
-  dialog.innerHTML = `<header class="drawer-head"><div><h2 id="editor-title">${t(creating ? "createTitle" : "editTitle")}</h2><p>${t("editorSubtitle")}</p></div><button class="button ghost icon-button" data-action="close" aria-label="${t("close")}">${icon("close")}</button></header><form id="editor-form" novalidate class="editor-body"><div id="editor-feedback" tabindex="-1"></div><section class="form-section"><h3>${t("details")}</h3><div class="field"><label for="brand-name">${t("name")} <span aria-hidden="true">*</span></label><input class="control" id="brand-name" name="name" value="${esc(editing.name)}" required aria-describedby="name-help"><p class="help" id="name-help">${t("nameHelp")}</p><p class="field-error" id="name-error" hidden></p></div><div class="field"><div class="label-row"><label for="brand-slug">${t("slug")} ${creating ? `<span class="optional">${t("optional")}</span>` : ""}</label><button class="text-button" type="button" data-action="slug">${t("regenerate")}</button></div><input class="control" id="brand-slug" name="slug" maxlength="100" value="${esc(editing.slug)}" aria-describedby="slug-help" ${creating ? "" : "required"}><p class="help" id="slug-help">${t(creating ? "slugCreate" : "slugEdit")}</p><p class="field-error" id="slug-error" hidden></p></div><div class="field"><label for="brand-description">${t("descriptionField")} <span class="optional">${t("optional")}</span></label><textarea class="control" id="brand-description" name="description" maxlength="4000" aria-describedby="description-help">${esc(editing.description)}</textarea><p class="help" id="description-help">${t("descriptionHelp")}</p></div></section><section class="form-section"><h3>${t("availability")}</h3><div class="two-fields"><div class="field"><label for="brand-status">${t("status")}</label><select class="control" id="brand-status" name="status">${options(
+  dialog.innerHTML = `<header class="drawer-head"><div><h2 id="editor-title">${t(creating ? "createTitle" : "editTitle")}</h2><p>${t("editorSubtitle")}</p></div><button class="button ghost icon-button" data-action="close" aria-label="${t("close")}">${icon("close")}</button></header><form id="editor-form" novalidate class="editor-body"><div id="editor-feedback" tabindex="-1"></div><section class="form-section"><h3>${t("details")}</h3><div class="field"><label for="brand-name">${t("name")} <span class="required" aria-hidden="true">*</span></label><input class="control" id="brand-name" name="name" value="${esc(editing.name)}" required aria-describedby="name-help"><p class="help" id="name-help">${t("nameHelp")}</p><p class="field-error" id="name-error" hidden></p></div><div class="field"><div class="label-row"><label for="brand-slug">${t("slug")} ${creating ? "" : `<span class="required" aria-hidden="true">*</span>`}</label><button class="text-button" type="button" data-action="slug">${t("regenerate")}</button></div><input class="control" id="brand-slug" name="slug" maxlength="100" value="${esc(editing.slug)}" aria-describedby="slug-help" ${creating ? "" : "required"}><p class="help" id="slug-help">${t(creating ? "slugCreate" : "slugEdit")}</p><p class="field-error" id="slug-error" hidden></p></div><div class="field"><label for="brand-description">${t("descriptionField")}</label><textarea class="control" id="brand-description" name="description" maxlength="4000" aria-describedby="description-help">${esc(editing.description)}</textarea><p class="help" id="description-help"></p></div></section><section class="form-section"><h3>${t("availability")}</h3><div class="two-fields"><div class="field"><div class="field-label-row"><label for="brand-status">${t("status")}</label>${fieldHelp("status")}</div><select class="control" id="brand-status" name="status">${options(
     [
       ["INACTIVE", "inactive"],
       ["ACTIVE", "active"],
     ],
     editing.status,
-  )}</select></div><div class="field" style="margin-top:0"><label for="brand-visibility">${t("visibility")}</label><select class="control" id="brand-visibility" name="visibility">${options(
+  )}</select></div><div class="field" style="margin-top:0"><div class="field-label-row"><label for="brand-visibility">${t("visibility")}</label>${fieldHelp("visibility")}</div><select class="control" id="brand-visibility" name="visibility">${options(
     [
       ["PRIVATE", "private"],
       ["PUBLIC", "public"],
     ],
     editing.visibility,
-  )}</select></div></div><p class="help" style="margin-top:13px">${t("visibilityHelp")}</p></section><section class="form-section"><h3>${t("logo")} <span class="optional">${t("optional")}</span></h3><div class="logo-editor"><div class="logo-preview" id="logo-preview" role="img" aria-label="${t("logo")}">${creating ? icon("image") : esc(editing.mark)}</div><div class="logo-tools"><label class="field-label" for="logo-file">${t("choose")}</label><input class="file-input" type="file" id="logo-file" accept="image/jpeg,image/png" aria-describedby="logo-help" ${scene === "media" ? "disabled" : ""}><p class="help" id="logo-help">${t("logoHelp")}</p>${creating ? "" : `<div><button type="button" class="text-button" data-action="remove-logo">${t("remove")}</button></div>`}</div></div><div id="logo-feedback" class="help" role="status" style="margin-top:12px">${scene === "media" ? t("mediaUnavailable") : ""}</div></section>${creating ? "" : `<section class="form-section"><h3>${t("history")}</h3><div class="audit"><span>${t("updated")}: ${esc(brand.updated)}</span><span>${t("demoName")} · version 3</span></div></section>`}</form><footer class="editor-footer"><span class="help" id="draft-status">${t("noChanges")}</span><div class="button-group"><button class="button" data-action="close">${t("cancel")}</button><button class="button primary" type="submit" form="editor-form" id="save">${t("save")}</button></div></footer>`;
+  )}</select></div></div></section><section class="form-section"><h3>${t("logo")}</h3><div class="logo-editor"><div class="logo-preview" id="logo-preview" role="img" aria-label="${t("logo")}">${creating ? icon("image") : esc(editing.mark)}</div><div class="logo-tools"><label class="field-label" for="logo-file">${t("choose")}</label><input class="file-input" type="file" id="logo-file" accept="image/jpeg,image/png" aria-describedby="logo-help" ${scene === "media" ? "disabled" : ""}><p class="help" id="logo-help">${t("logoHelp")}</p>${creating ? "" : `<div><button type="button" class="text-button" data-action="remove-logo">${t("remove")}</button></div>`}</div></div><div id="logo-feedback" class="help" role="status" style="margin-top:12px">${scene === "media" ? t("mediaUnavailable") : ""}</div></section>${creating ? "" : `<section class="form-section"><h3>${t("history")}</h3><div class="audit"><span>${t("updated")}: ${formattedUpdated(brand)}</span><span>${t("updatedBy")}: ${esc(brand.updatedBy)} · version 3</span></div></section>`}</form><footer class="editor-footer"><span class="help" id="draft-status">${t("noChanges")}</span><div class="button-group"><button class="button" data-action="close">${t("cancel")}</button><button class="button primary" type="submit" form="editor-form" id="save">${t("save")}</button></div></footer>`;
   if (!dialog.open) dialog.showModal();
+  updateDescriptionCount();
   if (["conflict", "uncertain"].includes(scene)) showRecovery();
   if (scene === "validation") {
     document.getElementById("brand-name").value = "";
@@ -579,6 +627,11 @@ function showRecovery() {
 function markDirty() {
   dirty = true;
   document.getElementById("draft-status").textContent = t("unsaved");
+}
+function updateDescriptionCount() {
+  const input = document.getElementById("brand-description");
+  document.getElementById("description-help").textContent =
+    `${input.value.length}/${input.maxLength} ${t("chars")}`;
 }
 function validate() {
   let valid = true;
@@ -622,20 +675,15 @@ function confirmClose() {
   d.showModal();
 }
 document.addEventListener("change", (event) => {
-  if (event.target.id === "language" || event.target.id === "theme") {
+  if (event.target.id === "language") {
     const wasOpen = document.getElementById("editor").open;
     if (wasOpen) {
       announce(t("discardBody"));
-      event.target.value = event.target.id === "language" ? language : theme;
+      event.target.value = language;
       return;
     }
-    if (event.target.id === "language") {
-      language = event.target.value;
-      localStorage.setItem("prototype-language", language);
-    } else {
-      theme = event.target.value;
-      localStorage.setItem("prototype-theme", theme);
-    }
+    language = event.target.value;
+    localStorage.setItem("prototype-language", language);
     render();
   }
   if (event.target.id === "scene") {
@@ -667,6 +715,7 @@ document.addEventListener("change", (event) => {
 document.addEventListener("input", (event) => {
   if (event.target.closest("#editor-form") && event.target.id !== "logo-file") {
     markDirty();
+    if (event.target.id === "brand-description") updateDescriptionCount();
   }
 });
 document.addEventListener("submit", (event) => {
@@ -693,6 +742,12 @@ document.addEventListener("submit", (event) => {
 document.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button) return;
+  if (button.dataset.help) {
+    const pin = button.dataset.pinned !== "true";
+    setHelp(button, pin);
+    button.dataset.pinned = String(pin);
+    return;
+  }
   if (button.dataset.edit !== undefined)
     openEditor(brands[Number(button.dataset.edit)]);
   if (button.dataset.delete !== undefined) {
@@ -707,6 +762,16 @@ document.addEventListener("click", (event) => {
     renderList();
   }
   switch (button.dataset.action) {
+    case "theme":
+      theme = theme === "dark" ? "light" : "dark";
+      localStorage.setItem("prototype-theme", theme);
+      setTheme();
+      button.innerHTML = icon(theme === "dark" ? "sun" : "moon");
+      button.title = t(theme === "dark" ? "toLight" : "toDark");
+      button.setAttribute("aria-label", button.title);
+      document.getElementById("switch-screen").href =
+        `?${new URLSearchParams({ screen: login ? "brands" : "login", lang: language, theme })}`;
+      break;
     case "create":
       openEditor();
       break;
@@ -787,6 +852,109 @@ document.addEventListener("click", (event) => {
         );
       break;
   }
+});
+const helpCloseTimers = new WeakMap();
+function setHelp(button, open) {
+  clearTimeout(helpCloseTimers.get(button));
+  const tooltip = button.closest(".field-help").querySelector("[role=tooltip]");
+  button.setAttribute("aria-expanded", String(open));
+  if (open) {
+    tooltip.hidden = false;
+    if (!tooltip.matches(":popover-open")) tooltip.showPopover();
+    const anchor = button.getBoundingClientRect();
+    const popup = tooltip.getBoundingClientRect();
+    tooltip.style.left = `${Math.max(16, Math.min(anchor.left, innerWidth - popup.width - 16))}px`;
+    const above = anchor.top - popup.height - 8;
+    const top = above >= 16 ? above : anchor.bottom + 8;
+    tooltip.style.top = `${Math.max(16, Math.min(top, innerHeight - popup.height - 16))}px`;
+    button.setAttribute("aria-describedby", tooltip.id);
+  } else {
+    if (tooltip.matches(":popover-open")) tooltip.hidePopover();
+    tooltip.hidden = true;
+    button.removeAttribute("aria-describedby");
+    button.dataset.pinned = "false";
+  }
+}
+document.addEventListener("pointerover", (event) => {
+  const wrapper = event.target.closest(".field-help");
+  if (!wrapper || wrapper.contains(event.relatedTarget)) return;
+  setHelp(wrapper.querySelector("button"), true);
+});
+document.addEventListener("pointerout", (event) => {
+  const wrapper = event.target.closest(".field-help");
+  if (!wrapper || wrapper.contains(event.relatedTarget)) return;
+  const button = wrapper.querySelector("button");
+  if (button.dataset.pinned !== "true" && button !== document.activeElement)
+    helpCloseTimers.set(
+      button,
+      setTimeout(() => setHelp(button, false), 180),
+    );
+});
+document.addEventListener("focusin", (event) => {
+  if (event.target.matches("[data-help]")) setHelp(event.target, true);
+});
+document.addEventListener("focusout", (event) => {
+  if (
+    event.target.matches("[data-help]") &&
+    event.target.dataset.pinned !== "true"
+  )
+    setHelp(event.target, false);
+});
+document.addEventListener(
+  "keydown",
+  (event) => {
+    if (event.key !== "Escape") return;
+    const buttons = document.querySelectorAll(
+      '[data-help][aria-expanded="true"]',
+    );
+    if (!buttons.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    buttons.forEach((button) => setHelp(button, false));
+  },
+  true,
+);
+document.addEventListener(
+  "toggle",
+  (event) => {
+    if (event.target.id === "category-nav")
+      categoriesExpanded = event.target.open;
+  },
+  true,
+);
+
+const editorDialog = document.getElementById("editor");
+editorDialog.addEventListener(
+  "scroll",
+  () => {
+    editorDialog
+      .querySelectorAll('[data-help][aria-expanded="true"]')
+      .forEach((button) => setHelp(button, true));
+  },
+  true,
+);
+window.addEventListener("resize", () => {
+  editorDialog
+    .querySelectorAll('[data-help][aria-expanded="true"]')
+    .forEach((button) => setHelp(button, true));
+});
+let backdropPressed = false;
+function onEditorBackdrop(event) {
+  const rect = editorDialog.getBoundingClientRect();
+  return (
+    event.target === editorDialog &&
+    (event.clientX < rect.left ||
+      event.clientX > rect.right ||
+      event.clientY < rect.top ||
+      event.clientY > rect.bottom)
+  );
+}
+editorDialog.addEventListener("pointerdown", (event) => {
+  backdropPressed = onEditorBackdrop(event);
+});
+editorDialog.addEventListener("click", (event) => {
+  if (backdropPressed && onEditorBackdrop(event)) confirmClose();
+  backdropPressed = false;
 });
 document.getElementById("editor").addEventListener("cancel", (event) => {
   event.preventDefault();
