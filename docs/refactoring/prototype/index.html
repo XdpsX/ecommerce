@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Brands · Commerce — design prototype</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="prototype.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main" data-i="skip">Skip to content</a>
+    <div id="app"></div>
+    <div class="review-bar" aria-label="Prototype review controls">
+      <span class="review-label" data-i="prototype"
+        >Design preview · sample data</span
+      >
+      <label
+        ><span data-i="scene">Preview state</span
+        ><select id="scene"></select
+      ></label>
+      <a id="switch-screen" href="?screen=login" data-i="identity"
+        >Identity login</a
+      >
+    </div>
+    <div
+      id="announcement"
+      class="sr-only"
+      role="status"
+      aria-live="polite"
+    ></div>
+    <dialog id="editor" class="drawer" aria-labelledby="editor-title"></dialog>
+    <dialog
+      id="confirm"
+      class="confirm"
+      aria-labelledby="confirm-title"
+    ></dialog>
+  </body>
+</html>
