@@ -16,10 +16,10 @@ Help administrators find, inspect and maintain commerce configuration with clear
 
 ## Operating Context
 
-- Desktop-first responsive application, supporting English and Vietnamese and light, dark and system themes.
+- Desktop-first responsive application, supporting English and Vietnamese and explicit Light/Dark themes. The owner removed System mode during prototype approval.
 - Current functional inventory: home, Category list and structure, Brand list, Variant Option list/detail, Platform Shop registry, their existing editors, Identity account owner picker and existing Media upload flows.
 - Lists, search/filtering, sorting, pagination, hierarchy editing and mutation feedback must retain their existing business semantics. Home must not acquire invented KPIs or business features.
-- Existing screens are a functional inventory, not a visual reference or an approved replacement design.
+- Existing application screens are a functional inventory. The owner-approved Phase 5 prototype supplies visual authority; [DESIGN.md](DESIGN.md) records its application-scoped rules and tokens.
 
 ## Capabilities and Constraints
 
@@ -29,19 +29,20 @@ Help administrators find, inspect and maintain commerce configuration with clear
 - Preserve dirty-navigation protection, cancellation and stale-response handling, conflict and uncertain-write recovery, upload recovery and existing accessibility behavior.
 - Keep loading, empty, error, validation, conflict and uncertain-result states in the design inventory.
 - Preserve implemented Shop provisioning and immutable ownership. Owner Workspace/Profile, new Shop Media integration and Product/SKU functionality remain outside reconstruction scope.
+- The approved header function-search control is a disabled preview of future work. It does not authorize implementing global search or changing existing feature filters.
 - Storefront is a separate future product surface. This record and the future Backoffice visual system do not prescribe its audience, workflows or design direction.
 
 ## Brand Commitments
 
 Owner-approved constraints: Modern Minimal combined with Commerce Professional usability; Medusa Admin, Shopify Admin and Linear as references; blue primary accent, balanced information density and a light sidebar in light mode. Backoffice and Identity login must share a consistent visual language without requiring a shared frontend library.
 
-Use neutral surfaces, a readable Vietnamese-capable sans serif, restrained radius/shadow, accessible focus/contrast and purposeful motion. These are supplied constraints, not an approved token system. Exact typography, tokens, component treatments and layouts remain subject to prototype review; do not extract the old UI as the target design.
+Use the approved prototype's neutral surfaces, Vietnamese-capable Geist, restrained radius/shadow and blue action/focus vocabulary, as recorded in DESIGN.md. Reuse suitable existing application atoms and behavior with those visual rules; do not extract the old application palette as the target system. Accessibility and runtime verification remain implementation requirements.
 
 ## Evidence on Hand
 
 - [Application overview](README.md), [route inventory](src/app/router/router.tsx) and [dependencies and scripts](package.json) evidence current functionality and tooling.
 - [Identity login context](../../services/identity/PRODUCT.md) defines the related authentication surface and its boundaries.
-- Existing content and source provide a functional inventory only. No live UI audit, reference-product audit, usability benchmark or approved replacement prototype is claimed here.
+- The approved standalone prototype is recorded at e7ba36d; application adoption has not started. Its detailed coverage is shell, Brand List/Editor and Identity Login, with representative states. Other feature compositions need verification before their affected reconstruction slice. No reference-product audit, usability benchmark or production-readiness claim is made.
 
 ## Product Principles
 
@@ -57,4 +58,4 @@ Preserve keyboard operation, meaningful labels, focus visibility and accessible 
 
 ## Open Decisions
 
-The replacement visual system and detailed responsive treatments await prototype approval. Future Storefront direction is deliberately undecided. Initialization does not establish runtime readiness or authorize application changes.
+The visual foundation is owner-approved; feature-specific compositions outside the prototype still need review against existing workflows. Future Storefront direction remains undecided. Authentication/preference handoff and runtime readiness are unverified; design approval does not authorize application reconstruction by itself.

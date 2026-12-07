@@ -1,6 +1,6 @@
-# Batch 1 — provisional visual foundation
+# Brand working register — approved Phase 5 foundation
 
-Mode: Operate. Code-first. Scope: shell, Brand list/editor and related Identity login prototype only. Product context remains application-scoped; Storefront is excluded. Owner has pinned Modern Minimal / Commerce Professional and Medusa Admin, Shopify Admin, Linear as the reference bar. This explicit convention-first brief overrides the concept roll; it does not authorize application implementation.
+Mode: Operate. Code-first. Visual authority: owner-approved prototype at e7ba36d and application DESIGN.md; PRODUCT.md owns product scope. Scope: shell and Brand list/editor; other feature compositions need review before their affected slice. Storefront is excluded. Modern Minimal / Commerce Professional and Medusa Admin, Shopify Admin, Linear remain the supplied reference bar. Application reconstruction has not started.
 
 ## Direction contract
 
@@ -10,10 +10,10 @@ OWN-WORLD: Neutral layered surfaces, blue primary action and selection, one Viet
 
 STORY: Find a brand, inspect status and visibility independently, edit its metadata and logo reference, and understand validation or recovery without losing the draft.
 
-FIRST VIEWPORT: A 232px desktop sidebar, quiet 64px header, left-aligned title with the create action on its right, a compact filter row and generous table rows. The editor opens at the right with a persistent action footer. Narrow layouts collapse navigation without hiding the main task.
+FIRST VIEWPORT: A 232px desktop sidebar, header minimum 72px with disabled future function search and right-aligned preferences/account. Breadcrumb belongs to page content above the title and create action; labeled filters lead to 72px table rows. The 600px right editor retains its action footer. At <=760px use full-height mobile navigation and a full-width editor; table scrolling remains inside its region.
 
 FORM: Familiar professional register, explicitly selected by the owner's pinned brief. Concept-seed 0df7b950 assigned index 4; pinned direction takes precedence over the roll. Signature interaction is the contextual editor and clear persistent draft/recovery footer, not decorative motion.
 
-FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+FINISH: Owner approved the prototype and authorized final application design context. DESIGN.md and the schemaVersion 2 sidecar record the visual target; they do not establish runtime readiness. Review focus: list-operation focus retention, mobile navigation semantics, control contrast and narrow-table discoverability.
 
-Owner constraint overrides the final DESIGN.md step for this prototype: record provisional tokens/conventions under docs/refactoring/prototype and await approval before any final DESIGN.md. No generated imagery or shipping raster assets are required; browser captures are verification evidence. Review remains scoped to a nonfunctional prototype, not authentication or backend readiness.
+Reuse suitable existing atoms with the approved tokens; keep business validation and recovery feature-owned. The review bar, fictional data, sample mutation handlers and disabled search/navigation are prototype scaffolding. Owner approval now permits design-context documentation; no application or authentication UX implementation is authorized by this record.

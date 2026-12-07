@@ -18,7 +18,7 @@ Provide a clear, trustworthy credential-entry step in the existing OIDC authenti
 
 - Identity is an independent service. Its login page is server-rendered with Thymeleaf, localized message bundles and service-owned static assets.
 - Backoffice initiates authentication through its BFF; Identity owns credential entry. Visual continuity across the redirect must not blur that security boundary.
-- English and Vietnamese, desktop-first responsive behavior and alignment with Backoffice light/dark/system themes are approved design requirements. They are not a claim that the current login supports every target theme or cross-origin preference handoff.
+- English and Vietnamese, desktop-first responsive behavior and alignment with Backoffice's explicit Light/Dark themes are approved design requirements. The owner removed System mode during prototype approval. Current application support and cross-origin preference handoff are not established by the prototype.
 
 ## Capabilities and Constraints
 
@@ -33,14 +33,14 @@ Provide a clear, trustworthy credential-entry step in the existing OIDC authenti
 
 Use a visual language consistent with the approved Backoffice direction: Modern Minimal with Commerce Professional usability, blue primary accent, neutral surfaces, readable Vietnamese-capable sans serif, restrained radius/shadow and accessible focus/contrast. Medusa Admin, Shopify Admin and Linear are supplied references, not verified implementation requirements or a source of new functionality.
 
-Preserve product truth and approved assets while treating the existing login styling as functional evidence. Exact tokens, typography, layout and theme treatment await prototype approval. Do not apply a Backoffice sidebar requirement to this credential-entry surface.
+Preserve product truth and approved assets while treating the existing login as functional evidence. The owner-approved prototype establishes composition and theme treatment; [DESIGN.md](DESIGN.md) records the visual rules and tokens. Do not apply a Backoffice sidebar requirement to this credential-entry surface or couple the service to Backoffice's frontend runtime.
 
 ## Evidence on Hand
 
 - [Service overview](README.md).
 - [Login template](src/main/resources/templates/login.html), [English messages](src/main/resources/messages.properties), [Vietnamese messages](src/main/resources/messages_vi.properties) and [existing login assets](src/main/resources/static/login-assets/identity.css).
 - [Backoffice product context](../../web/backoffice/PRODUCT.md) records the related administrative product direction. Future visual authority belongs in application-scoped DESIGN.md files, not in a repository-wide Storefront default.
-- No replacement prototype or runtime authentication/theme-handoff verification is claimed by initialization.
+- The approved standalone login prototype is recorded at e7ba36d. It establishes credential-entry/error presentation and the chosen decorative screenshot panel, not real authentication, logout, expiry or cross-origin theme handoff.
 
 ## Product Principles
 
@@ -55,4 +55,4 @@ Preserve explicit input labels, appropriate autocomplete, visible keyboard focus
 
 ## Open Decisions
 
-Exact login composition and tokens await prototype review. Theme preference handoff across origins remains an implementation verification question; no new mechanism is selected here. Storefront-specific styling and user journeys remain undecided and out of scope.
+Login composition and tokens are owner-approved. Theme preference handoff across origins, real authentication/session outcomes and accessibility verification remain implementation questions; no new mechanism is selected here. Storefront-specific styling and user journeys remain undecided and out of scope.
