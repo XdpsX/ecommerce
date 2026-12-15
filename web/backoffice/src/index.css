@@ -1,26 +1,73 @@
-﻿@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist';
 @import 'tailwindcss';
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --radius: 0.625rem;
-  --background: #f7f8f5;
-  --foreground: #18221f;
+  --radius: 6px;
+  --background: #fff;
+  --foreground: #20242d;
   --card: #fff;
-  --card-foreground: #18221f;
+  --card-foreground: #20242d;
+  --sidebar: #f7f8fa;
   --popover: #fff;
-  --popover-foreground: #18221f;
-  --primary: #216d50;
+  --popover-foreground: #20242d;
+  --primary: #245bdb;
+  --primary-hover: #194bbd;
   --primary-foreground: #fff;
-  --secondary: #eef3ef;
-  --secondary-foreground: #18563e;
-  --muted: #f0f2ef;
-  --muted-foreground: #58645e;
-  --accent: #e7f2eb;
-  --accent-foreground: #18563e;
-  --destructive: #a33127;
-  --border: #dce3dd;
-  --input: #cbd5ce;
-  --ring: #357e5e;
+  --secondary: #eaf0ff;
+  --secondary-foreground: #245bdb;
+  --hover: #ebedf1;
+  --muted: #f4f5f7;
+  --muted-foreground: #626b79;
+  --accent: #eaf0ff;
+  --accent-foreground: #245bdb;
+  --destructive: #b42332;
+  --destructive-ground: #fff0f1;
+  --border: #e3e6eb;
+  --input: #858b96;
+  --ring: #245bdb;
+  --success: #176447;
+  --success-ground: #eaf6ef;
+  --error: #b42332;
+  --error-ground: #fff0f1;
+  --warning: #865413;
+  --warning-ground: #fff6e6;
+  --modal-backdrop: #101a2b52;
+  --shadow-overlay: 0 16px 48px #121d3126;
+}
+
+.dark {
+  --background: #171a20;
+  --foreground: #edf0f5;
+  --card: #171a20;
+  --card-foreground: #edf0f5;
+  --sidebar: #12151a;
+  --popover: #20242c;
+  --popover-foreground: #edf0f5;
+  --primary: #85aaff;
+  --primary-hover: #a0bcff;
+  --primary-foreground: #111b30;
+  --secondary: #233451;
+  --secondary-foreground: #a0bcff;
+  --hover: #2b313b;
+  --muted: #20242c;
+  --muted-foreground: #a2acbc;
+  --accent: #233451;
+  --accent-foreground: #a0bcff;
+  --destructive: #ffabb3;
+  --destructive-ground: #3c232b;
+  --border: #343b47;
+  --input: #777f8b;
+  --ring: #85aaff;
+  --success: #8bd5ad;
+  --success-ground: #1e352b;
+  --error: #ffabb3;
+  --error-ground: #3c232b;
+  --warning: #eac384;
+  --warning-ground: #372e21;
+  --modal-backdrop: #101a2b52;
+  --shadow-overlay: 0 16px 48px #0006;
 }
 
 @theme inline {
@@ -28,29 +75,33 @@
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-sidebar: var(--sidebar);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
+  --color-hover: var(--hover);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-ground: var(--destructive-ground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-sm: 6px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
 }
 
 @layer base {
   :root {
-    font-family: 'Geist Variable', Geist, sans-serif;
+    font-family: 'Geist Variable', Geist, Arial, sans-serif;
     font-synthesis: none;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
@@ -59,7 +110,7 @@
 
   html {
     min-width: 320px;
-    scrollbar-color: #a8b7ae #f0f2ef;
+    scrollbar-color: var(--input) var(--muted);
     scrollbar-width: thin;
   }
 
@@ -67,14 +118,27 @@
     min-width: 320px;
     min-height: 100vh;
     margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.5;
     @apply bg-background text-foreground;
   }
 
   ::selection {
-    @apply bg-accent text-foreground;
+    @apply bg-accent text-accent-foreground;
   }
 
   :focus-visible {
     @apply outline-3 outline-offset-3 outline-ring;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

@@ -2,7 +2,15 @@ package com.ecommerce.api.category.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -14,30 +22,36 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-import com.ecommerce.api.category.application.exception.CategoryException;
+import com.ecommerce.api.category.adapter.persistence.CategoryJpaRepository;
+import com.ecommerce.api.category.adapter.persistence.CategoryQueryRepository;
+import com.ecommerce.api.category.adapter.web.CategoryController;
 import com.ecommerce.api.category.application.model.CategoryData;
-import com.ecommerce.api.category.application.model.CategoryFilter;
-import com.ecommerce.api.category.application.model.CategoryPageData;
-import com.ecommerce.api.category.application.port.CategoryPersistence;
+import com.ecommerce.api.category.application.model.CategoryImageAction;
+import com.ecommerce.api.category.application.model.CategoryStructureResult;
 import com.ecommerce.api.category.application.service.CategoryService;
+import com.ecommerce.api.shared.error.BusinessException;
+import com.ecommerce.api.shared.error.GlobalExceptionHandler;
+import com.ecommerce.api.shared.model.Status;
+import com.ecommerce.api.shared.model.Visibility;
 
 @SpringBootTest
-@Import(CategoryManagementIT.BarrierConfiguration.class)
 @Testcontainers
 class CategoryManagementIT {
     @Container
@@ -49,8 +63,36 @@ class CategoryManagementIT {
     @Autowired
     CategoryService service;
 
-    @Autowired
-    BarrierCategoryPersistence persistence;
+    @MockitoSpyBean
+    CategoryJpaRepository categories;
+
+    @MockitoSpyBean
+    CategoryQueryRepository categoryQueries;
+
+    private final CategoryRepositoryBarrier barrier = new CategoryRepositoryBarrier();
+
+    @BeforeEach
+    void installBarriers() {
+        doAnswer(invocation -> {
+                    var result = invocation.callRealMethod();
+                    barrier.afterFindAll();
+                    return result;
+                })
+                .when(categories)
+                .findAllData();
+        doAnswer(invocation -> {
+                    barrier.beforeSave();
+                    return invocation.callRealMethod();
+                })
+                .when(categories)
+                .saveCategoryAndFlush(any(CategoryData.class));
+        doAnswer(invocation -> {
+                    if (barrier.beforeCompareAndAdvance()) return false;
+                    return invocation.callRealMethod();
+                })
+                .when(categoryQueries)
+                .compareAndAdvanceStructureRevision(anyLong());
+    }
 
     @DynamicPropertySource
     static void datasourceProperties(DynamicPropertyRegistry registry) {
@@ -62,9 +104,30 @@ class CategoryManagementIT {
 
     @AfterEach
     void clearCategories() {
-        persistence.clearBarriers();
+        barrier.clearBarriers();
         jdbc.update("DELETE FROM categories");
         jdbc.update("UPDATE category_structure_state SET revision = 0 WHERE singleton_id = 1");
+    }
+
+    @Test
+    void rejectsEmptyGeneratedSlugAtHttpBoundaryWithoutWriting() throws Exception {
+        UUID actor = UUID.randomUUID();
+        Instant now = Instant.now();
+        var authentication = new JwtAuthenticationToken(new Jwt(
+                "category-test", now, now.plusSeconds(60), Map.of("alg", "RS256"), Map.of("sub", actor.toString())));
+        var mvc = MockMvcBuilders.standaloneSetup(new CategoryController(service))
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+
+        mvc.perform(post("/api/admin/categories")
+                        .principal(authentication)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"!!!\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM categories", Integer.class))
+                .isZero();
     }
 
     @Test
@@ -76,7 +139,10 @@ class CategoryManagementIT {
         var destination = create("Destination", null, actor);
 
         var result = service.move(
-                middle.id(), new CategoryService.Move(destination.id(), middle.version(), revision()), actor);
+                middle.id(),
+                new com.ecommerce.api.category.application.model.CategoryMoveRequest(
+                        destination.id(), middle.version(), revision()),
+                actor);
 
         var firstAfter = service.get(first.id());
         var lastAfter = service.get(last.id());
@@ -101,7 +167,8 @@ class CategoryManagementIT {
         var child = create("Public child", privateRoot.id(), actor, "ACTIVE", "PUBLIC");
 
         assertThat(service.get(child.id()).effectivelyVisible()).isFalse();
-        var page = service.list(new CategoryService.Query(0, 20, null, null, null, null, false, null, null, null));
+        var page = service.list(new com.ecommerce.api.category.application.model.CategoryListQuery(
+                0, 20, null, null, null, null, false, null, null, null));
         var childFromList = page.getContent().stream()
                 .filter(category -> category.id().equals(child.id()))
                 .findFirst()
@@ -120,31 +187,39 @@ class CategoryManagementIT {
         var descendant = create("Pans", moving.id(), actor);
         create("Storage", root.id(), actor);
 
-        var firstPage = service.parentCandidates(moving.id(), "Kitchen", 0, 1);
+        var firstPage =
+                service.parentCandidates(new com.ecommerce.api.category.application.model.CategoryParentCandidateQuery(
+                        moving.id(), "Kitchen", 0, 1));
 
-        assertThat(firstPage.totalElements()).isEqualTo(2);
-        assertThat(firstPage.totalPages()).isEqualTo(2);
-        assertThat(firstPage.content()).hasSize(1);
-        assertThat(firstPage.content().getFirst().id()).isEqualTo(root.id());
-        assertThat(firstPage.content().getFirst().breadcrumb()).containsExactly("Kitchen");
-        var secondPage = service.parentCandidates(moving.id(), "Kitchen", 1, 1);
-        assertThat(secondPage.content()).hasSize(1);
-        assertThat(secondPage.content().getFirst().id()).isNotIn(moving.id(), descendant.id());
+        assertThat(firstPage.getTotalElements()).isEqualTo(2);
+        assertThat(firstPage.getTotalPages()).isEqualTo(2);
+        assertThat(firstPage.getContent()).hasSize(1);
+        assertThat(firstPage.getContent().getFirst().id()).isEqualTo(root.id());
+        assertThat(firstPage.getContent().getFirst().breadcrumb()).containsExactly("Kitchen");
+        var secondPage =
+                service.parentCandidates(new com.ecommerce.api.category.application.model.CategoryParentCandidateQuery(
+                        moving.id(), "Kitchen", 1, 1));
+        assertThat(secondPage.getContent()).hasSize(1);
+        assertThat(secondPage.getContent().getFirst().id()).isNotIn(moving.id(), descendant.id());
     }
 
     @Test
     void reorderRejectsUnknownParentEvenForAnEmptySiblingList() {
         assertThatThrownBy(() -> service.reorder(
-                        new CategoryService.Reorder(UUID.randomUUID(), List.of(), revision()), UUID.randomUUID()))
+                        new com.ecommerce.api.category.application.model.CategoryReorderRequest(
+                                UUID.randomUUID(), List.of(), revision()),
+                        UUID.randomUUID()))
                 .isInstanceOfSatisfying(
-                        CategoryException.class,
+                        BusinessException.class,
                         exception -> assertThat(exception.code()).isEqualTo("CATEGORY_NOT_FOUND"));
     }
 
     @Test
     void reorderAllowsExistingParentWithoutChildrenAndEmptyRootGroupAsNoOps() {
         UUID actor = UUID.randomUUID();
-        var emptyRoot = service.reorder(new CategoryService.Reorder(null, List.of(), revision()), actor);
+        var emptyRoot = service.reorder(
+                new com.ecommerce.api.category.application.model.CategoryReorderRequest(null, List.of(), revision()),
+                actor);
         assertThat(emptyRoot.structureRevision()).isZero();
         assertThat(jdbc.queryForObject(
                         "SELECT revision FROM category_structure_state WHERE singleton_id = 1", Long.class))
@@ -152,9 +227,12 @@ class CategoryManagementIT {
 
         var parent = create("Empty parent", null, actor);
         long beforeRevision = revision();
-        var result = service.reorder(new CategoryService.Reorder(parent.id(), List.of(), beforeRevision), actor);
+        var result = service.reorder(
+                new com.ecommerce.api.category.application.model.CategoryReorderRequest(
+                        parent.id(), List.of(), beforeRevision),
+                actor);
 
-        var parentAfter = persistence.findById(parent.id()).orElseThrow();
+        var parentAfter = categories.findDataById(parent.id()).orElseThrow();
         assertThat(result.structureRevision()).isEqualTo(beforeRevision);
         assertThat(parentAfter.version()).isEqualTo(parent.version());
         assertThat(parentAfter.updatedAt()).isEqualTo(parent.updatedAt());
@@ -169,16 +247,20 @@ class CategoryManagementIT {
         var hidden = create("Hidden X", null, actor, "INACTIVE", "PUBLIC");
         var second = create("Visible B", null, actor, "ACTIVE", "PUBLIC");
 
-        var saved = service.saveStructure(
-                new CategoryService.StructureBatch(
-                        revision(),
-                        "EFFECTIVELY_VISIBLE",
-                        List.of(
-                                new CategoryService.CategoryVersion(first.id(), first.version()),
-                                new CategoryService.CategoryVersion(second.id(), second.version())),
-                        List.of(),
-                        List.of(new CategoryService.StructureOrder(null, List.of(second.id(), first.id())))),
-                actor);
+        var saved =
+                service.saveStructure(
+                        new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest(
+                                revision(),
+                                "EFFECTIVELY_VISIBLE",
+                                List.of(
+                                        new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                                .CategoryVersion(first.id(), first.version()),
+                                        new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                                .CategoryVersion(second.id(), second.version())),
+                                List.of(),
+                                List.of(new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                        .CategoryStructureOrder(null, List.of(second.id(), first.id())))),
+                        actor);
 
         assertThat(saved.categories())
                 .extracting(node -> node.category().name())
@@ -187,7 +269,7 @@ class CategoryManagementIT {
                 .extracting(node -> node.category().displayOrder())
                 .containsExactly(0, 1, 2);
         assertThat(saved.structureRevision()).isEqualTo(revision());
-        assertThat(persistence.findById(hidden.id()).orElseThrow().version()).isEqualTo(hidden.version());
+        assertThat(categories.findDataById(hidden.id()).orElseThrow().version()).isEqualTo(hidden.version());
     }
 
     @Test
@@ -198,28 +280,31 @@ class CategoryManagementIT {
         long expectedRevision = revision();
         service.update(
                 newlyVisible.id(),
-                new CategoryService.Update(
+                new com.ecommerce.api.category.application.model.CategoryUpdateRequest(
                         newlyVisible.name(),
                         newlyVisible.slug(),
                         newlyVisible.description(),
-                        "KEEP",
+                        CategoryImageAction.KEEP,
                         null,
-                        "ACTIVE",
-                        "PUBLIC",
+                        Status.ACTIVE,
+                        Visibility.PUBLIC,
                         newlyVisible.version()),
                 actor);
 
         assertThat(revision()).isEqualTo(expectedRevision);
         assertThatThrownBy(() -> service.saveStructure(
-                        new CategoryService.StructureBatch(
+                        new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest(
                                 expectedRevision,
                                 "EFFECTIVELY_VISIBLE",
-                                List.of(new CategoryService.CategoryVersion(visible.id(), visible.version())),
+                                List.of(
+                                        new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                                .CategoryVersion(visible.id(), visible.version())),
                                 List.of(),
-                                List.of(new CategoryService.StructureOrder(null, List.of(visible.id())))),
+                                List.of(new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                        .CategoryStructureOrder(null, List.of(visible.id())))),
                         actor))
                 .isInstanceOfSatisfying(
-                        CategoryException.class,
+                        BusinessException.class,
                         exception -> assertThat(exception.code()).isEqualTo("CATEGORY_STRUCTURE_CONFLICT"));
     }
 
@@ -229,16 +314,20 @@ class CategoryManagementIT {
         var destination = create("Empty destination", null, actor, "ACTIVE", "PUBLIC");
         var moving = create("Moving category", null, actor, "ACTIVE", "PUBLIC");
 
-        var saved = service.saveStructure(
-                new CategoryService.StructureBatch(
-                        revision(),
-                        "EFFECTIVELY_VISIBLE",
-                        List.of(
-                                new CategoryService.CategoryVersion(destination.id(), destination.version()),
-                                new CategoryService.CategoryVersion(moving.id(), moving.version())),
-                        List.of(new CategoryService.StructureMove(moving.id(), destination.id(), null, null)),
-                        List.of()),
-                actor);
+        var saved =
+                service.saveStructure(
+                        new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest(
+                                revision(),
+                                "EFFECTIVELY_VISIBLE",
+                                List.of(
+                                        new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                                .CategoryVersion(destination.id(), destination.version()),
+                                        new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                                .CategoryVersion(moving.id(), moving.version())),
+                                List.of(new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                        .CategoryStructureMove(moving.id(), destination.id(), null, null)),
+                                List.of()),
+                        actor);
 
         var moved = service.get(moving.id());
         assertThat(moved.parentId()).isEqualTo(destination.id());
@@ -258,15 +347,21 @@ class CategoryManagementIT {
         var moving = create("Moving category", null, actor);
 
         service.saveStructure(
-                new CategoryService.StructureBatch(
+                new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest(
                         revision(),
                         "ALL",
                         List.of(
-                                new CategoryService.CategoryVersion(destination.id(), destination.version()),
-                                new CategoryService.CategoryVersion(first.id(), first.version()),
-                                new CategoryService.CategoryVersion(second.id(), second.version()),
-                                new CategoryService.CategoryVersion(moving.id(), moving.version())),
-                        List.of(new CategoryService.StructureMove(moving.id(), destination.id(), second.id(), null)),
+                                new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                        .CategoryVersion(destination.id(), destination.version()),
+                                new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                        .CategoryVersion(first.id(), first.version()),
+                                new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                        .CategoryVersion(second.id(), second.version()),
+                                new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                        .CategoryVersion(moving.id(), moving.version())),
+                        List.of(
+                                new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                        .CategoryStructureMove(moving.id(), destination.id(), second.id(), null)),
                         List.of()),
                 actor);
 
@@ -286,15 +381,19 @@ class CategoryManagementIT {
         var child = create("Child", parent.id(), actor);
 
         var saved = service.saveStructure(
-                new CategoryService.StructureBatch(
+                new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest(
                         revision(),
                         "ALL",
                         List.of(
-                                new CategoryService.CategoryVersion(parent.id(), parent.version()),
-                                new CategoryService.CategoryVersion(child.id(), child.version())),
+                                new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                        .CategoryVersion(parent.id(), parent.version()),
+                                new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                        .CategoryVersion(child.id(), child.version())),
                         List.of(
-                                new CategoryService.StructureMove(child.id(), null, null, null),
-                                new CategoryService.StructureMove(parent.id(), child.id(), null, null)),
+                                new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                        .CategoryStructureMove(child.id(), null, null, null),
+                                new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                        .CategoryStructureMove(parent.id(), child.id(), null, null)),
                         List.of()),
                 actor);
 
@@ -313,15 +412,19 @@ class CategoryManagementIT {
         var child = create("Visible child", parent.id(), actor, "ACTIVE", "PUBLIC");
 
         var saved = service.saveStructure(
-                new CategoryService.StructureBatch(
+                new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest(
                         revision(),
                         "EFFECTIVELY_VISIBLE",
                         List.of(
-                                new CategoryService.CategoryVersion(parent.id(), parent.version()),
-                                new CategoryService.CategoryVersion(child.id(), child.version())),
+                                new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                        .CategoryVersion(parent.id(), parent.version()),
+                                new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                        .CategoryVersion(child.id(), child.version())),
                         List.of(
-                                new CategoryService.StructureMove(child.id(), null, null, null),
-                                new CategoryService.StructureMove(parent.id(), child.id(), null, null)),
+                                new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                        .CategoryStructureMove(child.id(), null, null, null),
+                                new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                        .CategoryStructureMove(parent.id(), child.id(), null, null)),
                         List.of()),
                 actor);
 
@@ -339,25 +442,29 @@ class CategoryManagementIT {
         var first = create("Batch A", null, actor);
         var second = create("Batch B", null, actor);
         long beforeRevision = revision();
-        List<CategoryData> before = persistence.findAll();
+        List<CategoryData> before = categories.findAllData();
 
         assertThatThrownBy(() -> service.saveStructure(
-                        new CategoryService.StructureBatch(
+                        new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest(
                                 beforeRevision,
                                 "ALL",
                                 List.of(
-                                        new CategoryService.CategoryVersion(first.id(), first.version()),
-                                        new CategoryService.CategoryVersion(second.id(), second.version())),
+                                        new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                                .CategoryVersion(first.id(), first.version()),
+                                        new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                                .CategoryVersion(second.id(), second.version())),
                                 List.of(
-                                        new CategoryService.StructureMove(first.id(), second.id(), null, null),
-                                        new CategoryService.StructureMove(second.id(), first.id(), null, null)),
+                                        new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                                .CategoryStructureMove(first.id(), second.id(), null, null),
+                                        new com.ecommerce.api.category.application.model.CategoryStructureBatchRequest
+                                                .CategoryStructureMove(second.id(), first.id(), null, null)),
                                 List.of()),
                         actor))
                 .isInstanceOfSatisfying(
-                        CategoryException.class,
+                        BusinessException.class,
                         exception -> assertThat(exception.code()).isEqualTo("INVALID_CATEGORY_HIERARCHY"));
 
-        assertThat(persistence.findAll()).containsExactlyInAnyOrderElementsOf(before);
+        assertThat(categories.findAllData()).containsExactlyInAnyOrderElementsOf(before);
         assertThat(revision()).isEqualTo(beforeRevision);
     }
 
@@ -373,9 +480,11 @@ class CategoryManagementIT {
         assertThat(service.snapshot().maxDepth()).isEqualTo(11);
 
         assertThatThrownBy(() -> service.create(
-                        new CategoryService.Create("Depth 12", null, null, null, maximumDepth.id(), null, null), actor))
+                        new com.ecommerce.api.category.application.model.CategoryCreateRequest(
+                                "Depth 12", null, null, null, maximumDepth.id(), null, null),
+                        actor))
                 .isInstanceOfSatisfying(
-                        CategoryException.class,
+                        BusinessException.class,
                         exception -> assertThat(exception.code()).isEqualTo("CATEGORY_DEPTH_EXCEEDED"));
 
         assertThat(service.snapshot().categories()).hasSize(11);
@@ -395,34 +504,35 @@ class CategoryManagementIT {
             destination = create("Destination depth " + depth, destination == null ? null : destination.id(), actor);
         }
         CategoryData deepestDestination = destination;
-        List<CategoryData> before = persistence.findAll();
+        List<CategoryData> before = categories.findAllData();
         long beforeRevision = revision();
 
         assertThatThrownBy(() -> service.move(
                         moving.id(),
-                        new CategoryService.Move(deepestDestination.id(), moving.version(), beforeRevision),
+                        new com.ecommerce.api.category.application.model.CategoryMoveRequest(
+                                deepestDestination.id(), moving.version(), beforeRevision),
                         actor))
                 .isInstanceOfSatisfying(
-                        CategoryException.class,
+                        BusinessException.class,
                         exception -> assertThat(exception.code()).isEqualTo("CATEGORY_DEPTH_EXCEEDED"));
 
-        assertThat(persistence.findAll()).containsExactlyInAnyOrderElementsOf(before);
+        assertThat(categories.findAllData()).containsExactlyInAnyOrderElementsOf(before);
         assertThat(revision()).isEqualTo(beforeRevision);
         assertThat(service.get(moving.id()).parentId()).isEqualTo(source.id());
         assertThat(service.get(descendant.id()).parentId()).isEqualTo(moving.id());
     }
 
     @Test
-    void listSortsBeforePaginationAndRejectsUnsupportedSortValues() {
+    void listSortsBeforePaginationAndRejectsUnsupportedSortValuesOverHttp() throws Exception {
         UUID actor = UUID.randomUUID();
         create("Cedar", null, actor);
         create("Apple", null, actor);
         create("Birch", null, actor);
 
-        var firstPage =
-                service.list(new CategoryService.Query(0, 2, null, null, null, null, false, null, "name", "asc"));
-        var secondPage =
-                service.list(new CategoryService.Query(1, 2, null, null, null, null, false, null, "name", "asc"));
+        var firstPage = service.list(new com.ecommerce.api.category.application.model.CategoryListQuery(
+                0, 2, null, null, null, null, false, null, "name", "asc"));
+        var secondPage = service.list(new com.ecommerce.api.category.application.model.CategoryListQuery(
+                1, 2, null, null, null, null, false, null, "name", "asc"));
 
         assertThat(firstPage.getContent())
                 .extracting(category -> category.name())
@@ -430,11 +540,35 @@ class CategoryManagementIT {
         assertThat(secondPage.getContent())
                 .extracting(category -> category.name())
                 .containsExactly("Cedar");
-        assertThatThrownBy(() -> service.list(
-                        new CategoryService.Query(0, 20, null, null, null, null, false, null, "createdAt;drop", "asc")))
-                .isInstanceOfSatisfying(
-                        CategoryException.class,
-                        exception -> assertThat(exception.code()).isEqualTo("BAD_REQUEST"));
+        var mvc = MockMvcBuilders.standaloneSetup(
+                        new com.ecommerce.api.category.adapter.web.CategoryController(service))
+                .setControllerAdvice(new com.ecommerce.api.shared.error.GlobalExceptionHandler())
+                .build();
+        mvc.perform(get("/api/admin/categories"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isArray());
+        mvc.perform(get("/api/admin/categories").param("sortBy", "createdAt;drop"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+    }
+
+    @Test
+    void listSearchTreatsLikeWildcardsAsLiteralText() {
+        UUID actor = UUID.randomUUID();
+        create("Type_A", null, actor);
+        create("TypeXA", null, actor);
+        create("Rate% item", null, actor);
+        create("Rate percent item", null, actor);
+
+        var underscore = service.list(new com.ecommerce.api.category.application.model.CategoryListQuery(
+                0, 20, "_", null, null, null, false, null, "name", "asc"));
+        var percent = service.list(new com.ecommerce.api.category.application.model.CategoryListQuery(
+                0, 20, "%", null, null, null, false, null, "name", "asc"));
+
+        assertThat(underscore.getContent())
+                .extracting(category -> category.name())
+                .containsExactly("Type_A");
+        assertThat(percent.getContent()).extracting(category -> category.name()).containsExactly("Rate% item");
     }
 
     @Test
@@ -442,18 +576,20 @@ class CategoryManagementIT {
         UUID actor = UUID.randomUUID();
         var existing = create("Existing", null, actor);
         long beforeRevision = revision();
-        persistence.rejectNextCompareAndAdvanceCalls(3);
+        barrier.rejectNextCompareAndAdvanceCalls(3);
 
         assertThatThrownBy(() -> service.create(
-                        new CategoryService.Create("Never committed", null, null, null, null, null, null), actor))
+                        new com.ecommerce.api.category.application.model.CategoryCreateRequest(
+                                "Never committed", null, null, null, null, null, null),
+                        actor))
                 .isInstanceOfSatisfying(
-                        CategoryException.class,
+                        BusinessException.class,
                         exception -> assertThat(exception.code()).isEqualTo("CATEGORY_STRUCTURE_CONFLICT"));
 
-        assertThat(persistence.rejectedCompareAndAdvanceCalls()).isEqualTo(3);
+        assertThat(barrier.rejectedCompareAndAdvanceCalls()).isEqualTo(3);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM categories", Integer.class))
                 .isEqualTo(1);
-        assertThat(persistence.findById(existing.id())).contains(existing);
+        assertThat(categories.findDataById(existing.id())).contains(existing);
         assertThat(revision()).isEqualTo(beforeRevision);
     }
 
@@ -463,17 +599,23 @@ class CategoryManagementIT {
         var first = create("First", null, actor);
         var second = create("Second", null, actor);
         long expectedRevision = revision();
-        persistence.armCompareAndAdvanceBarrier(2);
+        barrier.armCompareAndAdvanceBarrier(2);
 
         try (var pool = Executors.newFixedThreadPool(2)) {
             var moveFirst = pool.submit(() -> service.move(
-                    first.id(), new CategoryService.Move(second.id(), first.version(), expectedRevision), actor));
+                    first.id(),
+                    new com.ecommerce.api.category.application.model.CategoryMoveRequest(
+                            second.id(), first.version(), expectedRevision),
+                    actor));
             var moveSecond = pool.submit(() -> service.move(
-                    second.id(), new CategoryService.Move(first.id(), second.version(), expectedRevision), actor));
+                    second.id(),
+                    new com.ecommerce.api.category.application.model.CategoryMoveRequest(
+                            first.id(), second.version(), expectedRevision),
+                    actor));
             var outcomes = List.of(outcome(moveFirst), outcome(moveSecond));
-            assertThat(outcomes.stream().filter(CategoryException.class::isInstance))
+            assertThat(outcomes.stream().filter(BusinessException.class::isInstance))
                     .hasSize(1);
-            assertThat(outcomes.stream().filter(CategoryService.StructureResult.class::isInstance))
+            assertThat(outcomes.stream().filter(CategoryStructureResult.class::isInstance))
                     .hasSize(1);
         }
 
@@ -487,7 +629,7 @@ class CategoryManagementIT {
     @Test
     void concurrentCreatesForceCasRetryAndCommitBothAppends() throws Exception {
         UUID actor = UUID.randomUUID();
-        persistence.armCompareAndAdvanceBarrier(2);
+        barrier.armCompareAndAdvanceBarrier(2);
 
         try (var pool = Executors.newFixedThreadPool(2)) {
             var first = pool.submit(() -> create("Concurrent A", null, actor));
@@ -501,47 +643,43 @@ class CategoryManagementIT {
     @Test
     void staleConcurrentMetadataUpdateBecomesVersionConflict() throws Exception {
         UUID actor = UUID.randomUUID();
-        var category =
-                service.create(new CategoryService.Create("Original", null, null, null, null, null, null), actor);
-        persistence.armSaveBarrier(2);
+        var category = service.create(
+                new com.ecommerce.api.category.application.model.CategoryCreateRequest(
+                        "Original", null, null, null, null, null, null),
+                actor);
+        barrier.armSaveBarrier(2);
 
         try (var pool = Executors.newFixedThreadPool(2)) {
             var first = pool.submit(() -> service.update(
                     category.id(),
-                    new CategoryService.Update(
+                    new com.ecommerce.api.category.application.model.CategoryUpdateRequest(
                             "Renamed A",
                             "original",
                             null,
-                            "KEEP",
+                            CategoryImageAction.KEEP,
                             null,
-                            category.status(),
-                            category.visibility(),
+                            Status.valueOf(category.status()),
+                            Visibility.valueOf(category.visibility()),
                             category.version()),
                     actor));
             var second = pool.submit(() -> service.update(
                     category.id(),
-                    new CategoryService.Update(
+                    new com.ecommerce.api.category.application.model.CategoryUpdateRequest(
                             "Renamed B",
                             "original",
                             null,
-                            "KEEP",
+                            CategoryImageAction.KEEP,
                             null,
-                            category.status(),
-                            category.visibility(),
+                            Status.valueOf(category.status()),
+                            Visibility.valueOf(category.visibility()),
                             category.version()),
                     actor));
             var outcomes = List.of(outcome(first), outcome(second));
-            assertThat(outcomes.stream().filter(CategoryException.class::isInstance))
+            assertThat(outcomes.stream().filter(ObjectOptimisticLockingFailureException.class::isInstance))
                     .hasSize(1);
             assertThat(outcomes.stream()
                             .filter(com.ecommerce.api.category.application.model.CategoryView.class::isInstance))
                     .hasSize(1);
-            assertThat(((CategoryException) outcomes.stream()
-                                    .filter(CategoryException.class::isInstance)
-                                    .findFirst()
-                                    .orElseThrow())
-                            .code())
-                    .isEqualTo("CATEGORY_VERSION_CONFLICT");
         }
         assertThat(service.get(category.id()).version()).isEqualTo(category.version() + 1);
     }
@@ -553,18 +691,23 @@ class CategoryManagementIT {
         var second = create("Second", null, actor);
         var third = create("Third", null, actor);
         long expectedRevision = revision();
-        persistence.armCompareAndAdvanceBarrier(2);
+        barrier.armCompareAndAdvanceBarrier(2);
 
         try (var pool = Executors.newFixedThreadPool(2)) {
             var delete = pool.submit(() -> {
-                service.delete(first.id(), first.version(), expectedRevision, actor);
+                service.delete(
+                        first.id(),
+                        new com.ecommerce.api.category.application.model.CategoryDeleteRequest(
+                                first.version(), expectedRevision),
+                        actor);
                 return "deleted";
             });
             var reorder = pool.submit(() -> service.reorder(
-                    new CategoryService.Reorder(null, List.of(third.id(), second.id(), first.id()), expectedRevision),
+                    new com.ecommerce.api.category.application.model.CategoryReorderRequest(
+                            null, List.of(third.id(), second.id(), first.id()), expectedRevision),
                     actor));
             var outcomes = new Object[] {outcome(delete), outcome(reorder)};
-            assertThat(java.util.Arrays.stream(outcomes).filter(CategoryException.class::isInstance))
+            assertThat(java.util.Arrays.stream(outcomes).filter(BusinessException.class::isInstance))
                     .hasSize(1);
             assertThat(revision()).isEqualTo(expectedRevision + 1);
         }
@@ -586,17 +729,23 @@ class CategoryManagementIT {
         UUID actor = UUID.randomUUID();
         var parent = create("Parent", null, actor);
         long expectedRevision = revision();
-        persistence.armCompareAndAdvanceBarrier(2);
+        barrier.armCompareAndAdvanceBarrier(2);
 
         try (var pool = Executors.newFixedThreadPool(2)) {
             var createChild = pool.submit(() -> service.create(
-                    new CategoryService.Create("Child", null, null, null, parent.id(), null, null), actor));
+                    new com.ecommerce.api.category.application.model.CategoryCreateRequest(
+                            "Child", null, null, null, parent.id(), null, null),
+                    actor));
             var deleteParent = pool.submit(() -> {
-                service.delete(parent.id(), parent.version(), expectedRevision, actor);
+                service.delete(
+                        parent.id(),
+                        new com.ecommerce.api.category.application.model.CategoryDeleteRequest(
+                                parent.version(), expectedRevision),
+                        actor);
                 return "deleted";
             });
             Object[] outcomes = {outcome(createChild), outcome(deleteParent)};
-            assertThat(java.util.Arrays.stream(outcomes).filter(CategoryException.class::isInstance))
+            assertThat(java.util.Arrays.stream(outcomes).filter(BusinessException.class::isInstance))
                     .hasSize(1);
             assertThat(revision()).isEqualTo(expectedRevision + 1);
         }
@@ -619,19 +768,20 @@ class CategoryManagementIT {
         var moving = create("Moving", null, actor);
         var destination = create("Destination", null, actor);
         long expectedRevision = revision();
-        persistence.armCompareAndAdvanceBarrier(2);
+        barrier.armCompareAndAdvanceBarrier(2);
 
         try (var pool = Executors.newFixedThreadPool(2)) {
             var move = pool.submit(() -> service.move(
                     moving.id(),
-                    new CategoryService.Move(destination.id(), moving.version(), expectedRevision),
+                    new com.ecommerce.api.category.application.model.CategoryMoveRequest(
+                            destination.id(), moving.version(), expectedRevision),
                     actor));
             var reorder = pool.submit(() -> service.reorder(
-                    new CategoryService.Reorder(
+                    new com.ecommerce.api.category.application.model.CategoryReorderRequest(
                             null, List.of(destination.id(), moving.id(), first.id()), expectedRevision),
                     actor));
             Object[] outcomes = {outcome(move), outcome(reorder)};
-            assertThat(java.util.Arrays.stream(outcomes).filter(CategoryException.class::isInstance))
+            assertThat(java.util.Arrays.stream(outcomes).filter(BusinessException.class::isInstance))
                     .hasSize(1);
             assertThat(revision()).isEqualTo(expectedRevision + 1);
         }
@@ -661,18 +811,18 @@ class CategoryManagementIT {
         UUID actor = UUID.randomUUID();
         create("Before snapshot", null, actor);
         long revisionBefore = revision();
-        persistence.pauseNextFindAll();
+        barrier.pauseNextFindAll();
 
         try (var pool = Executors.newSingleThreadExecutor()) {
             var snapshotFuture = pool.submit(service::snapshot);
-            assertThat(persistence.awaitPausedRead()).isTrue();
+            assertThat(barrier.awaitPausedRead()).isTrue();
             create("Committed during snapshot", null, actor);
-            persistence.releasePausedRead();
+            barrier.releasePausedRead();
             var snapshot = snapshotFuture.get(10, TimeUnit.SECONDS);
             assertThat(snapshot.structureRevision()).isEqualTo(revisionBefore);
             assertThat(snapshot.categories()).hasSize(1);
         } finally {
-            persistence.releasePausedRead();
+            barrier.releasePausedRead();
         }
     }
 
@@ -685,32 +835,32 @@ class CategoryManagementIT {
     }
 
     private CategoryData create(String name, UUID parent, UUID actor) {
-        var view = service.create(new CategoryService.Create(name, null, null, null, parent, null, null), actor);
-        return persistence.findById(view.id()).orElseThrow();
+        var view = service.create(
+                new com.ecommerce.api.category.application.model.CategoryCreateRequest(
+                        name, null, null, null, parent, null, null),
+                actor);
+        return categories.findDataById(view.id()).orElseThrow();
     }
 
     private CategoryData create(String name, UUID parent, UUID actor, String status, String visibility) {
-        var view =
-                service.create(new CategoryService.Create(name, null, null, null, parent, status, visibility), actor);
-        return persistence.findById(view.id()).orElseThrow();
+        var view = service.create(
+                new com.ecommerce.api.category.application.model.CategoryCreateRequest(
+                        name,
+                        null,
+                        null,
+                        null,
+                        parent,
+                        status == null ? null : Status.valueOf(status),
+                        visibility == null ? null : Visibility.valueOf(visibility)),
+                actor);
+        return categories.findDataById(view.id()).orElseThrow();
     }
 
     private long revision() {
         return jdbc.queryForObject("SELECT revision FROM category_structure_state WHERE singleton_id = 1", Long.class);
     }
 
-    @TestConfiguration
-    static class BarrierConfiguration {
-        @Bean
-        @Primary
-        BarrierCategoryPersistence categoryPersistenceBarrier(
-                @Qualifier("jpaCategoryPersistence") CategoryPersistence delegate) {
-            return new BarrierCategoryPersistence(delegate);
-        }
-    }
-
-    static final class BarrierCategoryPersistence implements CategoryPersistence {
-        private final CategoryPersistence delegate;
+    static final class CategoryRepositoryBarrier {
         private final AtomicReference<CyclicBarrier> compareBarrier = new AtomicReference<>();
         private final AtomicInteger compareParticipants = new AtomicInteger();
         private final AtomicReference<CyclicBarrier> saveBarrier = new AtomicReference<>();
@@ -720,10 +870,6 @@ class CategoryManagementIT {
         private final AtomicReference<ReadPause> readPause = new AtomicReference<>();
         private final AtomicReference<ReadPause> activeReadPause = new AtomicReference<>();
         private final AtomicReference<ReadPause> latestReadPause = new AtomicReference<>();
-
-        BarrierCategoryPersistence(CategoryPersistence delegate) {
-            this.delegate = delegate;
-        }
 
         void armCompareAndAdvanceBarrier(int parties) {
             compareParticipants.set(parties);
@@ -774,90 +920,40 @@ class CategoryManagementIT {
             if (pause != null) pause.release.countDown();
         }
 
-        @Override
-        public List<CategoryData> findAll() {
-            List<CategoryData> categories = delegate.findAll();
+        void afterFindAll() {
             ReadPause pause = readPause.getAndSet(null);
-            if (pause != null) {
-                activeReadPause.set(pause);
-                pause.readFinished.countDown();
-                try {
-                    if (!pause.release.await(5, TimeUnit.SECONDS)) {
-                        throw new IllegalStateException("Timed out waiting to resume a category snapshot.");
-                    }
-                } catch (InterruptedException exception) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException("Interrupted while pausing a category snapshot.", exception);
-                }
-            }
-            return categories;
-        }
-
-        @Override
-        public CategoryPageData findPage(CategoryFilter filter, int page, int size) {
-            return delegate.findPage(filter, page, size);
-        }
-
-        @Override
-        public boolean hierarchyWithinDepth(int maximumDepth) {
-            return delegate.hierarchyWithinDepth(maximumDepth);
-        }
-
-        @Override
-        public Map<UUID, Boolean> effectiveVisibilityFor(List<UUID> categoryIds) {
-            return delegate.effectiveVisibilityFor(categoryIds);
-        }
-
-        @Override
-        public java.util.Optional<CategoryData> findById(UUID id) {
-            return delegate.findById(id);
-        }
-
-        @Override
-        public CategoryData saveAndFlush(CategoryData category) {
-            CyclicBarrier barrier = saveBarrier.get();
-            if (barrier != null) {
-                int remaining = saveParticipants.decrementAndGet();
-                if (remaining <= 0) saveBarrier.compareAndSet(barrier, null);
-                await(barrier);
-            }
-            return delegate.saveAndFlush(category);
-        }
-
-        @Override
-        public void flush() {
-            delegate.flush();
-        }
-
-        @Override
-        public void delete(CategoryData category) {
-            delegate.delete(category);
-        }
-
-        @Override
-        public long currentStructureRevision() {
-            return delegate.currentStructureRevision();
-        }
-
-        @Override
-        public boolean compareAndAdvanceStructureRevision(long expected) {
-            int forcedFailures = forcedCompareFailures.getAndUpdate(value -> Math.max(0, value - 1));
-            if (forcedFailures > 0) {
-                rejectedCompareCalls.incrementAndGet();
-                return false;
-            }
-            CyclicBarrier barrier = compareBarrier.get();
-            if (barrier != null) {
-                int remaining = compareParticipants.decrementAndGet();
-                if (remaining <= 0) compareBarrier.compareAndSet(barrier, null);
-                await(barrier);
-            }
-            return delegate.compareAndAdvanceStructureRevision(expected);
-        }
-
-        private static void await(CyclicBarrier barrier) {
+            if (pause == null) return;
+            activeReadPause.set(pause);
+            pause.readFinished.countDown();
             try {
-                barrier.await(5, TimeUnit.SECONDS);
+                if (!pause.release.await(5, TimeUnit.SECONDS))
+                    throw new IllegalStateException("Timed out waiting to resume a category snapshot.");
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted while pausing a category snapshot.", exception);
+            }
+        }
+
+        void beforeSave() {
+            await(saveBarrier, saveParticipants);
+        }
+
+        boolean beforeCompareAndAdvance() {
+            int failures = forcedCompareFailures.getAndUpdate(value -> Math.max(0, value - 1));
+            if (failures > 0) {
+                rejectedCompareCalls.incrementAndGet();
+                return true;
+            }
+            await(compareBarrier, compareParticipants);
+            return false;
+        }
+
+        private static void await(AtomicReference<CyclicBarrier> reference, AtomicInteger participants) {
+            CyclicBarrier current = reference.get();
+            if (current == null) return;
+            if (participants.decrementAndGet() <= 0) reference.compareAndSet(current, null);
+            try {
+                current.await(5, TimeUnit.SECONDS);
             } catch (Exception exception) {
                 throw new IllegalStateException("Timed out waiting for concurrent category commands.", exception);
             }

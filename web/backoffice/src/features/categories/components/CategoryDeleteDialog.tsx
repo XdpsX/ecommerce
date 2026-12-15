@@ -36,7 +36,7 @@ export function CategoryDeleteDialog({
   return (
     <dialog
       ref={dialog}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none place-items-center overflow-auto border-0 bg-transparent p-0 text-foreground backdrop:bg-[rgb(24_34_31_/_42%)] open:grid"
+      className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none place-items-center overflow-auto border-0 bg-transparent p-0 text-foreground backdrop:bg-[var(--modal-backdrop)] open:grid"
       aria-labelledby="category-delete-title"
       aria-describedby="category-delete-description"
       onCancel={(event) => {
@@ -44,7 +44,7 @@ export function CategoryDeleteDialog({
         if (!pending) onCancel()
       }}
     >
-      <div className="m-4 grid w-[min(calc(100vw-2rem),34rem)] gap-4 rounded-xl border border-border bg-card p-6 shadow-[0_1rem_2.5rem_rgb(24_34_31_/_18%)]">
+      <div className="m-4 grid w-[min(calc(100vw-2rem),34rem)] gap-4 rounded-xl border border-border bg-card p-6 shadow-[var(--shadow-overlay)]">
         <h2 id="category-delete-title" className="m-0 text-lg font-semibold">
           {t('delete.title')}
         </h2>

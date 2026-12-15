@@ -8,11 +8,15 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import jakarta.annotation.PreDestroy;
 
@@ -20,10 +24,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
+import com.ecommerce.api.shared.error.BusinessException;
 import com.ecommerce.api.shop.application.exception.OwnerDelegationRejectedException;
 import com.ecommerce.api.shop.application.exception.OwnerDelegationRejectedException.Reason;
-import com.ecommerce.api.shop.application.exception.ShopException;
-import com.ecommerce.api.shop.application.exception.ShopException.Code;
+import com.ecommerce.api.shop.application.exception.ShopError;
 import com.ecommerce.api.shop.application.port.OwnerEligibilityVerifier;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -71,19 +75,19 @@ public final class IdentityOwnerEligibilityVerifier implements OwnerEligibilityV
                 verifyResponse(target, delegatedAccessToken, ownerId);
                 return null;
             });
-        } catch (java.util.concurrent.RejectedExecutionException rejected) {
+        } catch (RejectedExecutionException rejected) {
             throw unavailable();
         }
         try {
             future.get(TOTAL_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
-        } catch (java.util.concurrent.TimeoutException timeout) {
+        } catch (TimeoutException timeout) {
             future.cancel(true);
             throw unavailable();
         } catch (InterruptedException interrupted) {
             future.cancel(true);
             Thread.currentThread().interrupt();
             throw unavailable();
-        } catch (java.util.concurrent.ExecutionException failed) {
+        } catch (ExecutionException failed) {
             Throwable cause = failed.getCause();
             if (cause instanceof RuntimeException runtime) throw runtime;
             throw unavailable();
@@ -115,7 +119,7 @@ public final class IdentityOwnerEligibilityVerifier implements OwnerEligibilityV
                     || detail.id() == null
                     || detail.enabled() == null
                     || detail.roleCodes() == null
-                    || detail.roleCodes().stream().anyMatch(java.util.Objects::isNull)) throw unavailable();
+                    || detail.roleCodes().stream().anyMatch(Objects::isNull)) throw unavailable();
             if (!expectedId.equals(detail.id())) throw unavailable();
             if (!detail.enabled() || !detail.roleCodes().contains("SHOP_OWNER")) throw ineligible();
         }
@@ -153,12 +157,13 @@ public final class IdentityOwnerEligibilityVerifier implements OwnerEligibilityV
         return uri;
     }
 
-    private static ShopException ineligible() {
-        return new ShopException(Code.SHOP_OWNER_NOT_ELIGIBLE, "The selected account cannot own this Shop.");
+    private static BusinessException ineligible() {
+        return new BusinessException(ShopError.SHOP_OWNER_NOT_ELIGIBLE, "The selected account cannot own this Shop.");
     }
 
-    private static ShopException unavailable() {
-        return new ShopException(Code.SHOP_OWNER_VERIFICATION_UNAVAILABLE, "Owner verification is unavailable.");
+    private static BusinessException unavailable() {
+        return new BusinessException(
+                ShopError.SHOP_OWNER_VERIFICATION_UNAVAILABLE, "Owner verification is unavailable.");
     }
 
     @PreDestroy

@@ -1,6 +1,7 @@
 package com.ecommerce.api.category.adapter.persistence;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
@@ -8,6 +9,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+
+import com.ecommerce.api.category.application.model.CategoryData;
 
 @Entity
 @Table(name = "categories")
@@ -97,8 +100,8 @@ public class CategoryEntity {
             UUID actor) {
         boolean changed = !this.name.equals(name)
                 || !this.slug.equals(slug)
-                || !java.util.Objects.equals(this.description, description)
-                || !java.util.Objects.equals(this.imageAssetId, imageAssetId)
+                || !Objects.equals(this.description, description)
+                || !Objects.equals(this.imageAssetId, imageAssetId)
                 || !this.status.equals(status)
                 || !this.visibility.equals(visibility);
         if (!changed) return;
@@ -113,7 +116,7 @@ public class CategoryEntity {
     }
 
     public void move(UUID parentId, int displayOrder, Instant now, UUID actor) {
-        if (java.util.Objects.equals(this.parentId, parentId) && this.displayOrder == displayOrder) return;
+        if (Objects.equals(this.parentId, parentId) && this.displayOrder == displayOrder) return;
         this.parentId = parentId;
         this.displayOrder = displayOrder;
         this.updatedAt = now;
@@ -174,5 +177,23 @@ public class CategoryEntity {
 
     public UUID updatedBy() {
         return updatedBy;
+    }
+
+    public CategoryData toData() {
+        return new CategoryData(
+                id,
+                parentId,
+                name,
+                slug,
+                description,
+                imageAssetId,
+                status,
+                visibility,
+                displayOrder,
+                version,
+                createdAt,
+                createdBy,
+                updatedAt,
+                updatedBy);
     }
 }

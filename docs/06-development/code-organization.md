@@ -4,76 +4,55 @@ This is the default organization for new backend and frontend code and scoped re
 
 ## Approach and scope
 
-Organize backend business code by feature or capability first, then by responsibility within that feature. Organize service-wide technical code directly by responsibility under `shared`, and Spring composition under `config`. Apply the dependency principles of Clean and Hexagonal Architecture where useful. This convention applies to every backend service; it does not require full DDD, an interface for every class, or a separate Maven module for each feature.
+Use feature-first organization with pragmatic layers. The default for Ecommerce business features is `Controller → concrete Service → Repository`; use Spring Data repositories directly and add jOOQ query or mutation repositories where the use case needs them. Choose packages and classes for distinct responsibilities, not uniformity. Existing code may not yet follow the target; this convention does not authorize bulk migration.
 
-A feature is a cohesive capability within a service, such as administrator management. A package boundary is not a separate deployment or permission to share data across services. Service ownership and approved [architecture decisions](../03-architecture/adr/README.md) still apply.
+Use selective hexagonal boundaries for integrations and collaborations that need an explicit contract, such as remote providers, cross-feature operations or replaceable infrastructure. Do not add a port, service interface/implementation pair, domain layer or adapter wrapper for every feature. A JPA entity may model the domain where that is suitable. Keep service ownership, approved architecture decisions and acyclic feature dependencies.
 
-The backend sections cover Java packages; the frontend section defines a React-oriented structure rather than copying Java layers. Follow the [testing strategy](testing.md) for test placement and naming.
+Organize the frontend by feature with a small application composition layer and shared foundations. Follow the [testing strategy](testing.md) for test placement and naming.
 
 ## Backend feature structure
 
 ```text
 com.ecommerce.<service>/
 ├── <Service>Application.java
-├── config/                    # Service properties and Spring composition
-├── shared/                     # Service-local technical components, when needed
-│   ├── security/               # Service-wide executable security components
-│   └── error/                  # HTTP error handling and Problem Details
+├── config/                     # Spring composition and service properties
+├── shared/                     # Service-wide technical responsibilities, when needed
 └── <feature>/
-    ├── domain/                 # Business models and business rules
-    ├── application/
-    │   ├── service/            # Use-case orchestration
-    │   ├── port/               # Required abstractions
-    │   ├── model/              # Related application input/output models
-    │   └── exception/          # Related application errors
-    └── adapter/                # Feature-owned incoming and outgoing adapters
-        ├── web/
-        ├── cli/
-        ├── persistence/
-        └── ...
+    ├── controller/             # HTTP boundary
+    ├── service/                # Use-case orchestration and transactions
+    ├── repository/             # JPA/JDBC/jOOQ persistence as needed
+    ├── entity/                 # Persistence/domain entities as appropriate
+    ├── dto/                    # External request/response and feature contracts
+    └── exception/              # Feature-owned errors, when needed
 ```
 
-This tree is illustrative, not a list of mandatory directories. Create a package only when it contains code with a distinct responsibility.
+The tree is illustrative. A small capability may use fewer packages; an integration-heavy or technically specialized capability may use different names. Create a package or class only for a distinct responsibility. Keep REST request/response DTOs separate from persistence entities and do not serialize entities as API contracts.
 
-Keep capability-owned code inside its feature even when the service currently has one capability. Feature-specific endpoints stay under that feature's `adapter/web`. Service-wide technical components live under `shared`, grouped directly by responsibility; do not repeat `domain/application/adapter` inside `shared`. Root `adapter/web` is not the target location for these components.
+| Responsibility | Default owner |
+| --- | --- |
+| HTTP input/output and validation | Feature controller and transport DTOs |
+| Business orchestration and transaction boundary | Concrete feature service |
+| Persistence and queries | Feature repository; select JPA, JDBC or jOOQ per the approved persistence rules |
+| Cross-feature or remote collaboration | Explicit application contract/port only when the boundary needs one |
+| Spring configuration and wiring | Service-root `config` |
+| Service-wide technical behavior | Service-local `shared`, grouped by responsibility |
 
-For example, the BFF's browser boundary and session-expiry filters and authorization-request resolver belong in `shared/security`; service-wide `GlobalExceptionHandler` or reactive `RestErrorHandler` and `ApiProblems` belong in `shared/error`. A feature-owned OAuth2 provider in Identity still belongs in `authorization/adapter/oauth2`. A class does not become shared merely because it uses a framework or has no domain logic.
-
-| Package | Responsibility | Typical contents |
-| --- | --- | --- |
-| `domain` | Business concepts and invariants | Entities, value objects, domain policies and domain errors |
-| `application` | Execute use cases and coordinate work | Application services, transaction boundaries, use-case input/output models, interfaces for required external capabilities |
-| `adapter` | Translate incoming interactions and implement required technical integrations | Controllers, transport DTOs, CLI commands, message handlers, JDBC repositories and external clients |
-| Service `config` | Assemble the application | Bean wiring, property binding and service-wide framework configuration |
-| Service `shared` | Service-local technical behavior spanning the service boundary | Browser security components in `shared/security`, HTTP error handling in `shared/error` |
-
-Keep Spring `@Configuration` and `@ConfigurationProperties` classes in the service root `config` package. This is the composition boundary and may import application contracts, concrete adapters and service-local technical components to wire them together. Security-chain DSL, route DSL, bean conditions and startup validation belong here; executable behavior belongs in the owning feature adapter or service-wide `shared` responsibility. Do not put business decisions in configuration classes or let `config` become a container for unrelated runtime behavior.
-
-Application services should receive small immutable application-owned settings or policies when they need configuration values. Keep mutable `@ConfigurationProperties`, credentials, SDK objects and framework types at the composition or adapter boundary; do not move an entire service properties object into the application layer.
-
-Production configuration classes belong in source `config`. Test-only `@TestConfiguration` and probes may live beside the test fixture that uses them; do not move them into production packages or add production helpers solely to expose package-private methods to tests.
+Brand uses one immutable application input per mutation (`BrandCreateRequest`/`BrandUpdateRequest`) directly at the HTTP boundary, with normalization and constraints declared once. Separate HTTP and application input types only when their responsibilities differ; never expose persistence entities as transport contracts. Its jOOQ query repository consumes `BrandListQuery` and returns Spring Data `Page<BrandData>`; no extra filter/page records are needed.
 
 ## Backend dependency rules
 
-- `domain` must not depend on `application`, adapters, Spring, HTTP or persistence frameworks. Business rules must be understandable and testable without those technologies.
-- `application` may depend on `domain` and interfaces describing capabilities it needs. Keep those ports in `application/port` when there is a distinct group. It must not import controllers, transport DTOs or concrete adapters. Spring service and transaction annotations are acceptable; a framework-free application layer is not required.
-- Domain and application code must not depend on `config`, `shared.security` or `shared.error`. These packages are composition/technical boundaries, even though `shared` has no `adapter` segment in its name. HTTP filters, response serialization and framework security concerns stay outside business code.
-- Incoming adapters call application use cases. Keep HTTP, console and messaging concerns in their adapter packages; do not bypass use cases to perform business writes directly in a repository.
-- Outgoing adapters implement required interfaces and may depend on application/domain types. JDBC, ORM, vendor APIs and protocol-specific models stay at this boundary.
-- Composition code may reference both interfaces and implementations to wire them together. This does not allow use cases to reference implementation classes.
-- Root `config` is an explicit composition exception to dependency checks: it may reference Spring HTTP/security APIs, concrete adapters and `shared` components. Keep executable HTTP behavior in the owning feature adapter or shared technical package, and preserve package-private collaborators with narrow factories where cross-package wiring requires them; do not widen implementation visibility just to simplify composition.
-- `shared` is internal to one deployed service, not a cross-service Java library. Feature adapters and composition may use its technical components; those components must not depend on feature controllers, concrete persistence adapters or private business workflows. Cross-service reuse requires a separate demonstrated need and approval.
-- Keep dependencies between features acyclic. Consumers call an explicitly exposed application interface/facade or use-case contract of the owning feature; do not import another feature's persistence implementation or query its tables directly. Within a service, coordinate a necessary cross-feature transaction explicitly. Across services, use approved HTTP/event contracts, never shared table access.
-
-An interface belongs with the inner responsibility that requires it, usually `application/port`; its technical implementation belongs in an adapter package such as `adapter/persistence` or `adapter/storage`. A domain-specific abstraction may belong in `domain` when the business model itself needs it. Do not create matching interface/implementation pairs for every use case, helper or DTO. A concrete application service can be called directly by its incoming adapters.
-
-For example, an administrator-disable use case can require a grant-revocation port implemented by the authorization capability. Preserve the approved atomicity, lock order and rollback behavior when moving that collaboration behind an interface. An asynchronous event is not an equivalent replacement when revocation must commit with account disable.
-
+- Keep capability-owned code within its service feature. Features may depend on their own repositories through the service layer.
+- Keep feature dependencies acyclic. Cross-feature consumers use an intentional application contract/facade or use case; do not write another feature's tables through arbitrary repositories. Coordinate required same-service transactions explicitly. Across services, use approved HTTP/event contracts, never shared-table access.
+- Keep interfaces with the responsibility that needs an explicit boundary. Use ports for meaningful integrations or collaboration; do not create matching interfaces for every use case, helper or DTO.
+- Keep persistence details behind repositories. A simple read may use a direct query repository without inventing an aggregate; a transport controller still calls its service rather than a concrete persistence adapter.
+- JPA entities may also express domain behavior when that remains clear. Split domain and persistence models only when their responsibilities or lifecycle differ enough to justify the mapping.
+- Keep `shared` internal to one deployed service. It may contain actual service-wide technical responsibilities, but not a generic `common`/ `utils` dumping ground, feature workflows or cross-service runtime library.
+- Treat `config` as the composition boundary: it may wire concrete services, repositories and integrations, but should not own business decisions or executable request behavior.
 ## Backend subpackages and flexibility
 
 Split a package when it contains distinct responsibilities or navigation and ownership become unclear, rather than at an arbitrary file count. Choose names that explain those responsibilities.
 
-Group related exceptions under the owning layer's `exception` package, such as `admin/application/exception`, rather than mixing a family of error classes with use cases. Domain errors stay with their domain owner. Service-wide HTTP error advice and serialization belong in `shared/error`; feature-specific transport handling stays with its adapter. Global advice may import the application/domain exception types it maps, but must not execute business use cases or persistence writes. Do not collect business exceptions from all layers into `shared/error`. Keep distinct types when callers need their semantics; an exception carrying only a free-form message is not a reliable error contract.
+Group related exceptions under the owning layer's `exception` package, such as `admin/application/exception`, rather than mixing a family of error classes with use cases. Domain errors stay with their domain owner. Service-wide HTTP error advice and serialization belong in `shared/error`; feature-specific transport handling stays with its adapter. Global advice may import the application/domain exception types it maps, but must not execute business use cases or persistence writes. Keep feature-owned error codes and policies with their feature. A service-local shared exception may carry a typed error contract and category when mechanics are identical; preserve typed recovery/retry decisions. Keep distinct exception types when callers need their semantics; an exception carrying only a free-form message is not a reliable error contract.
 
 For example, a feature may need `adapter/persistence` and `adapter/oauth2`, or `adapter/web` and `adapter/cli`. Another feature may have only a use case and one adapter. They need not have identical trees. Avoid generic packages such as `common`, `utils` or `server` becoming a default destination for unrelated code.
 
@@ -83,7 +62,7 @@ Simple persistence-backed reads may use a JDBC query adapter without introducing
 
 Reuse code within its owning feature first. Use service-local `shared` for actual service-wide technical responsibilities; it need not have multiple feature callers when it protects the entire HTTP boundary. Do not create empty `shared/security` or `shared/error` packages, a generic `shared/utils` bucket, or a shared library merely because multiple services use the same technology. A CLI, scheduler or message consumer does not reuse HTTP filters/error writers; extract a transport-neutral policy only when actual consumers need it.
 
-This target replaces the earlier root `adapter/web` placement for service-wide components and permits the narrowly defined `shared/error` package. The current BFF, Ecommerce, Identity and Media source place their service-wide components in the approved `shared` packages; feature-owned HTTP adapters remain under their feature. Backend subpackages remain adaptive; this change does not alter frontend organization.
+This target replaces the earlier root `adapter/web` placement for service-wide components. Ecommerce uses `shared/model` for shared ACTIVE/INACTIVE Status and PUBLIC/PRIVATE Visibility (Shop retains its distinct PENDING/ACTIVE lifecycle), `shared/error` for API problems, common BAD_REQUEST/VALIDATION_FAILED codes and its typed business-exception contract, `shared/text` for text/slug mechanics (feature policies retain limits and collision rules), `shared/web` for the page and slug response DTOs, and `shared/security` for JWT actor extraction; these technical types do not own feature policy or persistence. Its `/api/**` no-store response policy is configured once with Spring MVC's cache interceptor in `config/ApiWebConfiguration`. Security failures retain their existing error-writer protection. Feature-owned HTTP adapters remain under their feature; backend subpackages remain adaptive.
 
 ## Frontend organization
 

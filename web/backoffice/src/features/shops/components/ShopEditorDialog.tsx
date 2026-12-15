@@ -20,6 +20,11 @@ import type { CreateShop, Shop } from '@/shared/api/generated/model'
 import { SelectField } from '@/shared/components/forms/SelectField'
 import { Button } from '@/shared/components/ui/button'
 import { registerNavigationGuard } from '@/shared/lib/navigationGuard'
+import {
+  codePointLength,
+  DESCRIPTION_MAX_CODE_POINTS,
+  limitCodePoints,
+} from '@/shared/lib/unicode'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useBlocker } from '@tanstack/react-router'
 import { X } from 'lucide-react'
@@ -323,7 +328,7 @@ export function ShopEditorDialog({
   const content = (
     <dialog
       ref={dialog}
-      className="fixed inset-y-0 right-0 m-0 ml-auto h-full max-h-none w-full max-w-[42rem] overflow-y-auto border-0 bg-card p-0 text-foreground shadow-[0_0_2rem_rgb(24_34_31_/_18%)] backdrop:bg-[rgb(24_34_31/42%)]"
+      className="fixed inset-y-0 right-0 m-0 ml-auto h-full max-h-none w-full max-w-[37.5rem] overflow-y-auto border-0 bg-card p-0 text-foreground shadow-[var(--shadow-overlay)] backdrop:bg-[var(--modal-backdrop)] max-[760px]:max-w-full"
       aria-labelledby="shop-form-title"
       onCancel={(event) => {
         event.preventDefault()
@@ -499,6 +504,7 @@ export function ShopEditorDialog({
                 id="shop-owner"
                 value={draft.ownerId}
                 disabled={fieldsDisabled || ownerList.isError}
+                portalContainer={dialog}
                 options={ownerOptions}
                 onValueChange={(ownerId) =>
                   changeDraft((currentDraft) => ({ ...currentDraft, ownerId }))
@@ -662,22 +668,28 @@ export function ShopEditorDialog({
             <textarea
               id="shop-description"
               className={`${inputClass} min-h-28 resize-y`}
-              maxLength={4000}
               value={draft.description}
               disabled={fieldsDisabled}
               onChange={(event) =>
                 changeDraft((currentDraft) => ({
                   ...currentDraft,
-                  description: event.target.value,
+                  description: limitCodePoints(
+                    event.target.value,
+                    DESCRIPTION_MAX_CODE_POINTS,
+                  ),
                 }))
               }
-              aria-describedby="shop-description-help"
+              aria-describedby="shop-description-count"
             />
             <p
-              id="shop-description-help"
-              className="m-0 text-xs text-muted-foreground"
+              id="shop-description-count"
+              className="m-0 text-right text-xs text-muted-foreground tabular-nums"
+              aria-live="polite"
             >
-              {t('form.descriptionHelp')}
+              {t('form.descriptionCount', {
+                count: codePointLength(draft.description),
+                max: DESCRIPTION_MAX_CODE_POINTS,
+              })}
             </p>
           </div>
           {shop ? (
@@ -689,6 +701,7 @@ export function ShopEditorDialog({
                 id="shop-visibility"
                 value={draft.visibility}
                 disabled={fieldsDisabled}
+                portalContainer={dialog}
                 options={[
                   { value: 'PRIVATE', label: t('values.PRIVATE') },
                   { value: 'PUBLIC', label: t('values.PUBLIC') },

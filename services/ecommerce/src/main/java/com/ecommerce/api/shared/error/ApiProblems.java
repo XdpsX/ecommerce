@@ -2,7 +2,6 @@ package com.ecommerce.api.shared.error;
 
 import java.net.URI;
 import java.util.Locale;
-import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -12,15 +11,13 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.stereotype.Component;
 
+import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
+@RequiredArgsConstructor
 public class ApiProblems {
     private final JsonMapper json;
-
-    public ApiProblems(JsonMapper json) {
-        this.json = json;
-    }
 
     public static ProblemDetail create(HttpStatus status, String code, String detail, String path) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
@@ -34,7 +31,7 @@ public class ApiProblems {
 
     public static ProblemDetail generic(HttpStatus status, String path) {
         String code = switch (status) {
-            case BAD_REQUEST -> "BAD_REQUEST";
+            case BAD_REQUEST -> CommonError.BAD_REQUEST.code();
             case UNAUTHORIZED -> "UNAUTHENTICATED";
             case FORBIDDEN -> "FORBIDDEN";
             case NOT_FOUND -> "NOT_FOUND";
@@ -65,21 +62,6 @@ public class ApiProblems {
         response.setHeader(
                 "WWW-Authenticate",
                 status == HttpStatus.UNAUTHORIZED ? "Bearer" : "Bearer error=\"insufficient_scope\"");
-        ProblemDetail problem = generic(status, request.getRequestURI());
-        json.writeValue(
-                response.getOutputStream(),
-                Map.of(
-                        "type",
-                        problem.getType().toString(),
-                        "title",
-                        problem.getTitle(),
-                        "status",
-                        problem.getStatus(),
-                        "detail",
-                        problem.getDetail(),
-                        "instance",
-                        problem.getInstance().toString(),
-                        "code",
-                        problem.getProperties().get("code")));
+        json.writeValue(response.getOutputStream(), generic(status, request.getRequestURI()));
     }
 }

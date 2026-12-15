@@ -9,16 +9,17 @@ import org.springframework.context.annotation.*;
 import org.springframework.http.*;
 import org.springframework.security.config.web.server.*;
 import org.springframework.security.oauth2.client.*;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.client.oidc.web.server.logout.OidcClientInitiatedServerLogoutSuccessHandler;
 import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.server.ServerOAuth2AuthorizedClientRepository;
+import org.springframework.security.oauth2.client.web.server.WebSessionServerOAuth2AuthorizedClientRepository;
 import org.springframework.security.web.server.*;
 import org.springframework.security.web.server.csrf.*;
 import org.springframework.security.web.server.savedrequest.NoOpServerRequestCache;
 import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers;
 
 import com.ecommerce.backoffice.shared.error.ApiProblems;
-import com.ecommerce.backoffice.shared.security.JwtExpiryBoundAuthorizedClientRepository;
 import com.ecommerce.backoffice.shared.security.LocaleAwareAuthorizationRequestResolver;
 import com.ecommerce.backoffice.shared.security.LogoutCorrelationStore;
 import com.ecommerce.backoffice.shared.security.RefreshAwareAuthorizedClientManager;
@@ -36,6 +37,11 @@ public class BffSecurityConfiguration {
     }
 
     @Bean
+    ServerOAuth2AuthorizedClientRepository loginAuthorizedClients() {
+        return new WebSessionServerOAuth2AuthorizedClientRepository();
+    }
+
+    @Bean
     SessionAuthorizedClientRepository authorizedClients(
             ReactiveClientRegistrationRepository registrations,
             org.springframework.data.redis.core.ReactiveStringRedisTemplate redis,
@@ -43,14 +49,18 @@ public class BffSecurityConfiguration {
         return new SessionAuthorizedClientRepository(registrations, redis, objectMapper);
     }
     // Gateway TokenRelay supplies a principal but no exchange. Resolve the exchange
-    // from Reactor context and read the same session repository used by OAuth login.
+    // from Reactor context and read the Redis client saved on successful OAuth login.
     @Bean
     ReactiveOAuth2AuthorizedClientManager relayManager(
             ReactiveClientRegistrationRepository registrations,
+            ServerOAuth2AuthorizedClientRepository loginAuthorizedClients,
             SessionAuthorizedClientRepository clients,
             Clock clock) {
         var manager = new org.springframework.security.oauth2.client.web.DefaultReactiveOAuth2AuthorizedClientManager(
-                registrations, new JwtExpiryBoundAuthorizedClientRepository(clients));
+                registrations, loginAuthorizedClients);
+        manager.setAuthorizationSuccessHandler((client, principal, attributes) ->
+                clients.saveAuthorizedClient(client, principal, (org.springframework.web.server.ServerWebExchange)
+                        attributes.get(org.springframework.web.server.ServerWebExchange.class.getName())));
         manager.setAuthorizedClientProvider(
                 org.springframework.security.oauth2.client.ReactiveOAuth2AuthorizedClientProviderBuilder.builder()
                         .refreshToken(refresh ->
@@ -150,20 +160,40 @@ public class BffSecurityConfiguration {
                         .authorizedClientRepository(clients)
                         .authenticationSuccessHandler((filterExchange, authentication) -> {
                             var exchange = filterExchange.getExchange();
-                            return exchange.getSession().flatMap(session -> {
-                                Object saved = session.getAttributes().remove("returnTo");
-                                exchange.getResponse().setStatusCode(HttpStatus.FOUND);
-                                exchange.getResponse()
-                                        .getHeaders()
-                                        .setLocation(URI.create(origin + (saved instanceof String s ? s : "/")));
-                                return exchange.getResponse().setComplete();
-                            });
+                            var oauth = (OAuth2AuthenticationToken) authentication;
+                            return clients.<OAuth2AuthorizedClient>loadAuthorizedClient(
+                                            oauth.getAuthorizedClientRegistrationId(), authentication, exchange)
+                                    .switchIfEmpty(Mono.error(
+                                            new IllegalStateException("Login authorized client is missing.")))
+                                    .flatMap(client ->
+                                            authorizedClients.saveAuthorizedClient(client, authentication, exchange))
+                                    .then(exchange.getSession())
+                                    .flatMap(session -> {
+                                        Object saved = session.getAttributes().remove("returnTo");
+                                        exchange.getResponse().setStatusCode(HttpStatus.FOUND);
+                                        exchange.getResponse()
+                                                .getHeaders()
+                                                .setLocation(
+                                                        URI.create(origin + (saved instanceof String s ? s : "/")));
+                                        return exchange.getResponse().setComplete();
+                                    });
                         })
                         .authenticationFailureHandler((filterExchange, error) -> {
-                            var response = filterExchange.getExchange().getResponse();
-                            response.setStatusCode(HttpStatus.FOUND);
-                            response.getHeaders().setLocation(URI.create(origin + "/login?error=authentication"));
-                            return response.setComplete();
+                            var exchange = filterExchange.getExchange();
+                            return exchange.getSession().flatMap(session -> {
+                                Object saved = session.getAttributes().remove("returnTo");
+                                var location = org.springframework.web.util.UriComponentsBuilder.fromUriString(origin)
+                                        .path("/login")
+                                        .queryParam("error", "authentication");
+                                if (saved instanceof String returnTo && !returnTo.equals("/")) {
+                                    location.queryParam("returnTo", returnTo);
+                                }
+                                var response = exchange.getResponse();
+                                response.setStatusCode(HttpStatus.FOUND);
+                                response.getHeaders()
+                                        .setLocation(location.build().encode().toUri());
+                                return response.setComplete();
+                            });
                         }))
                 .logout(logout -> logout.requiresLogout(
                                 ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/bff/logout"))

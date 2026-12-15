@@ -1,20 +1,23 @@
 package com.ecommerce.api.contract;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
 
+import com.ecommerce.api.brand.adapter.persistence.BrandJpaRepository;
+import com.ecommerce.api.brand.adapter.persistence.BrandQueryRepository;
+import com.ecommerce.api.brand.application.model.BrandCreateRequest;
 import com.ecommerce.api.brand.application.model.BrandData;
-import com.ecommerce.api.brand.application.model.BrandFilter;
-import com.ecommerce.api.brand.application.model.BrandPageData;
-import com.ecommerce.api.brand.application.port.BrandPersistence;
 import com.ecommerce.api.brand.application.service.BrandService;
 
 import io.swagger.v3.oas.models.OpenAPI;
@@ -73,8 +76,9 @@ class EcommerceOpenApiContractTest {
                         "/variant-options/{optionId}/values/order",
                         "/variant-options/{optionId}/values/{valueId}");
         var schemas = api.getComponents().getSchemas();
-        assertThat(schemas.get("CreateVariantOption").getRequired()).containsExactly("name");
-        assertThat(schemas.get("CreateVariantOption").getRequired()).doesNotContain("code");
+        assertEquals(List.of("name"), schemas.get("CreateVariantOption").getRequired());
+        assertThat(schemas.get("CreateVariantOption").getRequired().contains("code"))
+                .isFalse();
         assertThat(((Schema<?>) schemas.get("CreateVariantOption")
                                 .getProperties()
                                 .get("code"))
@@ -85,9 +89,13 @@ class EcommerceOpenApiContractTest {
         assertThat(createCode.getMinLength()).isEqualTo(1);
         assertThat(createCode.getMaxLength()).isEqualTo(64);
         assertThat(createCode.getPattern()).isEqualTo("^[a-z][a-z0-9]*(_[a-z0-9]+)*$");
-        assertThat(schemas.get("CreateVariantValue").getRequired())
-                .containsExactlyInAnyOrder("name", "expectedVersion");
-        assertThat(schemas.get("VariantOption").getRequired()).contains("code", "values");
+        var createValueRequired = schemas.get("CreateVariantValue").getRequired();
+        assertThat(createValueRequired.size()).isEqualTo(2);
+        assertThat(createValueRequired.contains("name")).isTrue();
+        assertThat(createValueRequired.contains("expectedVersion")).isTrue();
+        var variantOptionRequired = schemas.get("VariantOption").getRequired();
+        assertThat(variantOptionRequired.contains("code")).isTrue();
+        assertThat(variantOptionRequired.contains("values")).isTrue();
         Schema<?> pageContent =
                 (Schema<?>) schemas.get("VariantOptionPage").getProperties().get("content");
         assertThat(pageContent.getItems().getRequired())
@@ -148,62 +156,44 @@ class EcommerceOpenApiContractTest {
         assertThat(blankSlugSchema.getPattern()).isEqualTo("^\\s{0,100}$");
         assertThat(Pattern.compile(blankSlugSchema.getPattern()).matcher("   ").matches())
                 .isTrue();
-        BrandPersistence captureCreate = new BrandPersistence() {
-            @Override
-            public BrandPageData findPage(BrandFilter filter, int page, int size) {
-                throw new UnsupportedOperationException();
-            }
-
-            @Override
-            public Optional<BrandData> findById(UUID id) {
-                throw new UnsupportedOperationException();
-            }
-
-            @Override
-            public BrandData save(BrandData brand) {
-                return new BrandData(
-                        brand.id(),
-                        brand.name(),
-                        brand.slug(),
-                        brand.description(),
-                        brand.logoAssetId(),
-                        brand.status(),
-                        brand.visibility(),
-                        0L,
-                        brand.createdAt(),
-                        brand.createdBy(),
-                        brand.updatedAt(),
-                        brand.updatedBy());
-            }
-
-            @Override
-            public void delete(BrandData brand) {
-                throw new UnsupportedOperationException();
-            }
-
-            @Override
-            public Set<String> findExistingSlugs(java.util.List<String> slugs) {
-                throw new UnsupportedOperationException();
-            }
-        };
-        assertThat(new BrandService(captureCreate)
-                        .create(new BrandService.Create("Acme", "", null, null, null, null), UUID.randomUUID())
+        BrandJpaRepository captureCreate = mock(BrandJpaRepository.class);
+        when(captureCreate.save(any(BrandData.class))).thenAnswer(invocation -> {
+            BrandData brand = invocation.getArgument(0);
+            return new BrandData(
+                    brand.id(),
+                    brand.name(),
+                    brand.slug(),
+                    brand.description(),
+                    brand.logoAssetId(),
+                    brand.status(),
+                    brand.visibility(),
+                    0L,
+                    brand.createdAt(),
+                    brand.createdBy(),
+                    brand.updatedAt(),
+                    brand.updatedBy());
+        });
+        BrandService brandService = new BrandService(captureCreate, mock(BrandQueryRepository.class));
+        assertThat(brandService
+                        .create(new BrandCreateRequest("Acme", "", null, null, null, null), UUID.randomUUID())
                         .slug())
                 .isEqualTo("acme");
-        assertThat(new BrandService(captureCreate)
-                        .create(new BrandService.Create("Acme", "   ", null, null, null, null), UUID.randomUUID())
+        assertThat(brandService
+                        .create(new BrandCreateRequest("Acme", "   ", null, null, null, null), UUID.randomUUID())
                         .slug())
                 .isEqualTo("acme");
-        assertThat(new BrandService(captureCreate)
+        assertThat(brandService
                         .create(
-                                new BrandService.Create("Acme", "manual-acme", null, null, null, null),
+                                new BrandCreateRequest("Acme", "manual-acme", null, null, null, null),
                                 UUID.randomUUID())
                         .slug())
                 .isEqualTo("manual-acme");
-        assertThat(schemas.get("UpdateBrand")
-                        .getRequired()
-                        .containsAll(Set.of("name", "slug", "status", "visibility", "expectedVersion")))
-                .isTrue();
+        var updateBrandRequired = schemas.get("UpdateBrand").getRequired();
+        assertThat(updateBrandRequired.contains("name")).isTrue();
+        assertThat(updateBrandRequired.contains("slug")).isTrue();
+        assertThat(updateBrandRequired.contains("status")).isTrue();
+        assertThat(updateBrandRequired.contains("visibility")).isTrue();
+        assertThat(updateBrandRequired.contains("expectedVersion")).isTrue();
         var updateSlugSchema =
                 (Schema<?>) schemas.get("UpdateBrand").getProperties().get("slug");
         assertThat(updateSlugSchema.getMinLength()).isEqualTo(1);

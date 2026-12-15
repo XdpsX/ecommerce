@@ -270,9 +270,15 @@ export function ShopListPage() {
       header: t('fields.updatedAt'),
       sortable: true,
       cell: (shop) => (
-        <time dateTime={shop.updatedAt}>
-          {new Date(shop.updatedAt).toLocaleString(i18n.language)}
-        </time>
+        <div className="grid gap-1">
+          <time dateTime={shop.updatedAt}>
+            {new Date(shop.updatedAt).toLocaleString(i18n.language)}
+          </time>
+          <span className="font-mono text-xs break-all text-muted-foreground">
+            <span className="sr-only">{t('fields.updatedBy')}: </span>
+            {shop.updatedBy}
+          </span>
+        </div>
       ),
     },
     {
@@ -316,7 +322,7 @@ export function ShopListPage() {
         <div>
           <h1
             id="shop-list-title"
-            className="m-0 text-2xl font-semibold tracking-tight"
+            className="m-0 text-[1.75rem] leading-[1.25] font-[650] tracking-[-0.025em] max-[47.5rem]:text-[1.5625rem]"
           >
             {t('list.title')}
           </h1>

@@ -330,11 +330,17 @@ export function CategoryListPage() {
       sortable: true,
       sortDescFirst: true,
       cell: (category) => (
-        <>
-          {new Intl.DateTimeFormat(i18n.language, {
-            dateStyle: 'medium',
-          }).format(new Date(category.updatedAt))}
-        </>
+        <div className="grid gap-1">
+          <time dateTime={category.updatedAt}>
+            {new Intl.DateTimeFormat(i18n.language, {
+              dateStyle: 'medium',
+            }).format(new Date(category.updatedAt))}
+          </time>
+          <span className="text-xs font-normal break-all text-muted-foreground">
+            <span className="sr-only">{t('fields.updatedBy')}: </span>
+            {category.updatedBy}
+          </span>
+        </div>
       ),
     },
     {
@@ -376,7 +382,7 @@ export function CategoryListPage() {
         <div>
           <h1
             id="category-list-title"
-            className="m-0 text-2xl font-semibold tracking-tight"
+            className="m-0 text-[1.75rem] leading-[1.25] font-[650] tracking-[-0.025em] max-[47.5rem]:text-[1.5625rem]"
           >
             {t('list.title')}
           </h1>

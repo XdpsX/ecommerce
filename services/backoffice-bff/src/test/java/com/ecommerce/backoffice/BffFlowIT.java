@@ -835,9 +835,48 @@ public class BffFlowIT {
         assertThat(query(unsupported.getRawQuery())).doesNotContainKey("ui_locales");
     }
 
+    @Test
+    void forwardsOnlySupportedThemeHintsWithoutChangingOidcSecurityParameters() throws Exception {
+        URI dark = authorizationLocation("/orders?state=pending#section", "unsupported", "dark");
+        Map<String, String> parameters = query(dark.getRawQuery());
+
+        assertThat(parameters.get("ui_theme")).isEqualTo("dark");
+        assertThat(parameters).doesNotContainKey("ui_locales");
+        assertThat(parameters).containsKeys("state", "nonce", "code_challenge");
+        assertThat(parameters.get("code_challenge_method")).isEqualTo("S256");
+
+        URI invalid = authorizationLocation("/", null, "dark;url(javascript:alert(1))");
+        assertThat(query(invalid.getRawQuery())).doesNotContainKey("ui_theme");
+    }
+
+    @Test
+    void keepsTheValidatedReturnPathWhenAuthorizationFails() throws Exception {
+        cookies.getCookieStore().removeAll();
+        String returnTo = "/brands?page=2#list";
+        URI authorization = authorizationLocation(returnTo, "vi", "dark");
+        String state = query(authorization.getRawQuery()).get("state");
+
+        var failed = send(HttpRequest.newBuilder(
+                        URI.create(base + "/login/oauth2/code/identity?error=access_denied&state=" + encode(state)))
+                .GET()
+                .build());
+
+        assertThat(failed.statusCode()).isEqualTo(302);
+        URI login = URI.create(failed.headers().firstValue("Location").orElseThrow());
+        assertThat(login.getPath()).isEqualTo("/login");
+        assertThat(query(login.getRawQuery()))
+                .containsEntry("error", "authentication")
+                .containsEntry("returnTo", returnTo);
+    }
+
     static URI authorizationLocation(String target, String locales) throws Exception {
+        return authorizationLocation(target, locales, null);
+    }
+
+    static URI authorizationLocation(String target, String locales, String theme) throws Exception {
         String url = base + "/oauth2/authorization/identity?returnTo=" + encode(target);
         if (locales != null) url += "&ui_locales=" + encode(locales);
+        if (theme != null) url += "&ui_theme=" + encode(theme);
         var response = send(HttpRequest.newBuilder(URI.create(url)).GET().build());
         assertThat(response.statusCode()).isEqualTo(302);
         return URI.create(response.headers().firstValue("Location").orElseThrow());

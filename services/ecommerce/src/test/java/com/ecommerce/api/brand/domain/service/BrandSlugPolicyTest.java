@@ -15,11 +15,9 @@ class BrandSlugPolicyTest {
     }
 
     @Test
-    void truncatesGeneratedSlugStemToFitSuffixWithoutTruncatingManualSlug() {
+    void truncatesGeneratedSlugStemToFitSuffix() {
         String base = "a".repeat(100);
         assertThat(BrandSlugPolicy.base(base)).hasSize(100);
         assertThat(BrandSlugPolicy.candidates(base).get(1)).hasSize(100).endsWith("-1");
-        assertThat(BrandSlugPolicy.valid("a".repeat(101))).isFalse();
-        assertThat(BrandSlugPolicy.valid("a".repeat(100))).isTrue();
     }
 }

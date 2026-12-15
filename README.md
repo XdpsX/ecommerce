@@ -16,7 +16,7 @@ Ecommerce monorepo with implemented Identity/BFF authentication, private Media w
 | `web/storefront/` | Storefront | Placeholder |
 | `contracts/` | API and event contracts | Checked-in OpenAPI contracts; event schemas remain reserved |
 | `infra/compose/` | Local infrastructure configuration | PostgreSQL, Redis and optional containerized development dependencies |
-| `.agents/skills/` | Agent workflows and optional UI tooling | Skills and references |
+| `.agents/skills/` | Repository-specific agent skills | Skills and references |
 | `docs/` | Durable project documentation | Development and architecture guides |
 
 Backend baseline: Java 25 and Spring Boot 4.1.x (see service POMs for exact versions). Backoffice baseline: React, TypeScript, Vite and pnpm; consult each application's configuration for exact versions.
@@ -129,6 +129,7 @@ Set `MEDIA_DB_USERNAME` and `MEDIA_DB_PASSWORD` to the local PostgreSQL role cre
 - [Product roadmap (planned, not implementation status)](docs/01-product/roadmap.md)
 - [Change request workflow](docs/06-development/workflow.md)
 - [Agent instructions and skills](AGENTS.md)
+- [AI workflow tooling](tooling/ai-workflow.md)
 - [Documentation conventions](docs/06-development/conventions.md#documentation)
 - [Architecture scope](docs/03-architecture/README.md)
 

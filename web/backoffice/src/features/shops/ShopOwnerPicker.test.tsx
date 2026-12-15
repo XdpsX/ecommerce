@@ -93,7 +93,10 @@ it('paginates Owner candidates without loading the whole directory', async () =>
   await waitFor(() => expect(requestedPages).toEqual(['0', '1']))
   expect(await screen.findByText('Page 2 of 2 · 21 accounts')).toBeVisible()
 
+  const dialog = screen.getByRole('dialog', { name: 'Create shop' })
   await user.click(screen.getByRole('combobox', { name: /Owner account/ }))
+  const ownerOptions = await screen.findByRole('listbox')
+  expect(dialog).toContainElement(ownerOptions)
   await user.click(await screen.findByRole('option', { name: /Owner 2/ }))
   expect(
     await screen.findByText('Enabled account with SHOP_OWNER role.'),

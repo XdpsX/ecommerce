@@ -21,4 +21,26 @@ public record CategoryView(
         UUID updatedBy,
         long structureRevision,
         boolean effectivelyVisible,
-        List<String> breadcrumb) {}
+        List<String> breadcrumb) {
+    public static CategoryView from(
+            CategoryData data, long structureRevision, boolean effectivelyVisible, List<String> breadcrumb) {
+        return new CategoryView(
+                data.id(),
+                data.parentId(),
+                data.name(),
+                data.slug(),
+                data.description(),
+                data.imageAssetId(),
+                data.status(),
+                data.visibility(),
+                data.displayOrder(),
+                data.version() == null ? 0 : data.version(),
+                data.createdAt(),
+                data.createdBy(),
+                data.updatedAt(),
+                data.updatedBy(),
+                structureRevision,
+                effectivelyVisible,
+                breadcrumb);
+    }
+}

@@ -25,7 +25,6 @@
     "metadata": "Thông tin thuộc tính",
     "createdAudit": "Tạo bởi {{actor}} · {{date}}",
     "updatedAudit": "Cập nhật bởi {{actor}} · {{date}}",
-    "unknown": "Không rõ",
     "immutableCode": "Không thể đổi mã sau khi tạo.",
     "valueCount_one": "{{count}} giá trị",
     "valueCount_other": "{{count}} giá trị",

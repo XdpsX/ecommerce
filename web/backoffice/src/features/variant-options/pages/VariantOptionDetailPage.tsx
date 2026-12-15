@@ -541,7 +541,7 @@ function VariantOptionDetailContent({ optionId }: { optionId: string }) {
   if (query.isError && !option)
     return (
       <section className="grid justify-items-start gap-3">
-        <h1 className="text-2xl font-semibold">
+        <h1 className="text-[1.75rem] leading-[1.25] font-[650] tracking-[-0.025em] max-[47.5rem]:text-[1.5625rem]">
           {query.error instanceof ApiError && query.error.status === 403
             ? t('errors.readForbiddenTitle')
             : query.error instanceof ApiError && query.error.status === 404
@@ -572,7 +572,7 @@ function VariantOptionDetailContent({ optionId }: { optionId: string }) {
           <div className="min-w-0">
             <h1
               id="variant-option-detail-title"
-              className="m-0 text-2xl font-semibold tracking-tight break-words"
+              className="m-0 text-[1.75rem] leading-[1.25] font-[650] tracking-[-0.025em] break-words max-[47.5rem]:text-[1.5625rem]"
             >
               {option.name}
             </h1>
@@ -590,7 +590,7 @@ function VariantOptionDetailContent({ optionId }: { optionId: string }) {
               actor:
                 option.createdBy === subject && displayName
                   ? displayName
-                  : t('detail.unknown'),
+                  : option.createdBy,
               date: new Date(option.createdAt).toLocaleString(i18n.language),
             })}
           </p>
@@ -599,7 +599,7 @@ function VariantOptionDetailContent({ optionId }: { optionId: string }) {
               actor:
                 option.updatedBy === subject && displayName
                   ? displayName
-                  : t('detail.unknown'),
+                  : option.updatedBy,
               date: new Date(option.updatedAt).toLocaleString(i18n.language),
             })}
           </p>

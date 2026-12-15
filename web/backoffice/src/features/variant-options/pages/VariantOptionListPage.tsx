@@ -347,7 +347,7 @@ export function VariantOptionListPage() {
         <div>
           <h1
             id="variant-option-list-title"
-            className="m-0 text-2xl font-semibold tracking-tight"
+            className="m-0 text-[1.75rem] leading-[1.25] font-[650] tracking-[-0.025em] max-[47.5rem]:text-[1.5625rem]"
           >
             {t('list.title')}
           </h1>
@@ -491,7 +491,7 @@ export function VariantOptionListPage() {
       {creating && (
         <dialog
           ref={setCreateDialogRef}
-          className="fixed inset-0 m-auto grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-xl border bg-card p-0 text-foreground shadow-xl backdrop:bg-black/40"
+          className="fixed inset-0 m-auto grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-xl border border-border bg-card p-0 text-foreground shadow-[var(--shadow-overlay)] backdrop:bg-[var(--modal-backdrop)]"
           aria-labelledby="variant-option-create-title"
           onCancel={(event) => {
             event.preventDefault()

@@ -9,6 +9,25 @@ if (!HTMLElement.prototype.setPointerCapture) {
   HTMLElement.prototype.hasPointerCapture = () => false
 }
 
+if (!window.matchMedia) {
+  window.matchMedia = (media) => {
+    const queryList = {
+      matches: false,
+      media,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    }
+    Object.assign(queryList, {
+      ['addListener']: () => undefined,
+      ['removeListener']: () => undefined,
+    })
+
+    return queryList as unknown as MediaQueryList
+  }
+}
+
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => server.resetHandlers())
 afterAll(() => server.close())

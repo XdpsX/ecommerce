@@ -3,7 +3,13 @@ import i18n from '@/app/i18n'
 import type { Brand } from '@/shared/api/generated/model'
 import { renderWithRouter } from '@/test/renderWithRouter'
 import { server } from '@/test/server'
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -109,6 +115,96 @@ describe('BrandFormDialog', () => {
       within(dialog).getByRole('option', { name: 'Private' }),
     ).toBeVisible()
     expect(dialog.querySelector('[role="listbox"]')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(dialog).toBeVisible()
+    expect(
+      within(dialog).queryByRole('option', { name: 'Private' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows independent Status and Visibility help and a Unicode description count', async () => {
+    const user = userEvent.setup()
+    renderWithRouter(<BrandFormDialog onClose={vi.fn()} onSaved={vi.fn()} />)
+
+    const dialog = screen.getByRole('dialog')
+    const description = screen.getByRole('textbox', { name: 'Description' })
+    expect(screen.getByText('0 / 4000 characters')).toBeVisible()
+
+    await user.type(description, 'é🌱')
+    expect(screen.getByText('2 / 4000 characters')).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: 'About brand status' }))
+    const statusTooltip = await screen.findByRole('tooltip')
+    expect(statusTooltip).toHaveAttribute('data-open')
+    expect(statusTooltip).toHaveTextContent(
+      'Status indicates whether the brand is active.',
+    )
+    expect(dialog).toContainElement(statusTooltip)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+    expect(dialog).toBeVisible()
+
+    await user.click(
+      screen.getByRole('button', { name: 'About brand visibility' }),
+    )
+    const visibilityTooltip = await screen.findByRole('tooltip')
+    expect(visibilityTooltip).toHaveAttribute('data-open')
+    expect(visibilityTooltip).toHaveTextContent(
+      'Visibility is independent of status.',
+    )
+    expect(dialog).toBeVisible()
+  })
+
+  it('accepts 3000 emoji and caps pasted descriptions at 4000 code points', () => {
+    renderWithRouter(<BrandFormDialog onClose={vi.fn()} onSaved={vi.fn()} />)
+
+    const description = screen.getByRole('textbox', { name: 'Description' })
+    const pasted = '🌱'.repeat(3000)
+    fireEvent.change(description, { target: { value: pasted } })
+
+    expect(description).toHaveValue(pasted)
+    expect(screen.getByText('3000 / 4000 characters')).toBeVisible()
+
+    fireEvent.change(description, { target: { value: '🌱'.repeat(4001) } })
+    expect(description).toHaveValue('🌱'.repeat(4000))
+    expect(screen.getByText('4000 / 4000 characters')).toBeVisible()
+  })
+
+  it('shows help when keyboard focus reaches its trigger', async () => {
+    const user = userEvent.setup()
+    renderWithRouter(<BrandFormDialog onClose={vi.fn()} onSaved={vi.fn()} />)
+
+    const dialog = screen.getByRole('dialog')
+    screen.getByRole('textbox', { name: 'Description' }).focus()
+    await user.tab()
+
+    const trigger = screen.getByRole('button', {
+      name: 'About brand status',
+    })
+    expect(trigger).toHaveFocus()
+    const tooltip = await screen.findByRole('tooltip')
+    expect(tooltip).toHaveAttribute('data-open')
+    expect(trigger).toHaveFocus()
+    expect(tooltip).toHaveTextContent(
+      'Status indicates whether the brand is active.',
+    )
+    expect(dialog).toBeVisible()
+  })
+
+  it('does not dismiss when a pointer gesture starts inside the editor and ends on the backdrop', () => {
+    const onClose = vi.fn()
+    renderWithRouter(
+      <BrandFormDialog brand={brand} onClose={onClose} onSaved={vi.fn()} />,
+    )
+
+    const dialog = screen.getByRole('dialog')
+    fireEvent.pointerDown(screen.getByRole('textbox', { name: 'Name' }))
+    fireEvent.click(dialog, { detail: 1 })
+
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.click(dialog, { detail: 1 })
+    expect(onClose).toHaveBeenCalledOnce()
   })
 
   it('keeps an in-flight slug suggestion out of the submitted create snapshot', async () => {

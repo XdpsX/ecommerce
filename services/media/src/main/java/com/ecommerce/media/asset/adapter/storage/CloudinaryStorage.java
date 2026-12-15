@@ -25,7 +25,6 @@ import com.ecommerce.media.asset.application.exception.StorageFailure;
 import com.ecommerce.media.asset.application.exception.StorageFailure.Category;
 import com.ecommerce.media.asset.application.model.CanonicalImage;
 import com.ecommerce.media.asset.application.port.MediaStorage;
-import com.ecommerce.media.asset.application.port.MediaStorage.ImageVariant;
 import com.ecommerce.media.config.MediaProperties;
 
 @Component

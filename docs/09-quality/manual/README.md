@@ -1,6 +1,6 @@
 # Manual test case format
 
-Store reusable, human-reviewed manual test suites here. Drafts belong in `.agent-work/test-cases/` and are not committed. Use one Markdown table row per test case.
+Store reusable, human-reviewed manual test suites here. Return drafts inline; do not commit them. Use one Markdown table row per test case.
 
 ## Metadata
 

@@ -41,7 +41,7 @@ export function SelectField({
         size="form"
         id={id}
         className={cn(
-          'w-full rounded-md bg-card px-3 disabled:border-border disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100',
+          'w-full rounded-md bg-background px-3 disabled:border-input disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100',
           className,
         )}
       >

@@ -124,10 +124,10 @@
     "visible": "Đang hiển thị",
     "hidden": "Đang ẩn",
     "root": "Gốc",
-    "parentUnavailable": "Không có thông tin danh mục cha",
-    "unknownUser": "Kh\u00f4ng x\u00e1c \u0111\u1ecbnh"
+    "parentUnavailable": "Không có thông tin danh mục cha"
   },
   "form": {
+    "descriptionCount": "{{count}} / {{max}} ký tự",
     "createTitle": "Tạo danh mục",
     "editTitle": "Chỉnh sửa danh mục",
     "showHelp": "Xem hướng dẫn cho {{field}}",

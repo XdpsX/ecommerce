@@ -22,5 +22,5 @@ category:
 # MVC DEBUG/TRACE diagnostics can contain rejected values or request bodies.
 logging:
   level:
-    org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver: INFO
-    org.springframework.web.servlet.mvc.method.annotation.RequestResponseBodyMethodProcessor: INFO
+    "[org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver]": INFO
+    "[org.springframework.web.servlet.mvc.method.annotation.RequestResponseBodyMethodProcessor]": INFO

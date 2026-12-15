@@ -7,18 +7,16 @@ import java.util.Base64;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.stereotype.Component;
 
+import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Mono;
 
 @Component
+@RequiredArgsConstructor
 public final class LogoutCorrelationStore {
     private static final Duration TTL = Duration.ofMinutes(5);
     private static final String PREFIX = "backoffice:logout:correlation:";
     private static final SecureRandom RANDOM = new SecureRandom();
     private final ReactiveStringRedisTemplate redis;
-
-    public LogoutCorrelationStore(ReactiveStringRedisTemplate redis) {
-        this.redis = redis;
-    }
 
     public Mono<String> issue() {
         byte[] bytes = new byte[32];

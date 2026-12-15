@@ -11,13 +11,12 @@ import com.ecommerce.identity.admin.application.port.AdministratorRepository;
 import com.ecommerce.identity.admin.domain.Administrator;
 import com.ecommerce.identity.admin.domain.Entitlements;
 
+import lombok.RequiredArgsConstructor;
+
 @Service
+@RequiredArgsConstructor
 public class AdministratorDirectory {
     private final AdministratorRepository repository;
-
-    public AdministratorDirectory(AdministratorRepository repository) {
-        this.repository = repository;
-    }
 
     public Optional<Administrator> findByUsername(String username) {
         return repository.findByUsername(username);

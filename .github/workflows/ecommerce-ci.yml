@@ -6,6 +6,8 @@ on:
       - 'services/ecommerce/**'
       - 'contracts/openapi/ecommerce.yaml'
       - 'services/identity/**'
+      - 'tooling/jooq-codegen/**'
+      - 'tooling/scripts/codegen-ecommerce.ps1'
       - 'contracts/openapi/identity.yaml'
       - 'contracts/openapi/common/**'
       - '!services/ecommerce/**/*.md'
@@ -16,6 +18,8 @@ on:
       - 'services/ecommerce/**'
       - 'contracts/openapi/ecommerce.yaml'
       - 'services/identity/**'
+      - 'tooling/jooq-codegen/**'
+      - 'tooling/scripts/codegen-ecommerce.ps1'
       - 'contracts/openapi/identity.yaml'
       - 'contracts/openapi/common/**'
       - '!services/ecommerce/**/*.md'
@@ -35,7 +39,7 @@ jobs:
     timeout-minutes: 25
     defaults:
       run:
-        working-directory: services/ecommerce
+        working-directory: .
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -43,16 +47,32 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-          cache-dependency-path: services/ecommerce/pom.xml
+          cache-dependency-path: |
+            services/ecommerce/pom.xml
+            services/identity/pom.xml
+            tooling/jooq-codegen/pom.xml
       - name: Verify Maven Wrapper
-        run: chmod +x ./mvnw
+        run: chmod +x services/ecommerce/mvnw services/identity/mvnw
       - name: Build Identity producer
-        working-directory: services/identity
+        run: services/identity/mvnw -B --no-transfer-progress -f services/identity/pom.xml -DskipTests package
+      - name: Assert clean generated-source directory
         run: |
-          chmod +x ./mvnw
-          ./mvnw -B --no-transfer-progress -DskipTests package
+          services/ecommerce/mvnw -B -f services/ecommerce/pom.xml clean
+          test ! -e services/ecommerce/target/generated-sources/jooq
+      - name: Generate jOOQ from Flyway migrations with Testcontainers
+        run: services/ecommerce/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/ecommerce/target/generated-sources/jooq
+      - name: Verify generated sources exist
+        run: find services/ecommerce/target/generated-sources/jooq -type f -name '*.java' -print -quit | grep -q .
+      - name: Verify deterministic fresh generation
+        run: |
+          find services/ecommerce/target/generated-sources/jooq -type f -name '*.java' -print0 | sort -z | xargs -0 sha256sum > /tmp/jooq-before.sha256
+          services/ecommerce/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/ecommerce/target/generated-sources/jooq
+          find services/ecommerce/target/generated-sources/jooq -type f -name '*.java' -print0 | sort -z | xargs -0 sha256sum > /tmp/jooq-after.sha256
+          diff -u /tmp/jooq-before.sha256 /tmp/jooq-after.sha256
       - name: Build and test (includes Spotless check)
-        run: ./mvnw -B --no-transfer-progress verify
+        run: services/ecommerce/mvnw -B --no-transfer-progress -f services/ecommerce/pom.xml verify
+      - name: Verify incremental test reuses generated sources
+        run: services/ecommerce/mvnw -B --no-transfer-progress -f services/ecommerce/pom.xml test
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v7

@@ -107,3 +107,31 @@ it('disables pagination while fetching and renders updated row data and actions'
   expect(screen.queryByText('Zulu')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled()
 })
+
+it('keeps screen-reader-only table content anchored to its horizontal scroll region', () => {
+  render(
+    <DataTable
+      data={rows}
+      columns={columns}
+      caption="Server records"
+      sorting={{ id: 'name', desc: false }}
+      onSortChange={vi.fn()}
+      pagination={{
+        pageIndex: 0,
+        pageSize: 20,
+        pageCount: 1,
+        onPageChange: vi.fn(),
+        label: 'Pages',
+        summary: 'Page 1',
+        previousLabel: 'Previous',
+        nextLabel: 'Next',
+      }}
+    />,
+  )
+
+  const table = screen.getByRole('table', { name: 'Server records' })
+  const scrollRegion = table.parentElement
+
+  expect(scrollRegion).toHaveClass('relative', 'overflow-x-auto')
+  expect(scrollRegion).toContainElement(table.querySelector('caption'))
+})

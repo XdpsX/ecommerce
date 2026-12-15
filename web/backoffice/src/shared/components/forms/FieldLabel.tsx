@@ -1,14 +1,10 @@
-import { FieldHelp } from './FieldHelp'
+import { FieldHelp, type FieldHelpProps } from './FieldHelp'
 
 type FieldLabelProps = {
   htmlFor: string
   label: string
   required?: boolean
-  help?: {
-    ariaLabel: string
-    text: string
-    align?: 'start' | 'end'
-  }
+  help?: FieldHelpProps
 }
 
 export function FieldLabel({

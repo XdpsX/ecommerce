@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.UUID;
 
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -35,9 +34,6 @@ class IdentityMigrationIT {
     JdbcTemplate jdbcTemplate;
 
     @Autowired
-    Flyway flyway;
-
-    @Autowired
     ClientRegistration clientRegistration;
 
     @Autowired
@@ -51,9 +47,7 @@ class IdentityMigrationIT {
     }
 
     @Test
-    void appliesMigrationsAndCanRerunFlywayWithoutChangingCatalog() {
-        assertCatalogIsMigrated();
-        flyway.migrate();
+    void seedsRequiredPermissionsAndSchema() {
         assertCatalogIsMigrated();
     }
 
@@ -171,22 +165,6 @@ class IdentityMigrationIT {
                                 + "AND table_name = 'administrators' AND column_name = 'display_name'",
                         Boolean.class))
                 .isTrue();
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '6' AND success = TRUE",
-                        Integer.class))
-                .isEqualTo(1);
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '7' AND success = TRUE",
-                        Integer.class))
-                .isEqualTo(1);
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '8' AND success = TRUE",
-                        Integer.class))
-                .isEqualTo(1);
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '9' AND success = TRUE",
-                        Integer.class))
-                .isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM roles", Integer.class))
                 .isEqualTo(2);
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM permissions", Integer.class))

@@ -31,6 +31,7 @@ vi.mock('@tanstack/react-router', () => ({
 const session: SessionContextValue = {
   status: 'authenticated',
   hasSessionSnapshot: true,
+  sessionExpired: false,
   subject: 'actor',
   displayName: 'Admin User',
   username: undefined,

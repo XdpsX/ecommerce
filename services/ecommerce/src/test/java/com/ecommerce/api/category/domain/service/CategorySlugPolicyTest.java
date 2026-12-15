@@ -15,5 +15,8 @@ class CategorySlugPolicyTest {
         assertThat(CategorySlugPolicy.valid("do-uong-1")).isTrue();
         assertThat(CategorySlugPolicy.valid("Do-Uong")).isFalse();
         assertThat(CategorySlugPolicy.valid("-do-uong")).isFalse();
+        assertThat(CategorySlugPolicy.valid("a".repeat(200))).isTrue();
+        assertThat(CategorySlugPolicy.valid("a".repeat(201))).isFalse();
+        assertThat(CategorySlugPolicy.suggest("A".repeat(205))).hasSize(200);
     }
 }

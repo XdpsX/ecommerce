@@ -10,8 +10,9 @@ spring:
       timeout: 2s
   session:
     timeout: 30m
-    redis:
-      namespace: backoffice:sessions
+    data:
+      redis:
+        namespace: backoffice:sessions
   security:
     oauth2:
       client:
@@ -38,4 +39,4 @@ bff:
   secure-cookie: true
 logging:
   level:
-    org.springframework.security: INFO
+    "[org.springframework.security]": INFO

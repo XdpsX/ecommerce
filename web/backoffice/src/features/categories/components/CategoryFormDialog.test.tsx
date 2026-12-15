@@ -136,10 +136,30 @@ describe('CategoryFormDialog', () => {
     expect(help).toHaveAttribute('type', 'button')
     await user.click(help)
     expect(status).toHaveTextContent('Inactive')
-    expect(
-      screen.getByRole('dialog', { name: 'Create category' }),
-    ).toBeVisible()
+    const dialog = screen.getByRole('dialog', { name: 'Create category' })
+    expect(dialog).toBeVisible()
+    expect(dialog).toContainElement(screen.getByRole('tooltip'))
     expect(status).toHaveTextContent('Inactive')
+
+    await user.click(
+      screen.getByRole('button', { name: 'Show help for Visibility' }),
+    )
+    expect(dialog).toContainElement(screen.getByRole('tooltip'))
+  })
+
+  it('counts and caps descriptions by Unicode code point', () => {
+    renderWithRouter(
+      <CategoryFormDialog nodes={[]} onClose={vi.fn()} onSaved={vi.fn()} />,
+    )
+    const description = screen.getByRole('textbox', { name: 'Description' })
+
+    fireEvent.change(description, { target: { value: '😀'.repeat(3000) } })
+    expect(description).toHaveValue('😀'.repeat(3000))
+    expect(screen.getByText('3000 / 4000 characters')).toBeVisible()
+
+    fireEvent.change(description, { target: { value: '😀'.repeat(4001) } })
+    expect(description).toHaveValue('😀'.repeat(4000))
+    expect(screen.getByText('4000 / 4000 characters')).toBeVisible()
   })
 
   it('preserves configured visibility while an inactive category is disabled', async () => {
@@ -682,8 +702,7 @@ describe('CategoryFormDialog', () => {
     await user.click(
       screen.getByRole('button', { name: 'Reload latest values' }),
     )
-    expect(screen.getAllByText('Unknown')).toHaveLength(2)
-    expect(screen.queryByText('latest-admin')).not.toBeInTheDocument()
+    expect(screen.getByText('latest-admin')).toBeInTheDocument()
     expect(
       await screen.findByRole('img', { name: 'Current category image' }),
     ).toHaveAttribute('src', 'https://res.cloudinary.com/example/v4.png')
@@ -948,7 +967,7 @@ describe('CategoryFormDialog', () => {
     expect(await screen.findByRole('listbox')).toBeInTheDocument()
   })
 
-  it('never exposes audit subject UUIDs as person names', () => {
+  it('shows audit actor IDs when no display name is available', () => {
     const otherActorId = '99999999-9999-4999-8999-999999999999'
     renderWithRouter(
       <CategoryFormDialog
@@ -962,8 +981,7 @@ describe('CategoryFormDialog', () => {
         onSaved={vi.fn()}
       />,
     )
-    expect(screen.getAllByText('Unknown')).toHaveLength(2)
-    expect(screen.queryByText(otherActorId)).not.toBeInTheDocument()
+    expect(screen.getAllByText(otherActorId)).toHaveLength(2)
   })
 
   it('searches and selects a parent while keeping the root sentinel out of the request', async () => {

@@ -1,7 +1,14 @@
 import i18n from '@/app/i18n'
 import { AppProvider } from '@/app/providers/AppProvider'
 import { server } from '@/test/server'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -305,4 +312,53 @@ it('reviews description and visibility before explicitly resubmitting a conflict
     visibility: 'PRIVATE',
     expectedVersion: 4,
   })
+})
+
+it('selects visibility from a popup contained by the native editor dialog', async () => {
+  const user = userEvent.setup()
+  server.use(
+    http.get('*/api/ecommerce/admin/shops', () =>
+      HttpResponse.json({
+        content: [shop()],
+        totalElements: 1,
+        totalPages: 1,
+        number: 0,
+        size: 20,
+      }),
+    ),
+    http.get('*/api/ecommerce/admin/shops/:id', () =>
+      HttpResponse.json(shop()),
+    ),
+  )
+  render(<AppProvider initialPath="/platform/shops" />)
+  await user.click(await screen.findByRole('link', { name: 'Shops' }))
+  await user.click(await screen.findByRole('button', { name: 'Edit' }))
+
+  const dialog = screen.getByRole('dialog', { name: 'Edit shop details' })
+  const visibility = within(dialog).getByRole('combobox', {
+    name: 'Visibility',
+  })
+  await user.click(visibility)
+  const options = await screen.findByRole('listbox')
+
+  expect(dialog).toContainElement(options)
+  await user.click(screen.getByRole('option', { name: 'Public' }))
+  expect(visibility).toHaveTextContent('Public')
+})
+
+it('counts and caps descriptions by Unicode code point without optionality copy', async () => {
+  const user = userEvent.setup()
+  await beginCreate(user)
+  const description = screen.getByRole('textbox', { name: 'Description' })
+
+  fireEvent.change(description, { target: { value: '😀'.repeat(3000) } })
+  expect(description).toHaveValue('😀'.repeat(3000))
+  expect(screen.getByText('3000 / 4000 characters')).toBeVisible()
+  expect(
+    screen.queryByText('Optional, up to 4,000 Unicode characters.'),
+  ).not.toBeInTheDocument()
+
+  fireEvent.change(description, { target: { value: '😀'.repeat(4001) } })
+  expect(description).toHaveValue('😀'.repeat(4000))
+  expect(screen.getByText('4000 / 4000 characters')).toBeVisible()
 })

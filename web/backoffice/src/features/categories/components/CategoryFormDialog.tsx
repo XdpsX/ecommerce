@@ -22,6 +22,11 @@ import {
   isUnloadApproved,
   registerNavigationGuard,
 } from '@/shared/lib/navigationGuard'
+import {
+  codePointLength,
+  DESCRIPTION_MAX_CODE_POINTS,
+  limitCodePoints,
+} from '@/shared/lib/unicode'
 import { useBlocker } from '@tanstack/react-router'
 import { X } from 'lucide-react'
 import type { KeyboardEvent } from 'react'
@@ -431,7 +436,7 @@ export function CategoryFormDialog({
     <>
       <dialog
         ref={dialog}
-        className="fixed inset-y-0 right-0 left-auto z-50 m-0 h-dvh max-h-none w-[min(100%,34rem)] max-w-none overflow-hidden border-0 border-l border-border bg-card p-0 text-foreground shadow-[-0.75rem_0_2rem_rgb(24_34_31/14%)] backdrop:bg-[rgb(24_34_31/42%)] max-[48rem]:inset-0 max-[48rem]:w-full max-[48rem]:border-l-0"
+        className="fixed inset-y-0 right-0 left-auto z-50 m-0 h-dvh max-h-none w-[min(100%,37.5rem)] max-w-none overflow-hidden border-0 border-l border-border bg-card p-0 text-foreground shadow-[var(--shadow-overlay)] backdrop:bg-[var(--modal-backdrop)] max-[760px]:inset-0 max-[760px]:w-full max-[760px]:border-l-0"
         aria-labelledby="category-form-title"
         onCancel={(event) => {
           if (event.target !== event.currentTarget) return
@@ -586,13 +591,29 @@ export function CategoryFormDialog({
                   <textarea
                     className={`${categoryControlClass} resize-y`}
                     id="category-description"
-                    maxLength={4000}
                     rows={4}
                     value={draft.description}
                     onChange={(event) =>
-                      change('description', event.currentTarget.value)
+                      change(
+                        'description',
+                        limitCodePoints(
+                          event.currentTarget.value,
+                          DESCRIPTION_MAX_CODE_POINTS,
+                        ),
+                      )
                     }
+                    aria-describedby="category-description-count"
                   />
+                  <p
+                    id="category-description-count"
+                    className="m-0 text-right text-xs text-muted-foreground tabular-nums"
+                    aria-live="polite"
+                  >
+                    {t('form.descriptionCount', {
+                      count: codePointLength(draft.description),
+                      max: DESCRIPTION_MAX_CODE_POINTS,
+                    })}
+                  </p>
                 </div>
                 {!baseCategory && (
                   <CategoryParentPicker
@@ -615,6 +636,7 @@ export function CategoryFormDialog({
                           field: t('fields.status'),
                         }),
                         text: t('list.statusHelp'),
+                        portalContainer: dialog,
                       }}
                     />
                     <SelectField
@@ -640,6 +662,7 @@ export function CategoryFormDialog({
                         }),
                         text: t('list.visibilityHelp'),
                         align: 'end',
+                        portalContainer: dialog,
                       }}
                     />
                     <SelectField
@@ -677,7 +700,7 @@ export function CategoryFormDialog({
                         <dd className="m-0 wrap-break-word">
                           {baseCategory.createdBy === subject && displayName
                             ? displayName
-                            : t('values.unknownUser')}
+                            : baseCategory.createdBy}
                         </dd>
                       </div>
                       <div className="grid grid-cols-[minmax(6rem,0.7fr)_minmax(0,1.3fr)] gap-3 text-[0.8125rem]">
@@ -698,7 +721,7 @@ export function CategoryFormDialog({
                         <dd className="m-0 wrap-break-word">
                           {baseCategory.updatedBy === subject && displayName
                             ? displayName
-                            : t('values.unknownUser')}
+                            : baseCategory.updatedBy}
                         </dd>
                       </div>
                       <div className="grid grid-cols-[minmax(6rem,0.7fr)_minmax(0,1.3fr)] gap-3 text-[0.8125rem]">
@@ -801,9 +824,9 @@ export function CategoryFormDialog({
               settleDiscardConfirmation(false)
             }}
           >
-            <div className="absolute inset-0 grid place-items-center bg-[rgb(24_34_31/36%)] p-4">
+            <div className="absolute inset-0 grid place-items-center bg-[var(--modal-backdrop)] p-4">
               <section
-                className="w-[min(100%,26rem)] rounded-lg border border-border bg-card p-5 text-foreground shadow-[0_1.5rem_4rem_rgb(24_34_31/22%)]"
+                className="w-[min(100%,26rem)] rounded-xl border border-border bg-card p-5 text-foreground shadow-[var(--shadow-overlay)]"
                 role="alertdialog"
                 aria-modal="true"
                 aria-labelledby="category-discard-title"

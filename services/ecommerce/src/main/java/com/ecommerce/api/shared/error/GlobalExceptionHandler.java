@@ -1,5 +1,6 @@
 package com.ecommerce.api.shared.error;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -24,69 +25,37 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-import com.ecommerce.api.brand.application.exception.BrandException;
-import com.ecommerce.api.category.application.exception.CategoryException;
+import com.ecommerce.api.brand.application.exception.BrandError;
+import com.ecommerce.api.category.application.exception.CategoryError;
 import com.ecommerce.api.shop.application.exception.OwnerDelegationRejectedException;
-import com.ecommerce.api.shop.application.exception.ShopException;
-import com.ecommerce.api.variantoption.application.exception.VariantOptionException;
+import com.ecommerce.api.shop.application.exception.ShopError;
+import com.ecommerce.api.variantoption.application.exception.VariantOptionError;
+
+import lombok.extern.slf4j.Slf4j;
+import tools.jackson.databind.DatabindException;
+import tools.jackson.databind.exc.InvalidFormatException;
 
 @RestControllerAdvice
+@Slf4j
 public class GlobalExceptionHandler {
-    private static final System.Logger LOGGER = System.getLogger(GlobalExceptionHandler.class.getName());
 
-    @ExceptionHandler(CategoryException.class)
-    ResponseEntity<Object> category(CategoryException exception, WebRequest request) {
-        HttpStatus status = switch (exception.kind()) {
-            case BAD_REQUEST, INVALID_CATEGORY_HIERARCHY, CATEGORY_DEPTH_EXCEEDED -> HttpStatus.BAD_REQUEST;
-            case CATEGORY_NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case CATEGORY_VERSION_CONFLICT, CATEGORY_STRUCTURE_CONFLICT, CATEGORY_SLUG_CONFLICT, CATEGORY_IN_USE ->
-                HttpStatus.CONFLICT;
-        };
-        ProblemDetail problem = ApiProblems.create(status, exception.code(), exception.getMessage(), path(request));
-        return response(problem, new HttpHeaders());
-    }
-
-    @ExceptionHandler(BrandException.class)
-    ResponseEntity<Object> brand(BrandException exception, WebRequest request) {
-        HttpStatus status = switch (exception.kind()) {
+    @ExceptionHandler(BusinessException.class)
+    ResponseEntity<Object> business(BusinessException exception, WebRequest request) {
+        HttpStatus status = switch (exception.error().category()) {
             case BAD_REQUEST -> HttpStatus.BAD_REQUEST;
-            case BRAND_NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case BRAND_NAME_CONFLICT, BRAND_SLUG_CONFLICT, BRAND_VERSION_CONFLICT, BRAND_SLUG_SUGGESTION_UNAVAILABLE ->
-                HttpStatus.CONFLICT;
+            case NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case CONFLICT -> HttpStatus.CONFLICT;
+            case UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
         };
+        if (status.is5xxServerError()) {
+            log.warn("API operation unavailable: path={}, code={}", path(request), exception.code());
+        } else {
+            log.debug("API operation rejected: path={}, code={}", path(request), exception.code());
+        }
         return response(
                 ApiProblems.create(status, exception.code(), exception.getMessage(), path(request)), new HttpHeaders());
-    }
-
-    @ExceptionHandler(VariantOptionException.class)
-    ResponseEntity<Object> variantOption(VariantOptionException exception, WebRequest request) {
-        HttpStatus status = switch (exception.code()) {
-            case BAD_REQUEST, VALIDATION_FAILED -> HttpStatus.BAD_REQUEST;
-            case VARIANT_OPTION_NOT_FOUND, VARIANT_VALUE_NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case VARIANT_OPTION_CODE_CONFLICT,
-                    VARIANT_OPTION_NAME_CONFLICT,
-                    VARIANT_VALUE_CODE_CONFLICT,
-                    VARIANT_VALUE_NAME_CONFLICT,
-                    VARIANT_OPTION_VERSION_CONFLICT -> HttpStatus.CONFLICT;
-        };
-        return response(
-                ApiProblems.create(status, exception.code().name(), exception.getMessage(), path(request)),
-                new HttpHeaders());
-    }
-
-    @ExceptionHandler(ShopException.class)
-    ResponseEntity<Object> shop(ShopException exception, WebRequest request) {
-        HttpStatus status = switch (exception.code()) {
-            case BAD_REQUEST -> HttpStatus.BAD_REQUEST;
-            case SHOP_NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case SHOP_SLUG_CONFLICT, SHOP_VERSION_CONFLICT, SHOP_STATE_CONFLICT, SHOP_OWNER_NOT_ELIGIBLE ->
-                HttpStatus.CONFLICT;
-            case SHOP_OWNER_VERIFICATION_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
-        };
-        return response(
-                ApiProblems.create(status, exception.code().name(), exception.getMessage(), path(request)),
-                new HttpHeaders());
     }
 
     @ExceptionHandler(OwnerDelegationRejectedException.class)
@@ -109,34 +78,36 @@ public class GlobalExceptionHandler {
         String code;
         if (exception instanceof ObjectOptimisticLockingFailureException) {
             code = categoryPath
-                    ? "CATEGORY_VERSION_CONFLICT"
+                    ? CategoryError.CATEGORY_VERSION_CONFLICT.code()
                     : brandPath
-                            ? "BRAND_VERSION_CONFLICT"
-                            : variantOptionPath ? "VARIANT_OPTION_VERSION_CONFLICT" : "SHOP_VERSION_CONFLICT";
+                            ? BrandError.BRAND_VERSION_CONFLICT.code()
+                            : variantOptionPath
+                                    ? VariantOptionError.VARIANT_OPTION_VERSION_CONFLICT.code()
+                                    : ShopError.SHOP_VERSION_CONFLICT.code();
         } else {
             String constraint = constraintName(exception);
             if (categoryPath && constraint.equals("categories_slug_unique")) {
-                code = "CATEGORY_SLUG_CONFLICT";
+                code = CategoryError.CATEGORY_SLUG_CONFLICT.code();
             } else if (categoryPath && constraint.equals("categories_sibling_order_unique")) {
-                code = "CATEGORY_STRUCTURE_CONFLICT";
+                code = CategoryError.CATEGORY_STRUCTURE_CONFLICT.code();
             } else if (brandPath && constraint.equals("brands_name_unique")) {
-                code = "BRAND_NAME_CONFLICT";
+                code = BrandError.BRAND_NAME_CONFLICT.code();
             } else if (brandPath && constraint.equals("brands_slug_unique")) {
-                code = "BRAND_SLUG_CONFLICT";
+                code = BrandError.BRAND_SLUG_CONFLICT.code();
             } else if (variantOptionPath && constraint.equals("variant_options_code_unique")) {
-                code = "VARIANT_OPTION_CODE_CONFLICT";
+                code = VariantOptionError.VARIANT_OPTION_CODE_CONFLICT.code();
             } else if (variantOptionPath && constraint.equals("variant_options_name_unique")) {
-                code = "VARIANT_OPTION_NAME_CONFLICT";
+                code = VariantOptionError.VARIANT_OPTION_NAME_CONFLICT.code();
             } else if (variantOptionPath && constraint.equals("variant_option_values_code_unique")) {
-                code = "VARIANT_VALUE_CODE_CONFLICT";
+                code = VariantOptionError.VARIANT_VALUE_CODE_CONFLICT.code();
             } else if (variantOptionPath && constraint.equals("variant_option_values_name_unique")) {
-                code = "VARIANT_VALUE_NAME_CONFLICT";
+                code = VariantOptionError.VARIANT_VALUE_NAME_CONFLICT.code();
             } else if (variantOptionPath && constraint.equals("variant_option_values_position_unique")) {
                 code = "VALIDATION_FAILED";
             } else if (shopPath && constraint.equals("shops_slug_unique")) {
-                code = "SHOP_SLUG_CONFLICT";
+                code = ShopError.SHOP_SLUG_CONFLICT.code();
             } else {
-                LOGGER.log(System.Logger.Level.ERROR, "Unexpected persistence constraint: " + constraint);
+                logUnexpected(exception, request);
                 return response(
                         ApiProblems.generic(HttpStatus.INTERNAL_SERVER_ERROR, path(request)), new HttpHeaders());
             }
@@ -184,15 +155,29 @@ public class GlobalExceptionHandler {
         if (path(request).contains("/api/admin/brands") && isOptimisticFailure(exception)) {
             return response(
                     ApiProblems.create(
-                            HttpStatus.CONFLICT, "BRAND_VERSION_CONFLICT", "The Brand has changed.", path(request)),
+                            HttpStatus.CONFLICT,
+                            BrandError.BRAND_VERSION_CONFLICT.code(),
+                            "The Brand has changed.",
+                            path(request)),
                     new HttpHeaders());
         }
         if (path(request).contains("/api/admin/variant-options") && isOptimisticFailure(exception)) {
             return response(
                     ApiProblems.create(
                             HttpStatus.CONFLICT,
-                            "VARIANT_OPTION_VERSION_CONFLICT",
+                            VariantOptionError.VARIANT_OPTION_VERSION_CONFLICT.code(),
                             "The Variant Option has changed.",
+                            path(request)),
+                    new HttpHeaders());
+        }
+        if (exception instanceof HttpMessageNotReadableException
+                && ((path(request).startsWith("/api/admin/variant-options") && invalidEnumValue(exception))
+                        || isCategoryUpdateEnumValidationError(exception, request))) {
+            return response(
+                    ApiProblems.create(
+                            HttpStatus.BAD_REQUEST,
+                            CommonError.VALIDATION_FAILED.code(),
+                            "Some fields are invalid.",
                             path(request)),
                     new HttpHeaders());
         }
@@ -201,12 +186,22 @@ public class GlobalExceptionHandler {
                     ApiProblems.generic(HttpStatus.valueOf(error.getStatusCode().value()), path(request)),
                     error.getHeaders());
         }
-        if (exception instanceof TypeMismatchException || exception instanceof HttpMessageNotReadableException) {
+        if (exception instanceof TypeMismatchException mismatch) {
+            if (isVariantStatusMismatch(mismatch, request)) {
+                return response(
+                        ApiProblems.create(
+                                HttpStatus.BAD_REQUEST,
+                                CommonError.VALIDATION_FAILED.code(),
+                                "The Variant Option status is invalid.",
+                                path(request)),
+                        new HttpHeaders());
+            }
             return response(ApiProblems.generic(HttpStatus.BAD_REQUEST, path(request)), new HttpHeaders());
         }
-        LOGGER.log(
-                System.Logger.Level.ERROR,
-                "Unexpected API exception: " + exception.getClass().getName());
+        if (exception instanceof HttpMessageNotReadableException) {
+            return response(ApiProblems.generic(HttpStatus.BAD_REQUEST, path(request)), new HttpHeaders());
+        }
+        logUnexpected(exception, request);
         return response(ApiProblems.generic(HttpStatus.INTERNAL_SERVER_ERROR, path(request)), new HttpHeaders());
     }
 
@@ -225,18 +220,32 @@ public class GlobalExceptionHandler {
         return false;
     }
 
+    private static void logUnexpected(Throwable exception, WebRequest request) {
+        // Log diagnostic locations, excluding exception messages that may contain SQL or user input.
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            log.error(
+                    "Unexpected API failure: path={}, type={}, stack={}",
+                    path(request),
+                    cause.getClass().getName(),
+                    Arrays.toString(cause.getStackTrace()));
+        }
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<Object> validation(MethodArgumentNotValidException exception, WebRequest request) throws Exception {
         if (!isApi(request)) throw exception;
+        boolean body = exception
+                .getParameter()
+                .hasParameterAnnotation(org.springframework.web.bind.annotation.RequestBody.class);
         ProblemDetail problem = ApiProblems.create(
                 HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Some fields are invalid.", path(request));
         List<Map<String, String>> errors = Stream.concat(
                         exception.getBindingResult().getFieldErrors().stream()
                                 .map(error -> Map.of(
                                         "location",
-                                        "body",
-                                        "pointer",
-                                        pointer(error.getField()),
+                                        body ? "body" : "query",
+                                        body ? "pointer" : "name",
+                                        body ? pointer(error.getField()) : error.getField(),
                                         "code",
                                         constraintCode(error.getCode()),
                                         "message",
@@ -244,8 +253,8 @@ public class GlobalExceptionHandler {
                         exception.getBindingResult().getGlobalErrors().stream()
                                 .map(error -> Map.of(
                                         "location",
-                                        "body",
-                                        "pointer",
+                                        body ? "body" : "query",
+                                        body ? "pointer" : "name",
                                         "",
                                         "code",
                                         constraintCode(error.getCode()),
@@ -253,6 +262,17 @@ public class GlobalExceptionHandler {
                                         constraintMessage(error.getCode()))))
                 .toList();
         problem.setProperty("errors", errors);
+        if (legacyBadRequest(path(request), body, exception.getBindingResult().getFieldErrors())) {
+            problem.setProperty("code", "BAD_REQUEST");
+        }
+        // Preserve Brand's existing BAD_REQUEST code except for its version-field validation.
+        if (path(request).startsWith("/api/admin/brands")
+                && exception
+                        .getBindingResult()
+                        .getFieldErrors("expectedVersion")
+                        .isEmpty()) {
+            problem.setProperty("code", "BAD_REQUEST");
+        }
         return response(problem, new HttpHeaders());
     }
 
@@ -262,10 +282,70 @@ public class GlobalExceptionHandler {
         return response(
                 ApiProblems.create(
                         HttpStatus.BAD_REQUEST,
-                        "VALIDATION_FAILED",
+                        isLegacyBadRequestQuery(path(request)) ? "BAD_REQUEST" : "VALIDATION_FAILED",
                         "Some query parameters are invalid.",
                         path(request)),
                 new HttpHeaders());
+    }
+
+    private static boolean legacyBadRequest(
+            String path, boolean body, List<org.springframework.validation.FieldError> errors) {
+        if (!body) return isLegacyBadRequestQuery(path);
+        if (isShopPath(path)) {
+            return errors.stream().anyMatch(error -> switch (error.getCode()) {
+                case "CodePointLength", "Pattern", "Size" -> true;
+                default -> false;
+            });
+        }
+        if (!path.startsWith("/api/admin/categories")) return false;
+        boolean blankSlug = errors.stream()
+                .anyMatch(error -> error.getField().equals("slug") && "NotBlank".equals(error.getCode()));
+        return errors.stream()
+                .anyMatch(error -> error.getField().equals("imageAction")
+                        || (error.getField().equals("slug") && "Pattern".equals(error.getCode()) && !blankSlug)
+                        || error.getField().matches("(?:expectedVersions|moves|orders|orderedIds)\\[.*"));
+    }
+
+    private static boolean isLegacyBadRequestQuery(String path) {
+        return (path.startsWith("/api/admin/categories") && !path.contains("/slug-suggestion")) || isShopPath(path);
+    }
+
+    private static boolean isShopPath(String path) {
+        return path.startsWith("/api/admin/shops") || path.startsWith("/api/shops");
+    }
+
+    private static boolean isCategoryUpdateEnumValidationError(Throwable exception, WebRequest request) {
+        if (!(request instanceof ServletWebRequest servletRequest)
+                || !"PUT".equals(servletRequest.getRequest().getMethod())
+                || !path(request).matches("/api/admin/categories/[0-9a-fA-F-]{36}")) return false;
+        boolean updateEnumField = false;
+        for (Throwable current = exception; current != null; current = current.getCause()) {
+            if (current instanceof DatabindException mapping
+                    && mapping.getPath().stream()
+                            .anyMatch(reference -> "status".equals(reference.getPropertyName())
+                                    || "visibility".equals(reference.getPropertyName()))) {
+                updateEnumField = true;
+                break;
+            }
+        }
+        return updateEnumField && invalidEnumValue(exception);
+    }
+
+    private static boolean isVariantStatusMismatch(TypeMismatchException exception, WebRequest request) {
+        return path(request).startsWith("/api/admin/variant-options")
+                && exception instanceof MethodArgumentTypeMismatchException mismatch
+                && "status".equals(mismatch.getName());
+    }
+
+    private static boolean invalidEnumValue(Throwable exception) {
+        for (Throwable current = exception; current != null; current = current.getCause()) {
+            if (current instanceof InvalidFormatException invalid
+                    && invalid.getTargetType().isEnum()) return true;
+            if (current instanceof IllegalArgumentException illegal
+                    && illegal.getMessage() != null
+                    && illegal.getMessage().startsWith("No enum constant ")) return true;
+        }
+        return false;
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
@@ -322,7 +402,7 @@ public class GlobalExceptionHandler {
     private static String constraintCode(String constraint) {
         return switch (constraint == null ? "" : constraint) {
             case "NotBlank", "NotNull" -> "REQUIRED";
-            case "Size" -> "INVALID_SIZE";
+            case "Size", "CodePointLength" -> "INVALID_SIZE";
             default -> "INVALID_VALUE";
         };
     }

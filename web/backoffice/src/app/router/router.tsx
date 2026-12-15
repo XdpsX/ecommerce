@@ -48,12 +48,15 @@ const loginRoute = createRoute({
     returnTo?: string
     error?: string
     logout?: 'complete' | 'unconfirmed'
+    retry?: boolean
   } => {
     const returnTo = getSafeReturnPath(search.returnTo)
 
     return {
       ...(returnTo !== '/' ? { returnTo } : {}),
       ...(search.error === 'authentication' ? { error: 'authentication' } : {}),
+      ...(search.error === 'expired' ? { error: 'expired' } : {}),
+      ...(search.retry === true ? { retry: true } : {}),
       ...(search.logout === 'complete' || search.logout === 'unconfirmed'
         ? { logout: search.logout }
         : {}),

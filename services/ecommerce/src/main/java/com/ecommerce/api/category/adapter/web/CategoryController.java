@@ -4,231 +4,108 @@ import java.net.URI;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.PositiveOrZero;
-import jakarta.validation.constraints.Size;
 
-import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.ecommerce.api.category.application.model.CategoryCreateRequest;
+import com.ecommerce.api.category.application.model.CategoryDeleteRequest;
+import com.ecommerce.api.category.application.model.CategoryListQuery;
+import com.ecommerce.api.category.application.model.CategoryMoveRequest;
+import com.ecommerce.api.category.application.model.CategoryNameQuery;
+import com.ecommerce.api.category.application.model.CategoryParentCandidate;
+import com.ecommerce.api.category.application.model.CategoryParentCandidateQuery;
+import com.ecommerce.api.category.application.model.CategoryReorderRequest;
+import com.ecommerce.api.category.application.model.CategorySnapshot;
+import com.ecommerce.api.category.application.model.CategoryStructureBatchRequest;
+import com.ecommerce.api.category.application.model.CategoryStructureResult;
+import com.ecommerce.api.category.application.model.CategoryUpdateRequest;
 import com.ecommerce.api.category.application.model.CategoryView;
 import com.ecommerce.api.category.application.service.CategoryService;
-import com.ecommerce.api.category.application.service.CategoryService.CategoryVersion;
-import com.ecommerce.api.category.application.service.CategoryService.Create;
-import com.ecommerce.api.category.application.service.CategoryService.Move;
-import com.ecommerce.api.category.application.service.CategoryService.Query;
-import com.ecommerce.api.category.application.service.CategoryService.Reorder;
-import com.ecommerce.api.category.application.service.CategoryService.StructureBatch;
-import com.ecommerce.api.category.application.service.CategoryService.StructureMove;
-import com.ecommerce.api.category.application.service.CategoryService.StructureOrder;
-import com.ecommerce.api.category.application.service.CategoryService.Update;
+import com.ecommerce.api.shared.security.CurrentActor;
+import com.ecommerce.api.shared.web.PageResponse;
+import com.ecommerce.api.shared.web.SlugSuggestionResponse;
+
+import lombok.RequiredArgsConstructor;
 
 @RestController
-@Validated
+@RequiredArgsConstructor
 @RequestMapping("/api/admin/categories")
 public class CategoryController {
     private final CategoryService service;
 
-    public CategoryController(CategoryService service) {
-        this.service = service;
-    }
-
     @PostMapping
-    ResponseEntity<CategoryView> create(@Valid @RequestBody CreateRequest request, JwtAuthenticationToken auth) {
-        CategoryView result = service.create(
-                new Create(
-                        request.name(),
-                        request.slug(),
-                        request.description(),
-                        request.imageAssetId(),
-                        request.parentId(),
-                        request.status(),
-                        request.visibility()),
-                actor(auth));
+    ResponseEntity<CategoryView> create(
+            @Valid @RequestBody CategoryCreateRequest request, JwtAuthenticationToken auth) {
+        CategoryView result = service.create(request, CurrentActor.id(auth));
         return ResponseEntity.created(URI.create("/api/admin/categories/" + result.id()))
-                .cacheControl(CacheControl.noStore())
                 .body(result);
     }
 
     @GetMapping
-    ResponseEntity<CategoryPage> list(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size,
-            @RequestParam(required = false) String q,
-            @RequestParam(required = false) String status,
-            @RequestParam(required = false) String visibility,
-            @RequestParam(required = false) UUID parentId,
-            @RequestParam(defaultValue = "false") boolean rootsOnly,
-            @RequestParam(required = false) UUID rootId,
-            @RequestParam(defaultValue = "createdAt") String sortBy,
-            @RequestParam(defaultValue = "desc") String sortDirection) {
-        var result = service.list(
-                new Query(page, size, q, status, visibility, parentId, rootsOnly, rootId, sortBy, sortDirection));
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
-                .body(new CategoryPage(
-                        result.getContent(),
-                        result.getTotalElements(),
-                        result.getTotalPages(),
-                        result.getNumber(),
-                        result.getSize()));
+    ResponseEntity<PageResponse<CategoryView>> list(@Valid @ModelAttribute CategoryListQuery query) {
+        var result = service.list(query);
+        return ResponseEntity.ok().body(PageResponse.from(result));
     }
 
     @GetMapping("/structure")
-    ResponseEntity<CategoryService.Snapshot> structure() {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.snapshot());
+    ResponseEntity<CategorySnapshot> structure() {
+        return ResponseEntity.ok().body(service.snapshot());
     }
 
     @PutMapping("/structure")
-    ResponseEntity<CategoryService.Snapshot> saveStructure(
-            @Valid @RequestBody StructureBatchRequest request, JwtAuthenticationToken auth) {
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
-                .body(service.saveStructure(
-                        new StructureBatch(
-                                request.expectedStructureRevision(),
-                                request.projection(),
-                                request.expectedVersions(),
-                                request.moves(),
-                                request.orders()),
-                        actor(auth)));
+    ResponseEntity<CategorySnapshot> saveStructure(
+            @Valid @RequestBody CategoryStructureBatchRequest request, JwtAuthenticationToken auth) {
+        return ResponseEntity.ok().body(service.saveStructure(request, CurrentActor.id(auth)));
     }
 
     @GetMapping("/slug-suggestion")
-    ResponseEntity<SlugSuggestion> slugSuggestion(@RequestParam @NotBlank @Size(max = 200) String name) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new SlugSuggestion(service.suggest(name)));
+    ResponseEntity<SlugSuggestionResponse> slugSuggestion(@Valid @ModelAttribute CategoryNameQuery query) {
+        return ResponseEntity.ok().body(new SlugSuggestionResponse(service.suggest(query)));
     }
 
     @GetMapping("/parent-candidates")
-    ResponseEntity<CategoryService.ParentCandidatePage> parentCandidates(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size,
-            @RequestParam(required = false) String q,
-            @RequestParam(required = false) UUID excludeCategoryId) {
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
-                .body(service.parentCandidates(excludeCategoryId, q, page, size));
+    ResponseEntity<PageResponse<CategoryParentCandidate>> parentCandidates(
+            @Valid @ModelAttribute CategoryParentCandidateQuery query) {
+        return ResponseEntity.ok().body(PageResponse.from(service.parentCandidates(query)));
     }
 
     @GetMapping("/{id}")
     ResponseEntity<CategoryView> get(@PathVariable UUID id) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.get(id));
+        return ResponseEntity.ok().body(service.get(id));
     }
 
     @PutMapping("/{id}")
     ResponseEntity<CategoryView> update(
-            @PathVariable UUID id, @Valid @RequestBody UpdateRequest request, JwtAuthenticationToken auth) {
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
-                .body(service.update(
-                        id,
-                        new Update(
-                                request.name(),
-                                request.slug(),
-                                request.description(),
-                                request.imageAction(),
-                                request.imageAssetId(),
-                                request.status(),
-                                request.visibility(),
-                                request.expectedVersion()),
-                        actor(auth)));
+            @PathVariable UUID id, @Valid @RequestBody CategoryUpdateRequest request, JwtAuthenticationToken auth) {
+        return ResponseEntity.ok().body(service.update(id, request, CurrentActor.id(auth)));
     }
 
     @PostMapping("/{id}/move")
-    ResponseEntity<CategoryService.StructureResult> move(
-            @PathVariable UUID id, @Valid @RequestBody MoveRequest request, JwtAuthenticationToken auth) {
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
-                .body(service.move(
-                        id,
-                        new Move(request.parentId(), request.expectedVersion(), request.expectedStructureRevision()),
-                        actor(auth)));
+    ResponseEntity<CategoryStructureResult> move(
+            @PathVariable UUID id, @Valid @RequestBody CategoryMoveRequest request, JwtAuthenticationToken auth) {
+        return ResponseEntity.ok().body(service.move(id, request, CurrentActor.id(auth)));
     }
 
     @PutMapping("/sibling-order")
-    ResponseEntity<CategoryService.StructureResult> reorder(
-            @Valid @RequestBody ReorderRequest request, JwtAuthenticationToken auth) {
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
-                .body(service.reorder(
-                        new Reorder(request.parentId(), request.orderedIds(), request.expectedStructureRevision()),
-                        actor(auth)));
+    ResponseEntity<CategoryStructureResult> reorder(
+            @Valid @RequestBody CategoryReorderRequest request, JwtAuthenticationToken auth) {
+        return ResponseEntity.ok().body(service.reorder(request, CurrentActor.id(auth)));
     }
 
     @DeleteMapping("/{id}")
     ResponseEntity<Void> delete(
-            @PathVariable UUID id,
-            @RequestParam long expectedVersion,
-            @RequestParam long expectedStructureRevision,
-            JwtAuthenticationToken auth) {
-        service.delete(id, expectedVersion, expectedStructureRevision, actor(auth));
-        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+            @PathVariable UUID id, @Valid @ModelAttribute CategoryDeleteRequest request, JwtAuthenticationToken auth) {
+        service.delete(id, request, CurrentActor.id(auth));
+        return ResponseEntity.noContent().build();
     }
-
-    private static UUID actor(JwtAuthenticationToken authentication) {
-        try {
-            return UUID.fromString(authentication.getToken().getSubject());
-        } catch (IllegalArgumentException exception) {
-            throw new org.springframework.security.access.AccessDeniedException("Invalid actor");
-        }
-    }
-
-    public record CreateRequest(
-            @NotBlank @Size(max = 200) String name,
-            @Size(max = 200) String slug,
-
-            @Size(max = 4000) String description,
-
-            UUID imageAssetId,
-            UUID parentId,
-            String status,
-            String visibility) {}
-
-    public record UpdateRequest(
-            @NotBlank @Size(max = 200) String name,
-            @NotBlank @Size(max = 200) String slug,
-            @Size(max = 4000) String description,
-            String imageAction,
-            UUID imageAssetId,
-            @NotBlank @Pattern(regexp = "ACTIVE|INACTIVE") String status,
-            @NotBlank @Pattern(regexp = "PUBLIC|PRIVATE") String visibility,
-            @NotNull @PositiveOrZero Long expectedVersion) {}
-
-    public record MoveRequest(
-            UUID parentId,
-            @NotNull @PositiveOrZero Long expectedVersion,
-            @NotNull @PositiveOrZero Long expectedStructureRevision) {}
-
-    public record ReorderRequest(
-            UUID parentId,
-            @NotNull java.util.List<@NotNull UUID> orderedIds,
-            @NotNull @PositiveOrZero Long expectedStructureRevision) {}
-
-    public record StructureBatchRequest(
-            @NotNull @PositiveOrZero Long expectedStructureRevision,
-
-            @NotBlank @Pattern(regexp = "ALL|EFFECTIVELY_VISIBLE")
-            String projection,
-
-            @NotNull java.util.List<@Valid CategoryVersion> expectedVersions,
-            @NotNull java.util.List<@Valid StructureMove> moves,
-            @NotNull java.util.List<@Valid StructureOrder> orders) {}
-
-    public record SlugSuggestion(String slug) {}
-
-    public record CategoryPage(
-            java.util.List<CategoryView> content, long totalElements, int totalPages, int number, int size) {}
 }

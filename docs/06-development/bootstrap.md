@@ -48,4 +48,4 @@ A workflow definition does not prove a successful run. Consult GitHub Actions fo
 - PostgreSQL and Redis are provisioned with Docker Compose; see [local infrastructure](../../infra/README.md). Application containers have not yet been added.
 - OpenAPI contracts are checked in; event contracts remain reserved.
 
-Follow [workflow](workflow.md) and [conventions](conventions.md). Agent instructions are in [AGENTS.md](../../AGENTS.md); optional GitNexus/Serena setup is in [tooling](../../tooling/code-intelligence.md).
+Follow [workflow](workflow.md) and [conventions](conventions.md). Agent instructions are in [AGENTS.md](../../AGENTS.md); optional Serena setup is in [tooling](../../tooling/code-intelligence.md).

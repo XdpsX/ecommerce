@@ -25,7 +25,6 @@
     "metadata": "Option details",
     "createdAudit": "Created by {{actor}} · {{date}}",
     "updatedAudit": "Updated by {{actor}} · {{date}}",
-    "unknown": "Unknown",
     "immutableCode": "Codes cannot be changed after creation.",
     "valueCount_one": "{{count}} value",
     "valueCount_other": "{{count}} values",

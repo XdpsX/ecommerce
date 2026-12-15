@@ -124,10 +124,10 @@
     "visible": "Visible",
     "hidden": "Hidden",
     "root": "Root",
-    "parentUnavailable": "Parent unavailable",
-    "unknownUser": "Unknown"
+    "parentUnavailable": "Parent unavailable"
   },
   "form": {
+    "descriptionCount": "{{count}} / {{max}} characters",
     "createTitle": "Create category",
     "editTitle": "Edit category",
     "showHelp": "Show help for {{field}}",

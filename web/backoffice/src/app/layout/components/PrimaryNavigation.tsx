@@ -23,7 +23,7 @@ type PrimaryNavigationProps = {
 }
 
 const navLinkClass =
-  'inline-flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-[0.8125rem] font-medium text-muted-foreground hover:bg-secondary hover:text-secondary-foreground'
+  'inline-flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-[0.8125rem] font-medium text-muted-foreground hover:bg-hover hover:text-foreground'
 const activeNavLinkClass = `${navLinkClass} bg-secondary text-secondary-foreground`
 
 export function PrimaryNavigation({
@@ -62,9 +62,7 @@ export function PrimaryNavigation({
           ? JSON.stringify(
               validateBrandSearch(Object.fromEntries(target.searchParams)),
             ) === JSON.stringify(location.search)
-          : target.pathname === '/variant-options'
-            ? target.search === location.searchStr
-            : target.search === location.searchStr
+          : target.search === location.searchStr
     if (
       target.pathname === location.pathname &&
       sameSearch &&
@@ -180,7 +178,7 @@ export function PrimaryNavigation({
           className={cn(
             'mt-0.5 ml-5 grid list-none gap-0.5 border-l border-border py-0 pl-2.5',
             collapsed &&
-              'absolute top-0 left-[calc(100%+0.75rem)] z-30 mt-0 ml-0 w-56 rounded-md border bg-card p-2 shadow-[0_0.75rem_2rem_rgb(24_34_31_/_16%)]',
+              'absolute top-0 left-[calc(100%+0.75rem)] z-30 mt-0 ml-0 w-56 rounded-md border bg-card p-2 shadow-[var(--shadow-overlay)]',
           )}
           hidden={!expanded}
         >

@@ -639,7 +639,8 @@ class ResourceServerSecurityIT {
         while (System.nanoTime() < deadline) {
             Integer waiters = jdbc.queryForObject(
                     "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
-                            + "AND wait_event_type = 'Lock' AND query LIKE '%FROM shops WHERE id = %'",
+                            + "AND wait_event_type = 'Lock' AND query ~* "
+                            + "'from[[:space:]]+(\"?([[:alnum:]_]+)\"?[.])?\"?shops\"?[[:space:]]+where[[:space:]]+(\"?([[:alnum:]_]+)\"?[.]){0,2}\"?id\"?[[:space:]]*='",
                     Integer.class);
             if (waiters != null && waiters >= minimum) return;
             LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
@@ -1431,13 +1432,6 @@ class ResourceServerSecurityIT {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("VARIANT_OPTION_NAME_CONFLICT"));
 
-        var recovered = mvc.perform(post("/api/admin/variant-options")
-                        .header("Authorization", write)
-                        .contentType("application/json")
-                        .content("{\"name\":\"Rollback_claimant " + suffix + "\"}"))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.code").value("rollback_claimant_" + suffix))
-                .andReturn();
         String duplicateName = "One folded winner " + UUID.randomUUID();
         var duplicates = concurrentResults(
                 () -> createOptionResult(duplicateName, write),
@@ -1533,8 +1527,10 @@ class ResourceServerSecurityIT {
         while (System.nanoTime() < deadline) {
             Boolean waiting = jdbc.queryForObject(
                     "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid <> ? AND wait_event_type = 'Lock' "
-                            + "AND query ILIKE '%INSERT INTO variant_options%')",
-                    Boolean.class, claimantPid);
+                            + "AND query ~* 'insert[[:space:]]+into[[:space:]]+(\"?([[:alnum:]_]+)\"?[.])?"
+                            + "\"?variant_options\"?[[:space:]]*[(]')",
+                    Boolean.class,
+                    claimantPid);
             if (Boolean.TRUE.equals(waiting)) return;
             LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
         }

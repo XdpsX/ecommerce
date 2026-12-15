@@ -51,7 +51,8 @@
     "status": "Trạng thái",
     "visibility": "Hiển thị",
     "version": "Phiên bản",
-    "updatedAt": "Cập nhật"
+    "updatedAt": "Cập nhật",
+    "updatedBy": "Người cập nhật"
   },
   "values": {
     "PENDING": "Đang chuẩn bị",
@@ -78,7 +79,7 @@
     "nameHelp": "1–100 ký tự Unicode. Khoảng trắng đầu và cuối sẽ được bỏ.",
     "slugHelp": "Định danh URL toàn cục có thể sửa. Thay đổi thủ công được giữ khi đổi tên.",
     "slugManualRequired": "Nhập slug hợp lệ; tên này không tạo được gợi ý ASCII.",
-    "descriptionHelp": "Không bắt buộc, tối đa 4.000 ký tự Unicode.",
+    "descriptionCount": "{{count}} / {{max}} ký tự",
     "visibilityHelp": "Chế độ hiển thị độc lập với trạng thái hoạt động.",
     "currencyValue": "Đồng Việt Nam (VND)",
     "pendingCreated": "Shop mới luôn bắt đầu ở trạng thái chờ và riêng tư.",

@@ -14,6 +14,7 @@ import reactor.core.publisher.Mono;
 
 public final class LocaleAwareAuthorizationRequestResolver implements ServerOAuth2AuthorizationRequestResolver {
     private static final Pattern SUPPORTED_TAG = Pattern.compile("(?i)^(en|vi)(?:-[a-z]{2})?$");
+    private static final Pattern SUPPORTED_THEME = Pattern.compile("(?i)^(light|dark)$");
 
     private final ServerOAuth2AuthorizationRequestResolver delegate;
 
@@ -38,20 +39,31 @@ public final class LocaleAwareAuthorizationRequestResolver implements ServerOAut
             ServerWebExchange exchange, Mono<OAuth2AuthorizationRequest> request) {
         String locale =
                 firstSupportedLocale(exchange.getRequest().getQueryParams().getFirst("ui_locales"));
-        if (locale == null) return request;
+        String theme =
+                firstSupportedTheme(exchange.getRequest().getQueryParams().getFirst("ui_theme"));
+        if (locale == null && theme == null) return request;
 
         return request.map(authorizationRequest -> {
-            String authorizationUri = UriComponentsBuilder.fromUriString(
-                            authorizationRequest.getAuthorizationRequestUri())
-                    .replaceQueryParam("ui_locales")
-                    .queryParam("ui_locales", locale)
-                    .build(true)
-                    .toUriString();
+            var uri = UriComponentsBuilder.fromUriString(authorizationRequest.getAuthorizationRequestUri());
+            if (locale != null) uri.replaceQueryParam("ui_locales").queryParam("ui_locales", locale);
+            if (theme != null) uri.replaceQueryParam("ui_theme").queryParam("ui_theme", theme);
+            String authorizationUri = uri.build(true).toUriString();
             return OAuth2AuthorizationRequest.from(authorizationRequest)
                     .authorizationRequestUri(authorizationUri)
-                    .additionalParameters(parameters -> parameters.put("ui_locales", locale))
+                    .additionalParameters(parameters -> {
+                        if (locale != null) parameters.put("ui_locales", locale);
+                        if (theme != null) parameters.put("ui_theme", theme);
+                    })
                     .build();
         });
+    }
+
+    static String firstSupportedTheme(String value) {
+        return value != null
+                        && value.length() <= 16
+                        && SUPPORTED_THEME.matcher(value).matches()
+                ? value.toLowerCase(Locale.ROOT)
+                : null;
     }
 
     static String firstSupportedLocale(String locales) {

@@ -130,7 +130,7 @@ export function BrandDeleteDialog({
   return createPortal(
     <dialog
       ref={dialog}
-      className="fixed inset-0 m-auto w-[min(32rem,calc(100%-2rem))] rounded-lg border border-border bg-card p-6 text-foreground shadow-[0_1rem_2.5rem_rgb(24_34_31/18%)] backdrop:bg-[rgb(24_34_31/42%)]"
+      className="fixed inset-0 m-auto w-[min(32rem,calc(100%-2rem))] rounded-xl border border-border bg-card p-6 text-foreground shadow-[var(--shadow-overlay)] backdrop:bg-[var(--modal-backdrop)]"
       aria-labelledby="brand-delete-title"
       onCancel={(event) => {
         event.preventDefault()

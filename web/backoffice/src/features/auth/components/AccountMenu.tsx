@@ -22,7 +22,7 @@ export function AccountMenu() {
     <Menu.Root>
       <Menu.Trigger
         aria-label={t('account.open', { name: display })}
-        className="flex min-h-10 max-w-[min(20rem,36vw)] items-center gap-2 rounded-md border border-border bg-card py-1 pr-2.5 pl-1.5 text-foreground max-[47.999rem]:max-w-12 max-[47.999rem]:pr-1.5"
+        className="flex min-h-10 w-full min-w-0 items-center gap-2 rounded-md border border-border bg-card py-1 pr-2.5 pl-1.5 text-foreground"
       >
         <span
           className="grid size-7 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold text-accent-foreground"
@@ -30,14 +30,14 @@ export function AccountMenu() {
         >
           {display ? initials(display) : <CircleUserRound size={18} />}
         </span>
-        <span className="overflow-hidden text-ellipsis whitespace-nowrap max-[47.999rem]:hidden">
+        <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
           {display}
         </span>
         <ChevronDown size={15} aria-hidden="true" />
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner className="z-[70]" sideOffset={8} align="end">
-          <Menu.Popup className="w-[min(19rem,calc(100vw-2rem))] rounded-lg border border-border bg-popover p-1.5 text-popover-foreground shadow-[0_10px_28px_rgb(24_34_31_/_12%)] outline-none">
+          <Menu.Popup className="w-[min(19rem,calc(100vw-2rem))] rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-[var(--shadow-overlay)] outline-none">
             <div className="grid gap-1 p-3 [&_span]:text-xs [&_span]:[overflow-wrap:anywhere] [&_span]:text-muted-foreground [&_strong]:text-sm [&_strong]:font-semibold [&_strong]:[overflow-wrap:anywhere]">
               <strong className="[overflow-wrap:anywhere]">{display}</strong>
               {secondary ? (

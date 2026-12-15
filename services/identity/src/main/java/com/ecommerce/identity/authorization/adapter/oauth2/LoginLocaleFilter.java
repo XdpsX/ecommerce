@@ -15,7 +15,9 @@ import org.springframework.web.servlet.LocaleResolver;
 
 final class LoginLocaleFilter extends OncePerRequestFilter {
     static final String LOCALE_SESSION_ATTRIBUTE = "IDENTITY_LOGIN_LOCALE";
+    static final String THEME_HINT_SESSION_ATTRIBUTE = "IDENTITY_LOGIN_THEME_HINT";
     private static final Pattern SUPPORTED_UI_LOCALE = Pattern.compile("(?i)^(en|vi)(?:-[a-z]{2})?$");
+    private static final Pattern SUPPORTED_THEME = Pattern.compile("(?i)^(light|dark)$");
 
     private final LocaleResolver locales;
     private final String authorizationEndpoint;
@@ -33,6 +35,14 @@ final class LoginLocaleFilter extends OncePerRequestFilter {
             return Locale.forLanguageTag(Locale.forLanguageTag(candidate).getLanguage());
         }
         return null;
+    }
+
+    static String supportedTheme(String value) {
+        return value != null
+                        && value.length() <= 16
+                        && SUPPORTED_THEME.matcher(value).matches()
+                ? value.toLowerCase(Locale.ROOT)
+                : null;
     }
 
     static Locale firstSupportedAcceptLanguage(HttpServletRequest request) {
@@ -54,15 +64,27 @@ final class LoginLocaleFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        Locale hint = "GET".equals(request.getMethod()) && authorizationEndpoint.equals(request.getServletPath())
-                ? firstSupportedUiLocale(request.getParameter("ui_locales"))
+        boolean get = "GET".equals(request.getMethod());
+        boolean authorization = get && authorizationEndpoint.equals(request.getServletPath());
+        Locale hint = authorization ? firstSupportedUiLocale(request.getParameter("ui_locales")) : null;
+        String language = request.getParameter("lang");
+        Locale languageChoice = get
+                        && request.getServletPath().equals("/login")
+                        && ("en".equalsIgnoreCase(language) || "vi".equalsIgnoreCase(language))
+                ? Locale.forLanguageTag(language)
                 : null;
-        if (hint != null) {
+        if (languageChoice != null) {
+            locales.setLocale(request, response, languageChoice);
+        } else if (hint != null) {
             locales.setLocale(request, response, hint);
         } else if (request.getSession(false) == null
                 || request.getSession(false).getAttribute(LOCALE_SESSION_ATTRIBUTE) == null) {
             Locale preference = firstSupportedAcceptLanguage(request);
             if (preference != null) locales.setLocale(request, response, preference);
+        }
+        if (authorization) {
+            String theme = supportedTheme(request.getParameter("ui_theme"));
+            if (theme != null) request.getSession().setAttribute(THEME_HINT_SESSION_ATTRIBUTE, theme);
         }
         chain.doFilter(request, response);
     }

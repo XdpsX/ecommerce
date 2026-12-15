@@ -2,13 +2,13 @@
 
 ## Current repository state
 
-The monorepo implements Identity/OIDC, private Media workflows, the [Backoffice BFF](../../services/backoffice-bff/README.md), and Category, Brand and Variant Option APIs and Backoffice screens with English/Vietnamese UI. Notification remains a skeleton; Storefront and its BFF remain placeholders. Shop/Product/SKU business capabilities are not yet implemented.
+The monorepo implements Identity/OIDC, private Media workflows, the [Backoffice BFF](../../services/backoffice-bff/README.md), Category, Brand and Variant Option APIs and Backoffice screens with English/Vietnamese UI, and the #47 Shop registry/ownership foundation. Notification remains a skeleton; Storefront and its BFF remain placeholders. #48 Owner Workspace/Profile, #49 Shop Media integration and Product/SKU capabilities remain deferred.
 
 `infra/compose/compose.yml` provisions PostgreSQL and Redis for IDE-based development. `compose.local.yml` adds optional containerized Identity, BFF and Media dependencies while Ecommerce/Vite run on the host. See [local infrastructure](../../infra/README.md). OpenAPI specifications live in `contracts/openapi/`; events remain reserved for future schemas.
 
 ## Target direction and implemented foundations
 
-The direction is **multi-vendor by design, single-shop operation initially, incremental capability delivery**. Retain the Ecommerce modular monolith, separate Identity/Notification/Media capabilities, Backoffice frontend and implemented BFF. Storefront and its BFF remain deferred. [ADR-0004](adr/0004-multi-vendor-ownership-foundation.md) records the approved ownership extension to existing RBAC; it does not claim Shop enforcement is delivered.
+The direction is **multi-vendor by design, single-shop operation initially, incremental capability delivery**. Retain the Ecommerce modular monolith, separate Identity/Notification/Media capabilities, Backoffice frontend and implemented BFF. Storefront and its BFF remain deferred. [ADR-0004](adr/0004-multi-vendor-ownership-foundation.md) records the ownership extension to existing RBAC. #47 implements Shop provisioning/registry and server-side ownership checks; the full P2.5 foundation is not claimed complete.
 
 [ADR-0001](adr/0001-backoffice-bff-as-api-gateway.md) approves Spring Cloud Gateway (WebFlux) as the Backoffice BFF, with OAuth2/OIDC confidential-client login and Redis-backed sessions. The BFF implements rotating refresh-token support server-side, coordinated across instances in Redis and bounded by its session idle timeout. The current browser logout also ends its Identity SSO session through RP-initiated logout; already issued resource-server JWTs remain valid until expiry. The [browser contract](../../contracts/openapi/backoffice-bff.yaml) defines session, CSRF, logout and callback behavior. Product and downstream business capabilities and production deployment readiness remain future work.
 
@@ -20,7 +20,7 @@ The direction is **multi-vendor by design, single-shop operation initially, incr
 
 ## Backend package organization
 
-All backend services use the approved separation of root `config` for Spring composition/properties, service-local `shared/security` and `shared/error` for service-wide technical behavior, and feature-owned `domain/application/adapter` packages. Create only packages with actual contents. `shared` is internal to each service, not a shared runtime library, and does not contain feature business exceptions or use cases. Ecommerce retains namespace `com.ecommerce.api`; other namespaces remain unchanged. Identity's OAuth2 capability and Media's `asset` capability retain their owners. See the [code organization convention](../06-development/code-organization.md) for dependency rules.
+Use feature-first, pragmatic layers. Ecommerce's default business flow is concrete `Controller → Service → Repository`; ports, application contracts and richer domain packages are selective boundaries, not mandatory wrappers around every feature. Keep root `config` for Spring composition/properties, actual service-wide technical responsibilities in service-local `shared`, and feature ownership and acyclic dependencies intact. `shared` is not a cross-service library or a home for feature workflows. Ecommerce retains namespace `com.ecommerce.api`; Identity's OAuth2 capability and Media's `asset` capability retain their owners. See [code organization](../06-development/code-organization.md).
 
 Implementation status: service-wide HTTP error handling now lives in each service's `shared/error`; BFF browser filters and the locale-aware authorization-request resolver live in `shared/security`. Feature-owned HTTP adapters remain with their features, and root `config` retains composition. The service READMEs describe the current package boundaries.
 
@@ -29,6 +29,8 @@ Implementation status: service-wide HTTP error handling now lives in each servic
 [Identity Service — Admin Authentication and Authorization](identity-service.md) documents the Issue #11 implementation, including JWT claims, admin bootstrap and security data ownership. [ADR-0002](adr/0002-admin-authorization-rbac.md) records the RBAC-with-permissions decision and deferred ABAC evaluation.
 
 ## Ecommerce Category persistence direction
+
+The cross-feature persistence target and compatibility gates are documented in [Persistence conventions](../06-development/persistence.md) and [ADR 0005](adr/0005-ecommerce-jpa-jooq-persistence.md). They are a target for a separately authorized pilot, not a repository-wide migration decision.
 
 Issue #23 implements Category persistence in Ecommerce with Spring Data JPA + Hibernate and Flyway-owned DDL. Category uses JPA `@Version`; hierarchy and order changes use an optimistic structure revision without an explicit global pessimistic lock. Create does not require a client structure revision; the backend retries bounded revision contention. See the [Category architecture](ecommerce-category.md), [OpenAPI contract](../../contracts/openapi/ecommerce.yaml) and [Ecommerce README](../../services/ecommerce/README.md). Identity V7 provides the required audience-scoped permissions. Identity and Media persistence technology are unchanged.
 

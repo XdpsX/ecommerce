@@ -25,7 +25,7 @@ export function LanguageSwitcher() {
       >
         <SelectTrigger
           aria-labelledby="language-label"
-          className="min-w-[6.5rem] max-[47.999rem]:w-32 max-[47.999rem]:shrink-0"
+          className="w-28 min-w-[6.5rem] shrink-0"
           id="language-select"
         >
           <SelectValue>

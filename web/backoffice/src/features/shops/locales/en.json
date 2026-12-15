@@ -51,7 +51,8 @@
     "status": "Status",
     "visibility": "Visibility",
     "version": "Version",
-    "updatedAt": "Updated"
+    "updatedAt": "Updated",
+    "updatedBy": "Updated by"
   },
   "values": {
     "PENDING": "Pending setup",
@@ -78,7 +79,7 @@
     "nameHelp": "1–100 Unicode characters. Leading and trailing whitespace is removed.",
     "slugHelp": "Editable global URL identifier. Manual edits are preserved when the name changes.",
     "slugManualRequired": "Enter a valid slug; this name has no usable ASCII suggestion.",
-    "descriptionHelp": "Optional, up to 4,000 Unicode characters.",
+    "descriptionCount": "{{count}} / {{max}} characters",
     "visibilityHelp": "Visibility is independent of operational status.",
     "currencyValue": "Vietnamese dong (VND)",
     "pendingCreated": "New shops start Pending and Private.",

@@ -27,9 +27,18 @@ export function AppToaster() {
           '--normal-bg': 'var(--card)',
           '--normal-text': 'var(--foreground)',
           '--normal-border': 'var(--border)',
-          '--success-bg': 'var(--accent)',
-          '--success-text': 'var(--primary)',
-          '--success-border': 'var(--border)',
+          '--success-bg': 'var(--success-ground)',
+          '--success-text': 'var(--success)',
+          '--success-border':
+            'color-mix(in srgb, var(--success) 24%, var(--success-ground))',
+          '--error-bg': 'var(--error-ground)',
+          '--error-text': 'var(--error)',
+          '--error-border':
+            'color-mix(in srgb, var(--error) 24%, var(--error-ground))',
+          '--warning-bg': 'var(--warning-ground)',
+          '--warning-text': 'var(--warning)',
+          '--warning-border':
+            'color-mix(in srgb, var(--warning) 24%, var(--warning-ground))',
           fontFamily: 'inherit',
         } as CSSProperties
       }

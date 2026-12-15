@@ -17,7 +17,7 @@ export function AppSidebar({
   return (
     <aside
       className={cn(
-        'sticky top-0 z-[1] flex h-screen flex-col border-r border-border bg-card px-4 py-5 max-[47.999rem]:hidden',
+        'sticky top-0 z-[1] flex h-screen flex-col border-r border-border bg-sidebar px-4 py-5 max-[47.5rem]:hidden',
         collapsed && 'px-2',
       )}
     >
