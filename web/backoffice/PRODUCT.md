@@ -8,7 +8,7 @@ web
 
 ## Users
 
-Platform administrators managing the implemented commerce configuration and Shop registry. Shop Owners are a future Backoffice audience; Owner Workspace/Profile and Shop switching are not delivered or authorized by this initialization.
+Platform administrators managing commerce configuration and the Shop registry, plus Shop Owners discovering their assigned Shops and editing permitted profile fields. Owners do not receive Platform administration or Shop lifecycle controls.
 
 ## Product Purpose
 
@@ -17,7 +17,7 @@ Help administrators find, inspect and maintain commerce configuration with clear
 ## Operating Context
 
 - Desktop-first responsive application, supporting English and Vietnamese and explicit Light/Dark themes. The owner removed System mode during prototype approval.
-- Current functional inventory: home, Category list and structure, Brand list, Variant Option list/detail, Platform Shop registry, their existing editors, Identity account owner picker and existing Media upload flows.
+- Current functional inventory: home, Category list and structure, Brand list, Variant Option list/detail, Platform Shop registry, paginated Owner Shop discovery and inline Owner profile, existing editors, Identity account owner picker and existing Media upload flows.
 - Lists, search/filtering, sorting, pagination, hierarchy editing and mutation feedback must retain their existing business semantics. Home must not acquire invented KPIs or business features.
 - Existing application screens are a functional inventory. The owner-approved Phase 5 prototype supplies visual authority; [DESIGN.md](DESIGN.md) records its application-scoped rules and tokens.
 
@@ -28,7 +28,7 @@ Help administrators find, inspect and maintain commerce configuration with clear
 - Normal protected navigation with a confirmed anonymous session starts BFF OIDC authorization automatically, carrying a BFF-revalidated return path, locale and bounded theme hint. A tab-scoped attempt marker prevents loops; confirmed expiry, unavailable session checks, authentication errors and logout outcomes retain explicit recovery. The browser never stores credentials or tokens. Real callback/session and accessibility acceptance remains separate verification.
 - Preserve dirty-navigation protection, cancellation and stale-response handling, conflict and uncertain-write recovery, upload recovery and existing accessibility behavior.
 - Keep loading, empty, error, validation, conflict and uncertain-result states in the design inventory.
-- Preserve implemented Shop provisioning and immutable ownership. Owner Workspace/Profile, new Shop Media integration and Product/SKU functionality remain outside reconstruction scope.
+- Preserve Shop provisioning and immutable ownership. Owner metadata editing remains ownership-scoped and versioned; it does not activate a Shop or change its owner/currency. New Shop Media integration and Product/SKU functionality remain outside this issue.
 - The approved header function-search control is a disabled preview of future work. It does not authorize implementing global search or changing existing feature filters.
 - Storefront is a separate future product surface. This record and the future Backoffice visual system do not prescribe its audience, workflows or design direction.
 
