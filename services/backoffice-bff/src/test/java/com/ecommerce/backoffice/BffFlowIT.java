@@ -160,9 +160,19 @@ public class BffFlowIT {
         UUID permission = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO permissions(id,code,audience) VALUES (?, 'bff-test:read', 'ecommerce-api')", permission);
+        UUID shopReadPermission =
+                jdbc.queryForObject("SELECT id FROM permissions WHERE code = 'shop:read'", UUID.class);
+        UUID shopWritePermission =
+                jdbc.queryForObject("SELECT id FROM permissions WHERE code = 'shop:write'", UUID.class);
         jdbc.update("INSERT INTO administrator_roles(administrator_id,role_id) VALUES (?,?)", administrator, role);
         jdbc.update("INSERT INTO administrator_roles(administrator_id,role_id) VALUES (?,?)", administratorB, role);
         jdbc.update("INSERT INTO role_permissions(role_id,permission_id) VALUES (?,?)", role, permission);
+        jdbc.update(
+                "INSERT INTO role_permissions(role_id,permission_id) VALUES (?,?),(?,?)",
+                role,
+                shopReadPermission,
+                role,
+                shopWritePermission);
         new JdbcRegisteredClientRepository(new org.springframework.jdbc.core.JdbcTemplate(ds))
                 .save(RegisteredClient.withId(UUID.randomUUID().toString())
                         .clientId("backoffice-bff")
@@ -231,6 +241,33 @@ public class BffFlowIT {
             exchange.getResponseHeaders().add("Set-Cookie", "downstream=must-not-relay");
             exchange.sendResponseHeaders(status, body.length);
             exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        downstream.createContext("/api/shops", exchange -> {
+            Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            exchange.getRequestHeaders().forEach((name, values) -> headers.put(name, String.join(",", values)));
+            received.set(headers);
+            receivedPath.set(exchange.getRequestURI().toString());
+            receivedBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            int status;
+            try {
+                var jwt = decoder.decode(headers.get("Authorization").substring(7));
+                String permissionCode = exchange.getRequestMethod().equals("GET") ? "shop:read" : "shop:write";
+                status = jwt.getClaimAsStringList("permissions").contains(permissionCode) ? 200 : 403;
+            } catch (Exception error) {
+                status = 401;
+            }
+            String body = status == 200
+                    ? exchange.getRequestMethod().equals("GET")
+                            ? "{\"content\":[],\"totalElements\":0,\"totalPages\":0,\"number\":0,\"size\":20}"
+                            : "{\"id\":\"22222222-2222-4222-8222-222222222222\",\"name\":\"Owner Shop\",\"slug\":\"owner-shop\",\"version\":2}"
+                    : "{\"type\":\"urn:ecommerce:problem:forbidden\",\"title\":\"Forbidden\",\"status\":403,\"detail\":\"Denied\",\"code\":\"FORBIDDEN\"}";
+            byte[] response = body.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders()
+                    .add("Content-Type", status == 200 ? "application/json" : "application/problem+json");
+            exchange.getResponseHeaders().add("Set-Cookie", "shop-downstream=must-not-relay");
+            exchange.sendResponseHeaders(status, response.length);
+            exchange.getResponseBody().write(response);
             exchange.close();
         });
         var mediaDecoder =
@@ -508,6 +545,34 @@ public class BffFlowIT {
         assertThat(received.get().get("Authorization")).startsWith("Bearer ").doesNotContain("forged");
         assertThat(received.get()).doesNotContainKeys("Cookie", "X-CSRF-TOKEN", "X-User-Id");
         assertThat(relay.headers().allValues("Set-Cookie")).noneMatch(value -> value.contains("downstream="));
+        var ownedShops = get("/api/ecommerce/shops?page=0&size=20");
+        assertThat(ownedShops.statusCode()).isEqualTo(200);
+        assertThat(receivedPath.get()).isEqualTo("/api/shops?page=0&size=20");
+        assertThat(received.get().get("Authorization")).startsWith("Bearer ");
+        assertThat(received.get()).doesNotContainKeys("Cookie", "X-CSRF-TOKEN", "X-User-Id");
+        assertThat(ownedShops.headers().allValues("Set-Cookie")).noneMatch(value -> value.contains("shop-downstream="));
+        String shopCsrf = field(get("/bff/csrf").body(), "token");
+        String profileBody =
+                "{\"name\":\"Owner Shop\",\"slug\":\"owner-shop\",\"description\":null,\"visibility\":\"PRIVATE\",\"expectedVersion\":1}";
+        var profileUpdate = send(
+                HttpRequest.newBuilder(URI.create(base + "/api/ecommerce/shops/22222222-2222-4222-8222-222222222222"))
+                        .header("Content-Type", "application/json")
+                        .header("X-CSRF-TOKEN", shopCsrf)
+                        .PUT(HttpRequest.BodyPublishers.ofString(profileBody))
+                        .build());
+        assertThat(profileUpdate.statusCode()).isEqualTo(200);
+        assertThat(receivedPath.get()).isEqualTo("/api/shops/22222222-2222-4222-8222-222222222222");
+        assertThat(receivedBody.get()).isEqualTo(profileBody);
+        assertThat(received.get().get("Authorization")).startsWith("Bearer ");
+        assertThat(received.get()).doesNotContainKeys("Cookie", "X-CSRF-TOKEN", "X-User-Id");
+        assertThat(profileUpdate.headers().allValues("Set-Cookie"))
+                .noneMatch(value -> value.contains("shop-downstream="));
+        var profileUpdateWithoutCsrf = send(
+                HttpRequest.newBuilder(URI.create(base + "/api/ecommerce/shops/22222222-2222-4222-8222-222222222222"))
+                        .header("Content-Type", "application/json")
+                        .PUT(HttpRequest.BodyPublishers.ofString(profileBody))
+                        .build());
+        assertThat(profileUpdateWithoutCsrf.statusCode()).isEqualTo(403);
         assertThat(get("/api/ecommerce/probe?forbidden").statusCode()).isEqualTo(403);
         var delegationUnauthorized = get("/api/ecommerce/probe?delegation-unauthenticated");
         assertThat(delegationUnauthorized.statusCode()).isEqualTo(401);

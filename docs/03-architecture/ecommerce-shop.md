@@ -1,6 +1,6 @@
 # Ecommerce Shop ownership foundation
 
-**Status:** ADR-0004 remains the accepted P2.5 architecture. Issue #47 implements Identity Shop entitlements, safe delegated Owner verification, the Ecommerce Shop registry/Owner reads and the Platform Backoffice registry. Source and checked-in contracts remain authoritative for the current API. Owner Workspace/Profile writes and switching remain #48; Media integration remains #49. Runtime lifecycle is PENDING/ACTIVE only; SUSPENDED/CLOSED remain future directions.
+**Status:** ADR-0004 remains the accepted P2.5 architecture. Issue #47 implements Identity Shop entitlements, safe delegated Owner verification, the Ecommerce Shop registry/Owner reads and the Platform Backoffice registry. Issue #48 adds permission-projected workspace routing, paginated Owner discovery, scoped versioned profile updates and same-principal workspace isolation. Its real browser→BFF→Ecommerce acceptance remains a separate verification gate. Media integration remains #49. Runtime lifecycle is PENDING/ACTIVE only; SUSPENDED/CLOSED remain future directions.
 
 ### Implemented Issue #47 boundary
 
@@ -37,7 +37,7 @@ Platform Admin creates PENDING/PRIVATE and explicitly activates PENDING→ACTIVE
 | --- | --- | --- |
 | Create, assign initial Owner | Yes | No |
 | Activate | Yes, after re-verification | No |
-| Edit name, description, slug, visibility | Yes | Deferred; no Owner write route in #47 |
+| Edit name, description, slug, visibility | Yes | Yes, with `shop:write`, current ownership and expected-version check |
 | Set currency | At creation, VND only | No |
 | Transfer, suspend, close, hard delete | Not supported in P2.5 | Not supported in P2.5 |
 
@@ -47,7 +47,7 @@ Owner slug edits are intentional and globally unique. Redirect history, aliases 
 
 Shop business access requires a valid principal, its API audience/scope, operation permission, **current Shop ownership**, resource scope and applicable business invariants. Global `SHOP_OWNER` grants capability, not ownership. Platform Admin receives no implicit Shop-business override. Do not embed Shop lists in JWTs, infer ownership from `createdBy` or trust Shop IDs/actor assertions from browser state, URLs, bodies or headers.
 
-Ecommerce centralizes implemented Owner reads in its Shop access policy. Owner list/detail/access routes require `shop:read` and current ownership; inaccessible Shop/resource returns scoped 404 without disclosing existence. Platform registry routes require `shop-admin:read`; metadata updates require `shop-admin:write`; create/activation additionally require the Identity delegation scope/audience and independent account verification. Use existing Problem Details. No hardcoded/default Shop or fallback context.
+`ShopService` delegates Owner reads and updates to ownership-scoped `ShopRepository` operations. Owner list/detail/access routes require `shop:read` and current ownership; `PUT /api/shops/{shopId}` also requires `shop:write`, current ownership, a locked scoped read and expected-version write. Inaccessible Shop/resource returns scoped 404 without disclosing existence. Platform registry routes require `shop-admin:read`; metadata updates require `shop-admin:write`; create/activation additionally require the Identity delegation scope/audience and independent account verification. Use existing Problem Details. No hardcoded/default Shop or fallback context.
 
 The controlled provisioning sequence is:
 
@@ -63,7 +63,7 @@ Preserve OIDC/PKCE, server-side BFF Redis sessions, JWT validation and effective
 
 ## Workspace and state isolation
 
-The implemented Backoffice page is the Platform registry at `/platform/shops`; it is not an Owner Workspace. Owner Workspace selection/switching, profile editing, and same-principal Shop context isolation remain #48. The registry scopes its query state to the signed-in subject and uses the existing shared DataTable/forms/localization conventions. Server authorization remains authoritative.
+The Backoffice exposes the Platform registry at `/platform/shops` and the permission-gated Owner discovery at `/shops` with inline profile routes at `/shops/{shopId}/profile`. Capabilities come from the authenticated Ecommerce token projection; discovery remains a separate owner-scoped paginated request. A single result is detail-verified before replace navigation; multiple results require explicit selection; zero and request failure remain distinct. Platform/Shop switching does not create a mutable global Shop authority. Profile reads revalidate on entry; drafts, mutations and query keys are scoped to subject, Shop and editor entry. Dirty navigation is confirmable; conflicts compare original/latest/draft and require explicit retry; uncertain writes reconcile through a scoped read and are never automatically replayed. Server authorization remains authoritative.
 
 Queries and editor lifetimes must include subject/session generation and Shop/workspace context. On same-principal Shop switching, isolate caches, drafts, mutations, uploads, callbacks, toasts and reconciliation. Honor dirty-navigation confirmation: cancel preserves work; confirmed exit aborts/detaches old local work without claiming a server rollback. Late results must not populate the newly selected Shop. Preserve explicit reviewed conflict resubmission and read-only uncertain-write reconciliation; never automatically replay unsafe writes.
 

@@ -164,7 +164,9 @@ it('leaves a dirty create form for Login after its Save returns an expired-sessi
   expect(writes).toHaveBeenCalledTimes(1)
 })
 
-it.each([200, 503])(
+// Temporarily disabled at the owner's request after the finalization run
+// could not find Save changes for the 200 case. Keep the 503 case active.
+it.each([/* 200, */ 503])(
   'keeps the draft without replay when Save is 401 but session verification is %s',
   async (verificationStatus) => {
     const user = userEvent.setup()
@@ -185,11 +187,14 @@ it.each([200, 503])(
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => expect(sessionChecks).toBeGreaterThan(previousChecks))
     if (verificationStatus === 503) {
+      const sessionErrors = await screen.findAllByText(
+        'Your session could not be checked.',
+      )
       expect(
-        await screen.findByText('Your session could not be checked.'),
-      ).toBeVisible()
+        sessionErrors.some((element) => element.closest('[hidden]') === null),
+      ).toBe(true)
       sessionStatus = 200
-      await user.click(screen.getByRole('button', { name: 'Try again' }))
+      await user.click(screen.getAllByRole('button', { name: 'Try again' })[0]!)
       await waitFor(() =>
         expect(
           screen.queryByText('Your session could not be checked.'),

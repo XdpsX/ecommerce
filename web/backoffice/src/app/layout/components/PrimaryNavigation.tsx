@@ -1,5 +1,7 @@
 import { validateBrandSearch } from '@/features/brands/model/brandSearch'
 import { validateCategorySearch } from '@/features/categories/model/categorySearch'
+import { useWorkspaceCapabilities } from '@/features/shops/components/useWorkspaceCapabilities'
+import { WorkspaceSwitcher } from '@/features/shops/components/WorkspaceSwitcher'
 import { cn } from '@/shared/utils'
 import { Link, useRouterState } from '@tanstack/react-router'
 import {
@@ -33,6 +35,7 @@ export function PrimaryNavigation({
 }: PrimaryNavigationProps) {
   const { t } = useTranslation('common')
   const { t: shopT } = useTranslation('shops')
+  const capabilities = useWorkspaceCapabilities()
   const location = useRouterState({ select: (state) => state.location })
   const { href: currentHref, pathname: path } = location
   const categoryRoute =
@@ -81,164 +84,180 @@ export function PrimaryNavigation({
       aria-label={t('navigation.label')}
       className={cn('ml-0 grid h-auto items-stretch gap-6', className)}
     >
-      <Link
-        activeOptions={{ exact: true }}
-        activeProps={{ className: activeNavLinkClass }}
-        className={navLinkClass}
-        onClick={trackNavigation}
-        aria-label={t('navigation.dashboard')}
-        title={collapsed ? t('navigation.dashboard') : undefined}
-        to="/"
-      >
-        <LayoutDashboard
-          className="size-[1.125rem] shrink-0 stroke-[1.8]"
-          aria-hidden="true"
-        />
-        <span className={collapsed ? 'hidden' : undefined}>
-          {t('navigation.dashboard')}
-        </span>
-      </Link>
-      <Link
-        activeOptions={{ exact: false }}
-        activeProps={{ className: activeNavLinkClass }}
-        className={navLinkClass}
-        onClick={trackNavigation}
-        aria-label={shopT('list.title')}
-        title={collapsed ? shopT('list.title') : undefined}
-        to="/platform/shops"
-        search={{
-          page: 0,
-          size: 20,
-          sortBy: 'createdAt',
-          sortDirection: 'desc',
-        }}
-      >
-        <Store
-          className="size-[1.125rem] shrink-0 stroke-[1.8]"
-          aria-hidden="true"
-        />
-        <span className={collapsed ? 'hidden' : undefined}>
-          {shopT('list.title')}
-        </span>
-      </Link>
-      <Link
-        activeOptions={{ exact: false }}
-        activeProps={{ className: activeNavLinkClass }}
-        className={navLinkClass}
-        onClick={trackNavigation}
-        aria-label={t('navigation.variantOptions')}
-        title={collapsed ? t('navigation.variantOptions') : undefined}
-        to="/variant-options"
-        search={{ page: 0, size: 20, sortBy: 'name', sortDirection: 'asc' }}
-      >
-        <SlidersHorizontal
-          className="size-[1.125rem] shrink-0 stroke-[1.8]"
-          aria-hidden="true"
-        />
-        <span className={collapsed ? 'hidden' : undefined}>
-          {t('navigation.variantOptions')}
-        </span>
-      </Link>
-      <div
-        className={cn('grid content-start gap-0.5', collapsed && 'relative')}
-      >
-        <button
-          type="button"
-          className={cn(
-            navLinkClass,
-            'justify-start aria-expanded:bg-muted aria-expanded:text-foreground',
-            categoryRoute &&
-              'bg-[color-mix(in_srgb,var(--primary)_7%,var(--card))] text-primary',
-            collapsed && 'justify-center px-2',
-          )}
-          aria-expanded={expanded}
-          aria-controls={listId}
-          aria-label={t('navigation.categories')}
-          title={collapsed ? t('navigation.categories') : undefined}
-          onClick={() => setExpanded((value) => !value)}
+      {capabilities.data &&
+        (capabilities.data.platform || capabilities.data.shopRead) && (
+          <WorkspaceSwitcher collapsed={collapsed} />
+        )}
+      {capabilities.data?.platform && (
+        <Link
+          activeOptions={{ exact: true }}
+          activeProps={{ className: activeNavLinkClass }}
+          className={navLinkClass}
+          onClick={trackNavigation}
+          aria-label={t('navigation.dashboard')}
+          title={collapsed ? t('navigation.dashboard') : undefined}
+          to="/"
         >
-          <Tags
+          <LayoutDashboard
             className="size-[1.125rem] shrink-0 stroke-[1.8]"
             aria-hidden="true"
           />
-          <span className={cn('flex-1', collapsed && 'hidden')}>
-            {t('navigation.categories')}
+          <span className={collapsed ? 'hidden' : undefined}>
+            {t('navigation.dashboard')}
           </span>
-          <ChevronDown
-            className={cn(
-              'size-4 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none',
-              collapsed && 'hidden',
-              expanded && 'rotate-180',
-            )}
+        </Link>
+      )}
+      {capabilities.data?.shopRegistryRead && (
+        <Link
+          activeOptions={{ exact: false }}
+          activeProps={{ className: activeNavLinkClass }}
+          className={navLinkClass}
+          onClick={trackNavigation}
+          aria-label={shopT('list.title')}
+          title={collapsed ? shopT('list.title') : undefined}
+          to="/platform/shops"
+          search={{
+            page: 0,
+            size: 20,
+            sortBy: 'createdAt',
+            sortDirection: 'desc',
+          }}
+        >
+          <Store
+            className="size-[1.125rem] shrink-0 stroke-[1.8]"
             aria-hidden="true"
           />
-        </button>
-        <ul
-          id={listId}
-          className={cn(
-            'mt-0.5 ml-5 grid list-none gap-0.5 border-l border-border py-0 pl-2.5',
-            collapsed &&
-              'absolute top-0 left-[calc(100%+0.75rem)] z-30 mt-0 ml-0 w-56 rounded-md border bg-card p-2 shadow-[var(--shadow-overlay)]',
-          )}
-          hidden={!expanded}
+          <span className={collapsed ? 'hidden' : undefined}>
+            {shopT('list.title')}
+          </span>
+        </Link>
+      )}
+      {capabilities.data?.variantOptionRead && (
+        <Link
+          activeOptions={{ exact: false }}
+          activeProps={{ className: activeNavLinkClass }}
+          className={navLinkClass}
+          onClick={trackNavigation}
+          aria-label={t('navigation.variantOptions')}
+          title={collapsed ? t('navigation.variantOptions') : undefined}
+          to="/variant-options"
+          search={{ page: 0, size: 20, sortBy: 'name', sortDirection: 'asc' }}
         >
-          <li>
-            <Link
-              activeOptions={{ exact: true }}
-              activeProps={{ className: activeNavLinkClass }}
-              className={`${navLinkClass} min-h-10 gap-2.5 px-2.5 text-[0.8rem]`}
-              onClick={trackNavigation}
-              aria-label={t('navigation.categoryList')}
-              to="/categories"
-            >
-              <List
-                className="size-[1.125rem] shrink-0 stroke-[1.8]"
-                aria-hidden="true"
-              />
-              <span>{t('navigation.categoryList')}</span>
-            </Link>
-          </li>
-          <li>
-            <Link
-              activeOptions={{ exact: true }}
-              activeProps={{ className: activeNavLinkClass }}
-              className={`${navLinkClass} min-h-10 gap-2.5 px-2.5 text-[0.8rem]`}
-              onClick={trackNavigation}
-              aria-label={t('navigation.categoryStructure')}
-              to="/categories/structure"
-            >
-              <ListTree
-                className="size-[1.125rem] shrink-0 stroke-[1.8]"
-                aria-hidden="true"
-              />
-              <span>{t('navigation.categoryStructure')}</span>
-            </Link>
-          </li>
-        </ul>
-      </div>
-      <Link
-        activeOptions={{ exact: true }}
-        activeProps={{ className: activeNavLinkClass }}
-        className={navLinkClass}
-        onClick={trackNavigation}
-        aria-label={t('navigation.brands')}
-        title={collapsed ? t('navigation.brands') : undefined}
-        to="/brands"
-        search={{
-          page: 0,
-          size: 20,
-          sortBy: 'createdAt',
-          sortDirection: 'desc',
-        }}
-      >
-        <Tag
-          className="size-[1.125rem] shrink-0 stroke-[1.8]"
-          aria-hidden="true"
-        />
-        <span className={collapsed ? 'hidden' : undefined}>
-          {t('navigation.brands')}
-        </span>
-      </Link>
+          <SlidersHorizontal
+            className="size-[1.125rem] shrink-0 stroke-[1.8]"
+            aria-hidden="true"
+          />
+          <span className={collapsed ? 'hidden' : undefined}>
+            {t('navigation.variantOptions')}
+          </span>
+        </Link>
+      )}
+      {capabilities.data?.categoryRead && (
+        <div
+          className={cn('grid content-start gap-0.5', collapsed && 'relative')}
+        >
+          <button
+            type="button"
+            className={cn(
+              navLinkClass,
+              'justify-start aria-expanded:bg-muted aria-expanded:text-foreground',
+              categoryRoute &&
+                'bg-[color-mix(in_srgb,var(--primary)_7%,var(--card))] text-primary',
+              collapsed && 'justify-center px-2',
+            )}
+            aria-expanded={expanded}
+            aria-controls={listId}
+            aria-label={t('navigation.categories')}
+            title={collapsed ? t('navigation.categories') : undefined}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            <Tags
+              className="size-[1.125rem] shrink-0 stroke-[1.8]"
+              aria-hidden="true"
+            />
+            <span className={cn('flex-1', collapsed && 'hidden')}>
+              {t('navigation.categories')}
+            </span>
+            <ChevronDown
+              className={cn(
+                'size-4 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none',
+                collapsed && 'hidden',
+                expanded && 'rotate-180',
+              )}
+              aria-hidden="true"
+            />
+          </button>
+          <ul
+            id={listId}
+            className={cn(
+              'mt-0.5 ml-5 grid list-none gap-0.5 border-l border-border py-0 pl-2.5',
+              collapsed &&
+                'absolute top-0 left-[calc(100%+0.75rem)] z-30 mt-0 ml-0 w-56 rounded-md border bg-card p-2 shadow-[var(--shadow-overlay)]',
+            )}
+            hidden={!expanded}
+          >
+            <li>
+              <Link
+                activeOptions={{ exact: true }}
+                activeProps={{ className: activeNavLinkClass }}
+                className={`${navLinkClass} min-h-10 gap-2.5 px-2.5 text-[0.8rem]`}
+                onClick={trackNavigation}
+                aria-label={t('navigation.categoryList')}
+                to="/categories"
+              >
+                <List
+                  className="size-[1.125rem] shrink-0 stroke-[1.8]"
+                  aria-hidden="true"
+                />
+                <span>{t('navigation.categoryList')}</span>
+              </Link>
+            </li>
+            {capabilities.data.categoryWrite && (
+              <li>
+                <Link
+                  activeOptions={{ exact: true }}
+                  activeProps={{ className: activeNavLinkClass }}
+                  className={`${navLinkClass} min-h-10 gap-2.5 px-2.5 text-[0.8rem]`}
+                  onClick={trackNavigation}
+                  aria-label={t('navigation.categoryStructure')}
+                  to="/categories/structure"
+                >
+                  <ListTree
+                    className="size-[1.125rem] shrink-0 stroke-[1.8]"
+                    aria-hidden="true"
+                  />
+                  <span>{t('navigation.categoryStructure')}</span>
+                </Link>
+              </li>
+            )}
+          </ul>
+        </div>
+      )}
+      {capabilities.data?.brandRead && (
+        <Link
+          activeOptions={{ exact: true }}
+          activeProps={{ className: activeNavLinkClass }}
+          className={navLinkClass}
+          onClick={trackNavigation}
+          aria-label={t('navigation.brands')}
+          title={collapsed ? t('navigation.brands') : undefined}
+          to="/brands"
+          search={{
+            page: 0,
+            size: 20,
+            sortBy: 'createdAt',
+            sortDirection: 'desc',
+          }}
+        >
+          <Tag
+            className="size-[1.125rem] shrink-0 stroke-[1.8]"
+            aria-hidden="true"
+          />
+          <span className={collapsed ? 'hidden' : undefined}>
+            {t('navigation.brands')}
+          </span>
+        </Link>
+      )}
     </nav>
   )
 }

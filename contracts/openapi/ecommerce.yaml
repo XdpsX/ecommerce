@@ -6,6 +6,16 @@ info:
 servers:
   - url: /api/admin
 paths:
+  /workspaces:
+    servers: [{ url: /api }]
+    get:
+      operationId: getWorkspaceCapabilities
+      description: Requires ecommerce.api. Returns capability flags derived from validated scopes and operation permissions; shop availability means eligible to discover, not ownership.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      responses:
+        '200': { description: Workspace capabilities., content: { application/json: { schema: { $ref: '#/components/schemas/WorkspaceCapabilities' } } } }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
   /admin/shops:
     servers: [{ url: /api }]
     get:
@@ -119,7 +129,20 @@ paths:
         '200': { description: Owned Shop., content: { application/json: { schema: { $ref: '#/components/schemas/Shop' } } } }
         '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
         '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+    put:
+      operationId: updateOwnedShop
+      description: Requires shop:write and current ownership. Owner, currency, status and audit fields remain immutable; updates preserve the aggregate version and do not call Identity or Media.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UpdateShop' } } }
+      responses:
+        '200': { description: Updated canonical owned Shop., content: { application/json: { schema: { $ref: '#/components/schemas/Shop' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
         '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
   /shops/{id}/access:
     servers: [{ url: /api }]
     get:
@@ -623,6 +646,21 @@ components:
           scopes: { ecommerce.api: Ecommerce API access }
   schemas:
     ShopStatus: { type: string, enum: [PENDING, ACTIVE] }
+    WorkspaceCapabilities:
+      type: object
+      required: [platform, categoryRead, categoryWrite, brandRead, brandWrite, variantOptionRead, variantOptionWrite, shopRegistryRead, shopProvision, shopRead, shopWrite]
+      properties:
+        platform: { type: boolean }
+        categoryRead: { type: boolean }
+        categoryWrite: { type: boolean }
+        brandRead: { type: boolean }
+        brandWrite: { type: boolean }
+        variantOptionRead: { type: boolean }
+        variantOptionWrite: { type: boolean }
+        shopRegistryRead: { type: boolean }
+        shopProvision: { type: boolean }
+        shopRead: { type: boolean }
+        shopWrite: { type: boolean }
     CreateShop:
       type: object
       required: [ownerId, name, slug]

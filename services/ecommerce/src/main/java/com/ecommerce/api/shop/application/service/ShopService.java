@@ -56,6 +56,17 @@ public class ShopService {
                 input.expectedVersion());
     }
 
+    public ShopView updateOwned(UUID id, ShopUpdateRequest input, UUID actor) {
+        return shops.updateOwned(
+                id,
+                actor,
+                input.name(),
+                input.slug(),
+                input.description(),
+                input.visibility().name(),
+                input.expectedVersion());
+    }
+
     public ShopView activate(UUID id, ShopActivateRequest input, UUID actor, String token) {
         long expectedVersion = input.expectedVersion();
         ShopView snapshot = shops.find(id);

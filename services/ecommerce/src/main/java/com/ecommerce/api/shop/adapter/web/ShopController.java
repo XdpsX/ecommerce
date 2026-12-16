@@ -92,4 +92,12 @@ public class ShopController {
         shops.checkAccess(id, CurrentActor.id(authentication));
         return ResponseEntity.noContent().build();
     }
+
+    @PutMapping("/api/shops/{id}")
+    ResponseEntity<ShopView> updateOwned(
+            @PathVariable UUID id,
+            @Valid @RequestBody ShopUpdateRequest request,
+            JwtAuthenticationToken authentication) {
+        return ResponseEntity.ok().body(shops.updateOwned(id, request, CurrentActor.id(authentication)));
+    }
 }
