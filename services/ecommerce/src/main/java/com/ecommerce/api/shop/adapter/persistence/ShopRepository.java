@@ -130,7 +130,33 @@ public class ShopRepository {
             String description,
             String visibility,
             long expectedVersion) {
-        var current = lock(id);
+        return updateScoped(id, null, actor, name, slug, description, visibility, expectedVersion);
+    }
+
+    @Transactional
+    public ShopView updateOwned(
+            UUID id,
+            UUID ownerId,
+            String name,
+            String slug,
+            String description,
+            String visibility,
+            long expectedVersion) {
+        return updateScoped(id, ownerId, ownerId, name, slug, description, visibility, expectedVersion);
+    }
+
+    private ShopView updateScoped(
+            UUID id,
+            UUID ownerId,
+            UUID actor,
+            String name,
+            String slug,
+            String description,
+            String visibility,
+            long expectedVersion) {
+        Condition scope = SHOPS.ID.eq(id);
+        if (ownerId != null) scope = scope.and(SHOPS.OWNER_ID.eq(ownerId));
+        var current = lock(scope);
         checkVersion(current, expectedVersion);
         boolean changed = !current.name().equals(name)
                 || !current.slug().equals(slug)
@@ -145,10 +171,10 @@ public class ShopRepository {
                 .set(SHOPS.VERSION, SHOPS.VERSION.plus(1L))
                 .set(SHOPS.UPDATED_AT, DSL.field("CURRENT_TIMESTAMP", OffsetDateTime.class))
                 .set(SHOPS.UPDATED_BY, actor)
-                .where(SHOPS.ID.eq(id).and(SHOPS.VERSION.eq(expectedVersion)))
+                .where(scope.and(SHOPS.VERSION.eq(expectedVersion)))
                 .execute();
         if (updated != 1) throw versionConflict();
-        return find(id);
+        return ownerId == null ? find(id) : findOwned(id, ownerId);
     }
 
     @Transactional
@@ -170,8 +196,12 @@ public class ShopRepository {
     }
 
     private ShopView lock(UUID id) {
+        return lock(SHOPS.ID.eq(id));
+    }
+
+    private ShopView lock(Condition scope) {
         return dsl.selectFrom(SHOPS)
-                .where(SHOPS.ID.eq(id))
+                .where(scope)
                 .forUpdate()
                 .fetchOptional()
                 .map(ShopRepository::view)

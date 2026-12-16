@@ -12,6 +12,49 @@ servers:
 security:
   - sessionCookie: []
 paths:
+  /api/ecommerce/workspaces:
+    get:
+      operationId: getWorkspaceCapabilities
+      responses:
+        '200': { description: Workspace capabilities., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/WorkspaceCapabilities' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops:
+    get:
+      operationId: listOwnedShops
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Owned shops., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ShopPage' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      operationId: getOwnedShop
+      responses:
+        '200': { description: Owned Shop., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/Shop' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    put:
+      operationId: updateOwnedShop
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/UpdateShop' } } }
+      responses:
+        '200': { description: Updated Shop., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/Shop' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/identity/admin/administrators:
     get:
       operationId: listIdentityAdministrators

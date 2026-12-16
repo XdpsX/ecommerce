@@ -141,7 +141,14 @@ public class ResourceServerSecurityConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> {
                     authorizationRules.orderedStream().forEach(rule -> rule.customize(authorize));
-                    authorize.anyRequest().denyAll();
+                    authorize
+                            .requestMatchers(HttpMethod.GET, "/api/workspaces")
+                            .access((authentication, context) ->
+                                    new AuthorizationDecision(authentication.get().getAuthorities().stream()
+                                            .map(GrantedAuthority::getAuthority)
+                                            .anyMatch("SCOPE_ecommerce.api"::equals)))
+                            .anyRequest()
+                            .denyAll();
                 })
                 .exceptionHandling(errors -> errors.authenticationEntryPoint((request, response, exception) ->
                                 problems.writeSecurity(request, response, HttpStatus.UNAUTHORIZED))
@@ -207,7 +214,9 @@ public class ResourceServerSecurityConfiguration {
                 .requestMatchers(HttpMethod.POST, "/api/admin/shops/*/activate")
                 .access(shopDelegationPermission())
                 .requestMatchers(HttpMethod.GET, "/api/shops", "/api/shops/**")
-                .access(ecommercePermission("shop:read"));
+                .access(ecommercePermission("shop:read"))
+                .requestMatchers(HttpMethod.PUT, "/api/shops/*")
+                .access(ecommercePermission("shop:write"));
     }
 
     private AuthorizationManager<RequestAuthorizationContext> ecommercePermission(String permission) {

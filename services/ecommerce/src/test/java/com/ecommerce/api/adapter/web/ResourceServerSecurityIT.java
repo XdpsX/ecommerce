@@ -72,6 +72,38 @@ import com.sun.net.httpserver.HttpServer;
 @Import(SecurityProbeConfiguration.class)
 @Testcontainers
 class ResourceServerSecurityIT {
+    @Test
+    void workspaceCapabilitiesRequireEcommerceScopeAndReflectDelegatedPermissions() throws Exception {
+        mvc.perform(get("/api/workspaces")
+                        .header(
+                                "Authorization",
+                                "Bearer " + token(ISSUER, "ecommerce-api", List.of(), "ecommerce.api")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.platform").value(false))
+                .andExpect(jsonPath("$.shopRead").value(false));
+        mvc.perform(get("/api/workspaces")
+                        .header(
+                                "Authorization",
+                                "Bearer "
+                                        + token(
+                                                ISSUER,
+                                                "ecommerce-api",
+                                                List.of("shop:read", "shop:write"),
+                                                "ecommerce.api")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.platform").value(false))
+                .andExpect(jsonPath("$.shopRead").value(true))
+                .andExpect(jsonPath("$.shopWrite").value(true));
+        mvc.perform(get("/api/workspaces")
+                        .header(
+                                "Authorization",
+                                "Bearer "
+                                        + token(ISSUER, "ecommerce-api", List.of("shop-admin:write"), "ecommerce.api")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.shopProvision").value(false));
+        mvc.perform(get("/api/workspaces")).andExpect(status().isUnauthorized());
+    }
+
     private static final String ISSUER = "https://identity.test";
 
     @Container
@@ -406,6 +438,61 @@ class ResourceServerSecurityIT {
                         .content("{\"expectedVersion\":2}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("SHOP_STATE_CONFLICT"));
+
+        String ownerWrite =
+                "Bearer " + token(ISSUER, "ecommerce-api", List.of("shop:write"), "ecommerce.api", owner.toString());
+        String strangerWrite = "Bearer "
+                + token(
+                        ISSUER,
+                        "ecommerce-api",
+                        List.of("shop:write"),
+                        "ecommerce.api",
+                        UUID.randomUUID().toString());
+        String ownerBody = "{\"name\":\"Owner Shop\",\"slug\":\"" + slug
+                + "\",\"description\":null,\"visibility\":\"PRIVATE\",\"expectedVersion\":2}";
+        mvc.perform(put("/api/shops/{id}", id)
+                        .header("Authorization", ownerRead)
+                        .contentType("application/json")
+                        .content(ownerBody))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/api/shops/{id}", id)
+                        .header("Authorization", strangerWrite)
+                        .contentType("application/json")
+                        .content(ownerBody))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("SHOP_NOT_FOUND"));
+        long callsBeforeUpdate = ownerVerificationRequests.get();
+        ownerResponseMode = "unavailable";
+        mvc.perform(put("/api/shops/{id}", id)
+                        .header("Authorization", ownerWrite)
+                        .contentType("application/json")
+                        .content(ownerBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Owner Shop"))
+                .andExpect(jsonPath("$.version").value(3));
+        mvc.perform(put("/api/shops/{id}", id)
+                        .header("Authorization", ownerWrite)
+                        .contentType("application/json")
+                        .content(ownerBody))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SHOP_VERSION_CONFLICT"));
+        assertThat(ownerVerificationRequests.get()).isEqualTo(callsBeforeUpdate);
+        String currentBody = ownerBody.replace("\"expectedVersion\":2", "\"expectedVersion\":3");
+        mvc.perform(put("/api/shops/{id}", id)
+                        .header("Authorization", ownerWrite)
+                        .contentType("application/json")
+                        .content(currentBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(3))
+                .andExpect(jsonPath("$.ownerId").value(owner.toString()))
+                .andExpect(jsonPath("$.currency").value("VND"))
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+        mvc.perform(put("/api/shops/{id}", id)
+                        .header("Authorization", ownerWrite)
+                        .contentType("application/json")
+                        .content(currentBody.replace(
+                                "\"name\":", "\"ownerId\":\"" + UUID.randomUUID() + "\",\"name\":")))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
