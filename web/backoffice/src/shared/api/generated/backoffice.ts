@@ -49,6 +49,7 @@ import type {
   ListBrandsParams,
   ListCategoriesParams,
   ListIdentityAdministratorsParams,
+  ListOwnedShopsParams,
   ListShopsParams,
   ListVariantOptionsParams,
   LogoutBody,
@@ -79,6 +80,7 @@ import type {
   UploadIntentIds,
   VariantOption,
   VariantOptionPage,
+  WorkspaceCapabilities,
 } from './model'
 
 import { apiClient } from '../client'
@@ -100,6 +102,534 @@ const withQueryKey = <T extends object, K>(
     })
   }
   return result
+}
+
+export const getWorkspaceCapabilities = (
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<WorkspaceCapabilities>(
+    { url: `/api/ecommerce/workspaces`, method: 'GET', signal },
+    options,
+  )
+}
+
+export const getGetWorkspaceCapabilitiesQueryKey = () => {
+  return [`/api/ecommerce/workspaces`] as const
+}
+
+export const getGetWorkspaceCapabilitiesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+      TError,
+      TData
+    >
+  >
+  request?: SecondParameter<typeof apiClient>
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetWorkspaceCapabilitiesQueryKey()
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getWorkspaceCapabilities>>
+  > = ({ signal }) => getWorkspaceCapabilities(requestOptions, signal)
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetWorkspaceCapabilitiesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getWorkspaceCapabilities>>
+>
+export type GetWorkspaceCapabilitiesQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useGetWorkspaceCapabilities<
+  TData = Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+          TError,
+          Awaited<ReturnType<typeof getWorkspaceCapabilities>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetWorkspaceCapabilities<
+  TData = Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+          TError,
+          Awaited<ReturnType<typeof getWorkspaceCapabilities>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetWorkspaceCapabilities<
+  TData = Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetWorkspaceCapabilities<
+  TData = Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetWorkspaceCapabilitiesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+export const listOwnedShops = (
+  params?: ListOwnedShopsParams,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<ShopPage>(
+    { url: `/api/ecommerce/shops`, method: 'GET', params, signal },
+    options,
+  )
+}
+
+export const getListOwnedShopsQueryKey = (params?: ListOwnedShopsParams) => {
+  return [`/api/ecommerce/shops`, ...(params ? [params] : [])] as const
+}
+
+export const getListOwnedShopsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listOwnedShops>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListOwnedShopsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listOwnedShops>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey = queryOptions?.queryKey ?? getListOwnedShopsQueryKey(params)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listOwnedShops>>> = ({
+    signal,
+  }) => listOwnedShops(params, requestOptions, signal)
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listOwnedShops>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListOwnedShopsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listOwnedShops>>
+>
+export type ListOwnedShopsQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useListOwnedShops<
+  TData = Awaited<ReturnType<typeof listOwnedShops>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params: undefined | ListOwnedShopsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listOwnedShops>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listOwnedShops>>,
+          TError,
+          Awaited<ReturnType<typeof listOwnedShops>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListOwnedShops<
+  TData = Awaited<ReturnType<typeof listOwnedShops>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListOwnedShopsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listOwnedShops>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listOwnedShops>>,
+          TError,
+          Awaited<ReturnType<typeof listOwnedShops>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListOwnedShops<
+  TData = Awaited<ReturnType<typeof listOwnedShops>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListOwnedShopsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listOwnedShops>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useListOwnedShops<
+  TData = Awaited<ReturnType<typeof listOwnedShops>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListOwnedShopsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listOwnedShops>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getListOwnedShopsQueryOptions(params, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+export const getOwnedShop = (
+  id: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<Shop>(
+    { url: `/api/ecommerce/shops/${id}`, method: 'GET', signal },
+    options,
+  )
+}
+
+export const getGetOwnedShopQueryKey = (id: string) => {
+  return [`/api/ecommerce/shops/${id}`] as const
+}
+
+export const getGetOwnedShopQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOwnedShop>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOwnedShop>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey = queryOptions?.queryKey ?? getGetOwnedShopQueryKey(id)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getOwnedShop>>> = ({
+    signal,
+  }) => getOwnedShop(id, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getOwnedShop>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetOwnedShopQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getOwnedShop>>
+>
+export type GetOwnedShopQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse
+
+export function useGetOwnedShop<
+  TData = Awaited<ReturnType<typeof getOwnedShop>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOwnedShop>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOwnedShop>>,
+          TError,
+          Awaited<ReturnType<typeof getOwnedShop>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetOwnedShop<
+  TData = Awaited<ReturnType<typeof getOwnedShop>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOwnedShop>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOwnedShop>>,
+          TError,
+          Awaited<ReturnType<typeof getOwnedShop>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetOwnedShop<
+  TData = Awaited<ReturnType<typeof getOwnedShop>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOwnedShop>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetOwnedShop<
+  TData = Awaited<ReturnType<typeof getOwnedShop>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOwnedShop>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetOwnedShopQueryOptions(id, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+export const updateOwnedShop = (
+  id: string,
+  updateShop: UpdateShop,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<Shop>(
+    {
+      url: `/api/ecommerce/shops/${id}`,
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      data: updateShop,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getUpdateOwnedShopMutationKey = () => ['updateOwnedShop'] as const
+
+export const getUpdateOwnedShopMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateOwnedShop>>,
+    TError,
+    UpdateOwnedShopMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateOwnedShop>>,
+  TError,
+  UpdateOwnedShopMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateOwnedShopMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateOwnedShop>>,
+    UpdateOwnedShopMutationVariables
+  > = (props) => {
+    const { id, data } = props ?? {}
+
+    return updateOwnedShop(id, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type UpdateOwnedShopMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateOwnedShop>>
+>
+export type UpdateOwnedShopMutationBody = UpdateShop
+export type UpdateOwnedShopMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type UpdateOwnedShopMutationVariables = { id: string; data: UpdateShop }
+
+export const useUpdateOwnedShop = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateOwnedShop>>,
+      TError,
+      UpdateOwnedShopMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateOwnedShop>>,
+  TError,
+  UpdateOwnedShopMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateOwnedShopMutationOptions(options), queryClient)
 }
 
 /**

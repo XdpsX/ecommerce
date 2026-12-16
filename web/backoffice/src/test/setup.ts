@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { server } from './server'
+import { http, HttpResponse } from 'msw'
 import { afterAll, afterEach, beforeAll } from 'vitest'
 
 // jsdom lacks pointer capture used by draggable toasts and popup controls.
@@ -28,6 +29,41 @@ if (!window.matchMedia) {
   }
 }
 
-beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
-afterEach(() => server.resetHandlers())
+function installDefaultHandlers() {
+  server.use(
+    http.get('*/api/ecommerce/workspaces', () =>
+      HttpResponse.json({
+        platform: true,
+        categoryRead: true,
+        categoryWrite: true,
+        brandRead: true,
+        brandWrite: true,
+        variantOptionRead: true,
+        variantOptionWrite: true,
+        shopRegistryRead: true,
+        shopProvision: false,
+        shopRead: false,
+        shopWrite: false,
+      }),
+    ),
+    http.get('*/api/ecommerce/shops', () =>
+      HttpResponse.json({
+        content: [],
+        totalElements: 0,
+        totalPages: 0,
+        number: 0,
+        size: 20,
+      }),
+    ),
+  )
+}
+
+beforeAll(() => {
+  installDefaultHandlers()
+  server.listen({ onUnhandledFrame: 'error' })
+})
+afterEach(() => {
+  server.resetHandlers()
+  installDefaultHandlers()
+})
 afterAll(() => server.close())

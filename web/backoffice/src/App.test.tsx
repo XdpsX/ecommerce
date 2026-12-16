@@ -96,7 +96,7 @@ describe('Backoffice authentication foundation', () => {
       form?.querySelector<HTMLInputElement>('input[name="_csrf"]')?.value,
     ).toBe('csrf-test')
     expect(
-      screen.getByRole('heading', { name: 'Dashboard' }),
+      await screen.findByRole('heading', { name: 'Dashboard' }),
     ).toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })

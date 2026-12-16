@@ -111,7 +111,11 @@ afterEach(() => {
 async function beginCreate(user: ReturnType<typeof userEvent.setup>) {
   render(<AppProvider initialPath="/platform/shops" />)
   await user.click(await screen.findByRole('link', { name: 'Shops' }))
-  await screen.findByRole('heading', { name: 'Shops', level: 1 })
+  await screen.findByRole(
+    'heading',
+    { name: 'Shops', level: 1 },
+    { timeout: 5000 },
+  )
   await user.click(await screen.findByRole('button', { name: 'Create shop' }))
   await user.click(screen.getByRole('combobox', { name: /Owner account/ }))
   await user.click(await screen.findByRole('option', { name: /Shop Owner/ }))
