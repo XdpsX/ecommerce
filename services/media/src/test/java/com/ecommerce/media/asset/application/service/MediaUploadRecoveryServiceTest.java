@@ -22,7 +22,9 @@ import org.mockito.ArgumentCaptor;
 import com.ecommerce.media.asset.application.model.DirectUploadSettings;
 import com.ecommerce.media.asset.application.port.DirectUploadStorage;
 import com.ecommerce.media.asset.application.port.DirectUploadStorage.DiscoveryPage;
+import com.ecommerce.media.asset.application.port.MediaAssetRepository;
 import com.ecommerce.media.asset.application.port.MediaUploadIntentRepository;
+import com.ecommerce.media.asset.domain.MediaScope;
 import com.ecommerce.media.asset.domain.MediaUploadIntent;
 import com.ecommerce.media.asset.domain.UploadIntentState;
 
@@ -30,6 +32,7 @@ class MediaUploadRecoveryServiceTest {
     private static final Instant NOW = Instant.parse("2026-11-06T00:00:00Z");
 
     private MediaUploadIntentRepository repository;
+    private MediaAssetRepository assets;
     private DirectUploadStorage storage;
     private DirectUploadSettings settings;
     private MediaUploadIntent intent;
@@ -38,13 +41,14 @@ class MediaUploadRecoveryServiceTest {
     @BeforeEach
     void setUp() {
         repository = mock(MediaUploadIntentRepository.class);
+        assets = mock(MediaAssetRepository.class);
         storage = mock(DirectUploadStorage.class);
         settings = directUploadSettings(3);
         intent = intent(NOW);
         when(repository.claimDue(any(), any(), any(), anyInt())).thenReturn(List.of(intent));
         when(repository.reserveProviderCall(any(), anyBoolean(), anyInt(), anyInt()))
                 .thenReturn(true);
-        when(storage.discover(anyString(), anyString(), any(), anyInt()))
+        when(storage.discover(anyString(), anyString(), anyString(), any(), anyInt()))
                 .thenReturn(new DiscoveryPage(List.of(), null));
         when(repository.claimDiscoveredTargets(any(), any(), any(), any(), anyInt()))
                 .thenReturn(List.of());
@@ -55,6 +59,9 @@ class MediaUploadRecoveryServiceTest {
 
     @Test
     void schedulesCompletedEmptySweepAtNormalDiscoveryInterval() {
+        settings = directUploadSettings(6);
+        service = createService(settings);
+
         service.runBatch();
 
         ArgumentCaptor<Instant> nextDue = ArgumentCaptor.forClass(Instant.class);
@@ -63,6 +70,7 @@ class MediaUploadRecoveryServiceTest {
                         org.mockito.ArgumentMatchers.eq(intent.id()),
                         any(),
                         org.mockito.ArgumentMatchers.eq("image"),
+                        org.mockito.ArgumentMatchers.eq("authenticated"),
                         org.mockito.ArgumentMatchers.isNull(),
                         nextDue.capture(),
                         org.mockito.ArgumentMatchers.eq(NOW));
@@ -81,7 +89,8 @@ class MediaUploadRecoveryServiceTest {
                 .saveDiscoveryProgress(
                         org.mockito.ArgumentMatchers.eq(intent.id()),
                         any(),
-                        org.mockito.ArgumentMatchers.eq("raw"),
+                        org.mockito.ArgumentMatchers.eq("image"),
+                        org.mockito.ArgumentMatchers.eq("upload"),
                         org.mockito.ArgumentMatchers.isNull(),
                         nextDue.capture(),
                         org.mockito.ArgumentMatchers.eq(NOW));
@@ -90,7 +99,12 @@ class MediaUploadRecoveryServiceTest {
 
     private MediaUploadRecoveryService createService(DirectUploadSettings settings) {
         return new MediaUploadRecoveryService(
-                repository, mock(MediaUploadIntentService.class), storage, settings, Clock.fixed(NOW, ZoneOffset.UTC));
+                repository,
+                assets,
+                mock(MediaUploadIntentService.class),
+                storage,
+                settings,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static DirectUploadSettings directUploadSettings(int discoveryPagesPerClaim) {
@@ -161,6 +175,10 @@ class MediaUploadRecoveryServiceTest {
                 "image",
                 null,
                 null,
-                0);
+                0,
+                MediaScope.platform(),
+                "image",
+                "authenticated",
+                "authenticated");
     }
 }

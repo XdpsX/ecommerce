@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import com.ecommerce.api.shared.model.PublicMediaImage;
+
 public record CategoryView(
         UUID id,
         UUID parentId,
@@ -21,7 +23,8 @@ public record CategoryView(
         UUID updatedBy,
         long structureRevision,
         boolean effectivelyVisible,
-        List<String> breadcrumb) {
+        List<String> breadcrumb,
+        PublicMediaImage image) {
     public static CategoryView from(
             CategoryData data, long structureRevision, boolean effectivelyVisible, List<String> breadcrumb) {
         return new CategoryView(
@@ -41,6 +44,13 @@ public record CategoryView(
                 data.updatedBy(),
                 structureRevision,
                 effectivelyVisible,
-                breadcrumb);
+                breadcrumb,
+                data.imageUrl() == null
+                        ? null
+                        : new PublicMediaImage(
+                                data.imageAssetId(),
+                                data.imageUrl(),
+                                data.imageThumbnailUrl(),
+                                data.imagePreviewUrl()));
     }
 }

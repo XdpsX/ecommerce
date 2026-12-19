@@ -245,7 +245,7 @@ class PersistenceFoundationIT {
         var otherActor = java.util.UUID.randomUUID();
         var root = categoryService.create(
                 new com.ecommerce.api.category.application.model.CategoryCreateRequest(
-                        "Đồ uống", null, "  ", java.util.UUID.randomUUID(), null, Status.ACTIVE, Visibility.PUBLIC),
+                        "Đồ uống", null, "  ", null, null, Status.ACTIVE, Visibility.PUBLIC),
                 actor);
         var destination = categoryService.create(
                 new com.ecommerce.api.category.application.model.CategoryCreateRequest(

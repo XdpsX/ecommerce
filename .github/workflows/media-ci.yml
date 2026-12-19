@@ -5,6 +5,10 @@ on:
     paths:
       - 'services/media/**'
       - 'services/identity/**'
+      - 'services/ecommerce/**'
+      - 'tooling/jooq-codegen/**'
+      - 'tooling/scripts/codegen-media.ps1'
+      - 'contracts/openapi/ecommerce.yaml'
       - 'contracts/openapi/common/**'
       - 'contracts/openapi/media.yaml'
       - '!services/media/**/*.md'
@@ -14,6 +18,10 @@ on:
     paths:
       - 'services/media/**'
       - 'services/identity/**'
+      - 'services/ecommerce/**'
+      - 'tooling/jooq-codegen/**'
+      - 'tooling/scripts/codegen-media.ps1'
+      - 'contracts/openapi/ecommerce.yaml'
       - 'contracts/openapi/common/**'
       - 'contracts/openapi/media.yaml'
       - '!services/media/**/*.md'
@@ -41,14 +49,35 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-          cache-dependency-path: services/media/pom.xml
-      - name: Verify Maven Wrapper
-        run: chmod +x ./mvnw
+          cache-dependency-path: |
+            services/media/pom.xml
+            services/identity/pom.xml
+            services/ecommerce/pom.xml
+            tooling/jooq-codegen/pom.xml
+      - name: Verify Maven Wrappers
+        working-directory: .
+        run: chmod +x services/media/mvnw services/identity/mvnw services/ecommerce/mvnw
+      - name: Clean Identity output
+        working-directory: .
+        run: services/identity/mvnw -B --no-transfer-progress -f services/identity/pom.xml clean
+      - name: Generate Identity jOOQ sources
+        working-directory: .
+        run: services/identity/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Dit.test=IdentityJooqCodegenIT -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/identity/target/generated-sources/jooq
       - name: Build Identity producer
-        working-directory: services/identity
+        working-directory: .
+        run: services/identity/mvnw -B --no-transfer-progress -f services/identity/pom.xml -DskipTests package
+      - name: Generate and verify Ecommerce fixture
+        working-directory: .
         run: |
-          chmod +x ./mvnw
-          ./mvnw -B --no-transfer-progress -DskipTests package
+          services/ecommerce/mvnw -B -f services/ecommerce/pom.xml clean
+          services/ecommerce/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Dit.test=EcommerceJooqCodegenIT -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/ecommerce/target/generated-sources/jooq
+          services/ecommerce/mvnw -B --no-transfer-progress -f services/ecommerce/pom.xml verify
+          services/ecommerce/mvnw -B --no-transfer-progress -f services/ecommerce/pom.xml -DskipTests package
+      - name: Generate Media jOOQ sources
+        working-directory: .
+        run: |
+          services/media/mvnw -B -f services/media/pom.xml clean
+          services/media/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Dit.test=MediaJooqCodegenIT -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/media/target/generated-sources/jooq
       - name: Build and test (includes Spotless check)
         run: ./mvnw -B --no-transfer-progress verify
       - name: Upload test reports

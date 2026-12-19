@@ -3,6 +3,7 @@ package com.ecommerce.api.brand.application.model;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.ecommerce.api.shared.model.PublicMediaImage;
 import com.ecommerce.api.shared.model.Status;
 import com.ecommerce.api.shared.model.Visibility;
 
@@ -19,7 +20,8 @@ public record BrandView(
         Instant createdAt,
         UUID createdBy,
         Instant updatedAt,
-        UUID updatedBy) {
+        UUID updatedBy,
+        PublicMediaImage logo) {
     public static BrandView from(BrandData data) {
         return new BrandView(
                 data.id(),
@@ -35,6 +37,10 @@ public record BrandView(
                 data.createdAt(),
                 data.createdBy(),
                 data.updatedAt(),
-                data.updatedBy());
+                data.updatedBy(),
+                data.logoUrl() == null
+                        ? null
+                        : new PublicMediaImage(
+                                data.logoAssetId(), data.logoUrl(), data.logoThumbnailUrl(), data.logoPreviewUrl()));
     }
 }

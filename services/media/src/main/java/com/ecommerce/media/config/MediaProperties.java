@@ -7,13 +7,13 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "media")
 public class MediaProperties {
     private String audience = "media-api";
-    private Duration downloadLinkTtl = Duration.ofSeconds(60);
     private Duration providerTimeout = Duration.ofSeconds(30);
     private int maxInputBytes = 5 * 1024 * 1024;
     private int maxOutputBytes = 4 * 1024 * 1024;
     private long maxPixels = 20_000_000;
     private int maxSide = 10_000;
     private int maxConcurrentDecodes = 1;
+    private String ecommerceUri = "http://localhost:8080";
     private final Storage storage = new Storage();
     private final Cleanup cleanup = new Cleanup();
     private final DirectUpload directUpload = new DirectUpload();
@@ -24,14 +24,6 @@ public class MediaProperties {
 
     public void setAudience(String audience) {
         this.audience = audience;
-    }
-
-    public Duration getDownloadLinkTtl() {
-        return downloadLinkTtl;
-    }
-
-    public void setDownloadLinkTtl(Duration value) {
-        this.downloadLinkTtl = value;
     }
 
     public Duration getProviderTimeout() {
@@ -92,6 +84,14 @@ public class MediaProperties {
 
     public DirectUpload getDirectUpload() {
         return directUpload;
+    }
+
+    public String getEcommerceUri() {
+        return ecommerceUri;
+    }
+
+    public void setEcommerceUri(String value) {
+        ecommerceUri = value;
     }
 
     public static class DirectUpload {

@@ -18,6 +18,8 @@ identity:
   management-uri: ${IDENTITY_MANAGEMENT_URI:http://localhost:9000}
 category:
   max-depth: ${CATEGORY_MAX_DEPTH:3}
+media:
+  uri: ${ECOMMERCE_MEDIA_URI:http://localhost:9001}
 
 # MVC DEBUG/TRACE diagnostics can contain rejected values or request bodies.
 logging:

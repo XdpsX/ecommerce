@@ -842,13 +842,14 @@ components:
           then: { required: [logoAssetId], properties: { logoAssetId: { type: string, format: uuid } } }
     Brand:
       type: object
-      required: [id, name, slug, description, logoAssetId, status, visibility, effectivelyVisible, version, createdAt, createdBy, updatedAt, updatedBy]
+      required: [id, name, slug, description, logoAssetId, logo, status, visibility, effectivelyVisible, version, createdAt, createdBy, updatedAt, updatedBy]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         slug: { type: string }
         description: { type: [string, 'null'] }
         logoAssetId: { type: [string, 'null'], format: uuid }
+        logo: { anyOf: [{ $ref: '#/components/schemas/PublicMediaImage' }, { type: 'null' }] }
         status: { $ref: '#/components/schemas/Status' }
         visibility: { $ref: '#/components/schemas/Visibility' }
         effectivelyVisible: { type: boolean, description: True exactly when status is ACTIVE and visibility is PUBLIC. }
@@ -868,6 +869,15 @@ components:
         size: { type: integer }
     Status: { type: string, enum: [ACTIVE, INACTIVE] }
     Visibility: { type: string, enum: [PUBLIC, PRIVATE] }
+    PublicMediaImage:
+      type: object
+      required: [id, url, thumbnailUrl, previewUrl]
+      properties:
+        id: { type: string, format: uuid }
+        url: { type: string, format: uri, pattern: '^https://' }
+        thumbnailUrl: { type: string, format: uri, pattern: '^https://' }
+        previewUrl: { type: string, format: uri, pattern: '^https://' }
+      additionalProperties: false
     CreateCategory:
       type: object
       required: [name]
@@ -895,7 +905,7 @@ components:
         expectedVersion: { type: integer, minimum: 0 }
     Category:
       type: object
-      required: [id, name, slug, status, visibility, displayOrder, version, structureRevision, createdAt, createdBy, updatedAt, updatedBy, effectivelyVisible, breadcrumb]
+      required: [id, name, slug, status, visibility, displayOrder, version, structureRevision, createdAt, createdBy, updatedAt, updatedBy, effectivelyVisible, breadcrumb, image]
       properties:
         id: { type: string, format: uuid }
         parentId: { type: [string, 'null'], format: uuid }
@@ -903,6 +913,7 @@ components:
         slug: { type: string }
         description: { type: [string, 'null'] }
         imageAssetId: { type: [string, 'null'], format: uuid }
+        image: { anyOf: [{ $ref: '#/components/schemas/PublicMediaImage' }, { type: 'null' }] }
         status: { $ref: '#/components/schemas/Status' }
         visibility: { $ref: '#/components/schemas/Visibility' }
         displayOrder: { type: integer }

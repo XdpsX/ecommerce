@@ -273,7 +273,13 @@ class AuthorizationCodeFlowIT {
                         "category:delete",
                         "variant-option:read",
                         "variant-option:write")
-                .doesNotContain("media:read", "media:upload", "media:delete");
+                .doesNotContain(
+                        "media:read",
+                        "media:upload",
+                        "media:delete",
+                        "shop-media:read",
+                        "shop-media:upload",
+                        "shop-media:delete");
         assertThat(accessClaims.getStringClaim("scope")).isEqualTo("ecommerce.api identity.admin openid profile");
 
         SignedJWT idToken = SignedJWT.parse(tokenBody.getString("id_token"));

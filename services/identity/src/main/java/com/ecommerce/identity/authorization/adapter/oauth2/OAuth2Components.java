@@ -23,12 +23,12 @@ public final class OAuth2Components {
             AdministratorDirectory administrators,
             org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService authorizations,
             org.springframework.security.oauth2.server.authorization.token.OAuth2TokenGenerator<?> tokenGenerator,
-            org.springframework.jdbc.core.JdbcTemplate jdbc,
+            org.jooq.DSLContext dsl,
             org.springframework.transaction.PlatformTransactionManager transactionManager) {
         return new AtomicAuthorizationCodeAuthenticationProvider(
                 authorizations,
                 tokenGenerator,
-                jdbc,
+                dsl,
                 administrators,
                 new org.springframework.transaction.support.TransactionTemplate(transactionManager));
     }

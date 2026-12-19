@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.ecommerce.api.category.adapter.http.CategoryMediaClient;
 import com.ecommerce.api.category.adapter.persistence.CategoryJpaRepository;
 import com.ecommerce.api.category.adapter.persistence.CategoryQueryRepository;
 import com.ecommerce.api.category.application.exception.CategoryError;
@@ -46,6 +47,7 @@ import com.ecommerce.api.category.application.model.CategoryView;
 import com.ecommerce.api.category.domain.service.CategorySlugPolicy;
 import com.ecommerce.api.shared.error.BusinessException;
 import com.ecommerce.api.shared.error.CommonError;
+import com.ecommerce.api.shared.model.PublicMediaImage;
 
 import lombok.RequiredArgsConstructor;
 
@@ -56,14 +58,24 @@ public class CategoryService {
     private final CategoryQueryRepository queries;
     private final CategoryLimits limits;
     private final PlatformTransactionManager transactionManager;
+    private final CategoryMediaClient mediaClient;
 
     public CategoryView create(CategoryCreateRequest input, UUID actor) {
+        return create(input, actor, null);
+    }
+
+    public CategoryView create(CategoryCreateRequest input, UUID actor, String bearerToken) {
+        String requestedSlug = input.slug() == null ? CategorySlugPolicy.suggest(input.name()) : input.slug();
+        if (!CategorySlugPolicy.valid(requestedSlug)) throw invalid("slug");
         UUID id = UUID.randomUUID();
+        PublicMediaImage image = input.imageAssetId() == null
+                ? null
+                : mediaClient.requirePlatformReadyImage(input.imageAssetId(), bearerToken);
         for (int attempt = 0; attempt < 3; attempt++) {
             try {
                 TransactionTemplate transaction = new TransactionTemplate(transactionManager);
                 transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-                return transaction.execute(status -> createAttempt(input, actor, id));
+                return transaction.execute(status -> createAttempt(input, actor, id, image));
             } catch (BusinessException exception) {
                 if (exception.error() != CategoryError.CATEGORY_STRUCTURE_CONFLICT || attempt == 2) throw exception;
             }
@@ -71,7 +83,7 @@ public class CategoryService {
         throw structureConflict();
     }
 
-    private CategoryView createAttempt(CategoryCreateRequest input, UUID actor, UUID id) {
+    private CategoryView createAttempt(CategoryCreateRequest input, UUID actor, UUID id, PublicMediaImage image) {
         String name = input.name();
         String slug = input.slug() == null ? CategorySlugPolicy.suggest(name) : input.slug();
         if (!CategorySlugPolicy.valid(slug)) throw invalid("slug");
@@ -85,17 +97,18 @@ public class CategoryService {
         if (!queries.compareAndAdvanceStructureRevision(revision)) throw structureConflict();
         Instant now = now();
         CategoryData saved = categories.saveCategoryAndFlush(CategoryData.create(
-                id,
-                parent,
-                name,
-                slug,
-                input.description(),
-                input.imageAssetId(),
-                input.status().name(),
-                input.visibility().name(),
-                order,
-                now,
-                actor));
+                        id,
+                        parent,
+                        name,
+                        slug,
+                        input.description(),
+                        input.imageAssetId(),
+                        input.status().name(),
+                        input.visibility().name(),
+                        order,
+                        now,
+                        actor)
+                .withImage(image));
         return CategoryView.from(
                 saved, revision + 1, effectiveVisibility(saved.id()), breadcrumb(saved, categories.findAllData()));
     }
@@ -162,8 +175,7 @@ public class CategoryService {
         return new PageImpl<>(eligible.subList(from, to), PageRequest.of(query.page(), query.size()), eligible.size());
     }
 
-    @Transactional
-    public CategoryView update(UUID id, CategoryUpdateRequest input, UUID actor) {
+    public CategoryView update(UUID id, CategoryUpdateRequest input, UUID actor, String bearerToken) {
         CategoryData current = find(id);
         checkVersion(current, input.expectedVersion());
         String name = input.name();
@@ -182,21 +194,49 @@ public class CategoryService {
                 yield null;
             }
         };
-        current = current.update(
-                name,
-                slug,
-                input.description(),
-                imageId,
-                input.status().name(),
-                input.visibility().name(),
-                now(),
-                actor);
-        current = categories.saveCategoryAndFlush(current);
-        return CategoryView.from(
-                current,
-                queries.currentStructureRevision(),
-                effectiveVisibility(current.id()),
-                breadcrumb(current, categories.findAllData()));
+        PublicMediaImage image =
+                input.imageAction() == com.ecommerce.api.category.application.model.CategoryImageAction.SET
+                                && !Objects.equals(imageId, current.imageAssetId())
+                        ? mediaClient.requirePlatformReadyImage(imageId, bearerToken)
+                        : null;
+        String imageUrl = image != null ? image.url() : current.imageUrl();
+        String thumbnailUrl = image != null ? image.thumbnailUrl() : current.imageThumbnailUrl();
+        String previewUrl = image != null ? image.previewUrl() : current.imagePreviewUrl();
+        if (input.imageAction() == com.ecommerce.api.category.application.model.CategoryImageAction.REMOVE) {
+            imageUrl = null;
+            thumbnailUrl = null;
+            previewUrl = null;
+        }
+        final String canonicalUrl = imageUrl;
+        final String canonicalThumbnail = thumbnailUrl;
+        final String canonicalPreview = previewUrl;
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        return transaction.execute(status -> {
+            CategoryData latest = find(id);
+            checkVersion(latest, input.expectedVersion());
+            CategoryData changed = latest.update(
+                    name,
+                    slug,
+                    input.description(),
+                    imageId,
+                    canonicalUrl,
+                    canonicalThumbnail,
+                    canonicalPreview,
+                    input.status().name(),
+                    input.visibility().name(),
+                    now(),
+                    actor);
+            changed = categories.saveCategoryAndFlush(changed);
+            return CategoryView.from(
+                    changed,
+                    queries.currentStructureRevision(),
+                    effectiveVisibility(changed.id()),
+                    breadcrumb(changed, categories.findAllData()));
+        });
+    }
+
+    public CategoryView update(UUID id, CategoryUpdateRequest input, UUID actor) {
+        return update(id, input, actor, null);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

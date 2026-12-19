@@ -34,6 +34,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -42,6 +43,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.ecommerce.api.brand.adapter.http.BrandMediaClient;
 import com.ecommerce.api.brand.adapter.persistence.BrandJpaRepository;
 import com.ecommerce.api.brand.adapter.web.BrandController;
 import com.ecommerce.api.brand.application.model.BrandCreateRequest;
@@ -54,6 +56,7 @@ import com.ecommerce.api.brand.application.service.BrandService;
 import com.ecommerce.api.brand.domain.service.BrandSlugPolicy;
 import com.ecommerce.api.shared.error.BusinessException;
 import com.ecommerce.api.shared.error.GlobalExceptionHandler;
+import com.ecommerce.api.shared.model.PublicMediaImage;
 import com.ecommerce.api.shared.model.Status;
 import com.ecommerce.api.shared.model.Visibility;
 
@@ -72,10 +75,24 @@ class BrandManagementIT {
     @MockitoSpyBean
     BrandJpaRepository jpaRepository;
 
+    @MockitoBean
+    BrandMediaClient mediaClient;
+
     private final MutationBarrier barrier = new MutationBarrier();
 
     @BeforeEach
     void installMutationBarriers() {
+        org.mockito.Mockito.when(mediaClient.requirePlatformReadyImage(
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.<String>nullable(String.class)))
+                .thenAnswer(invocation -> {
+                    UUID id = invocation.getArgument(0);
+                    return new PublicMediaImage(
+                            id,
+                            "https://res.cloudinary.com/test/image/upload/brands/" + id + ".png",
+                            "https://res.cloudinary.com/test/image/upload/c_limit,h_96,w_96/brands/" + id + ".png",
+                            "https://res.cloudinary.com/test/image/upload/c_limit,h_480,w_480/brands/" + id + ".png");
+                });
         doAnswer(invocation -> {
                     barrier.beforeSave();
                     return invocation.callRealMethod();

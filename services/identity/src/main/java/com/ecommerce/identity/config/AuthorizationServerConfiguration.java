@@ -113,10 +113,10 @@ public class AuthorizationServerConfiguration {
             AdministratorDirectory administrators,
             OAuth2AuthorizationService authorizations,
             OAuth2TokenGenerator<?> tokenGenerator,
-            JdbcTemplate jdbc,
+            org.jooq.DSLContext dsl,
             PlatformTransactionManager transactionManager) {
         return OAuth2Components.authorizationCodeProvider(
-                administrators, authorizations, tokenGenerator, jdbc, transactionManager);
+                administrators, authorizations, tokenGenerator, dsl, transactionManager);
     }
 
     @Bean

@@ -53,7 +53,10 @@ public class BrandQueryRepository {
                         BRANDS.CREATED_AT,
                         BRANDS.CREATED_BY,
                         BRANDS.UPDATED_AT,
-                        BRANDS.UPDATED_BY)
+                        BRANDS.UPDATED_BY,
+                        BRANDS.LOGO_URL,
+                        BRANDS.LOGO_THUMBNAIL_URL,
+                        BRANDS.LOGO_PREVIEW_URL)
                 .from(BRANDS)
                 .where(where)
                 .orderBy(ordered, BRANDS.ID.asc())
@@ -71,7 +74,10 @@ public class BrandQueryRepository {
                         row.get(BRANDS.CREATED_AT).toInstant(),
                         row.get(BRANDS.CREATED_BY),
                         row.get(BRANDS.UPDATED_AT).toInstant(),
-                        row.get(BRANDS.UPDATED_BY)));
+                        row.get(BRANDS.UPDATED_BY),
+                        row.get(BRANDS.LOGO_URL),
+                        row.get(BRANDS.LOGO_THUMBNAIL_URL),
+                        row.get(BRANDS.LOGO_PREVIEW_URL)));
         return new PageImpl<>(content, pageable, total);
     }
 

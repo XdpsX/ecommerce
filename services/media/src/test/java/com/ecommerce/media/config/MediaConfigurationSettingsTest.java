@@ -14,7 +14,6 @@ class MediaConfigurationSettingsTest {
         properties.setMaxOutputBytes(2_345_678);
         properties.setMaxPixels(7_654_321);
         properties.setMaxSide(4_321);
-        properties.setDownloadLinkTtl(Duration.ofSeconds(73));
         properties.getCleanup().setAbandonAfter(Duration.ofMinutes(17));
         properties.getCleanup().setBatchSize(6);
         properties.getCleanup().setLeaseDuration(Duration.ofMinutes(4));
@@ -58,7 +57,6 @@ class MediaConfigurationSettingsTest {
         assertThat(image.maxOutputBytes()).isEqualTo(2_345_678);
         assertThat(image.maxPixels()).isEqualTo(7_654_321);
         assertThat(image.maxSide()).isEqualTo(4_321);
-        assertThat(lifecycle.downloadLinkTtl()).isEqualTo(Duration.ofSeconds(73));
         assertThat(lifecycle.abandonAfter()).isEqualTo(Duration.ofMinutes(17));
         assertThat(lifecycle.cleanupBatchSize()).isEqualTo(6);
         assertThat(lifecycle.cleanupLeaseDuration()).isEqualTo(Duration.ofMinutes(4));

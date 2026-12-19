@@ -12,8 +12,10 @@ import org.junit.jupiter.api.Test;
 
 import com.ecommerce.media.asset.application.model.DirectUploadSettings;
 import com.ecommerce.media.asset.application.model.ImagePolicy;
+import com.ecommerce.media.asset.application.model.PublicMediaDeliverySettings;
 import com.ecommerce.media.asset.application.model.TrustedProviderInspection;
 import com.ecommerce.media.asset.application.model.UploadIntentOutcome.ErrorCode;
+import com.ecommerce.media.asset.domain.MediaScope;
 import com.ecommerce.media.asset.domain.MediaUploadIntent;
 import com.ecommerce.media.asset.domain.UploadIntentState;
 
@@ -47,12 +49,14 @@ class MediaUploadIntentPolicyTest {
             200,
             Duration.ofHours(24));
     private final ImagePolicy imagePolicy = new ImagePolicy(5_242_880, 4_194_304, 20_000_000, 10_000);
+    private final PublicMediaDeliverySettings deliverySettings = new PublicMediaDeliverySettings("test-cloud");
     private final MediaUploadIntentService service = new MediaUploadIntentService(
             null,
             null,
             null,
             settings,
             imagePolicy,
+            deliverySettings,
             Clock.fixed(Instant.parse("2026-11-06T00:00:00Z"), ZoneOffset.UTC));
 
     @Test
@@ -164,6 +168,10 @@ class MediaUploadIntentPolicyTest {
                 "image",
                 null,
                 null,
-                0);
+                0,
+                MediaScope.platform(),
+                "image",
+                "authenticated",
+                "authenticated");
     }
 }

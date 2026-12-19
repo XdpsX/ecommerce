@@ -168,13 +168,16 @@ class IdentityMigrationIT {
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM roles", Integer.class))
                 .isEqualTo(2);
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM permissions", Integer.class))
-                .isEqualTo(19);
+                .isEqualTo(22);
         assertThat(jdbcTemplate.queryForList(
                         "SELECT r.code || ':' || p.code FROM role_permissions rp "
                                 + "JOIN roles r ON r.id = rp.role_id JOIN permissions p ON p.id = rp.permission_id "
                                 + "WHERE p.code LIKE 'shop-%' OR p.code LIKE 'shop:%' ORDER BY 1",
                         String.class))
                 .containsExactly(
+                        "SHOP_OWNER:shop-media:delete",
+                        "SHOP_OWNER:shop-media:read",
+                        "SHOP_OWNER:shop-media:upload",
                         "SHOP_OWNER:shop:read",
                         "SHOP_OWNER:shop:write",
                         "SUPER_ADMIN:shop-admin:read",
@@ -183,7 +186,7 @@ class IdentityMigrationIT {
                         "SELECT COUNT(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id "
                                 + "WHERE p.audience = 'media-api'",
                         Integer.class))
-                .isEqualTo(3);
+                .isEqualTo(6);
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id "
                                 + "WHERE p.audience = 'ecommerce-api' AND p.code LIKE 'category:%'",

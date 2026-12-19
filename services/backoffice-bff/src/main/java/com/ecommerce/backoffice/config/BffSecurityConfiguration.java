@@ -147,7 +147,7 @@ public class BffSecurityConfiguration {
                         .pathMatchers(
                                 "/bff/session",
                                 "/api/ecommerce/**",
-                                "/api/media/admin/media/**",
+                                "/api/media/**",
                                 "/api/identity/admin/administrators/**")
                         .authenticated()
                         .anyExchange()

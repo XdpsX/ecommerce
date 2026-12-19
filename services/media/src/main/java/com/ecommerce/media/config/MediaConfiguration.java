@@ -11,6 +11,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import com.ecommerce.media.asset.application.model.DirectUploadSettings;
 import com.ecommerce.media.asset.application.model.ImagePolicy;
 import com.ecommerce.media.asset.application.model.MediaLifecycleSettings;
+import com.ecommerce.media.asset.application.model.PublicMediaDeliverySettings;
 
 @Configuration
 @EnableConfigurationProperties(MediaProperties.class)
@@ -42,11 +43,13 @@ public class MediaConfiguration {
     MediaLifecycleSettings mediaLifecycleSettings(MediaProperties properties) {
         MediaProperties.Cleanup cleanup = properties.getCleanup();
         return new MediaLifecycleSettings(
-                properties.getDownloadLinkTtl(),
-                cleanup.getAbandonAfter(),
-                cleanup.getBatchSize(),
-                cleanup.getLeaseDuration(),
-                cleanup.getRetryCap());
+                cleanup.getAbandonAfter(), cleanup.getBatchSize(), cleanup.getLeaseDuration(), cleanup.getRetryCap());
+    }
+
+    @Bean
+    PublicMediaDeliverySettings publicMediaDeliverySettings(MediaProperties properties) {
+        return new PublicMediaDeliverySettings(
+                properties.getStorage().getCloudinary().getCloudName());
     }
 
     @Bean
@@ -86,10 +89,7 @@ public class MediaConfiguration {
     org.springframework.boot.ApplicationRunner validateMediaOperationalSettings(MediaProperties properties) {
         return args -> {
             MediaProperties.DirectUpload direct = properties.getDirectUpload();
-            if (properties.getDownloadLinkTtl().isZero()
-                    || properties.getDownloadLinkTtl().isNegative()
-                    || properties.getDownloadLinkTtl().compareTo(java.time.Duration.ofHours(1)) > 0
-                    || properties.getProviderTimeout().isZero()
+            if (properties.getProviderTimeout().isZero()
                     || properties.getProviderTimeout().isNegative()
                     || properties.getMaxInputBytes() < 1
                     || properties.getMaxOutputBytes() < 1

@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import com.ecommerce.media.asset.domain.MediaAsset;
+import com.ecommerce.media.asset.domain.MediaScope;
 
 public record MediaAssetView(
         UUID id,
@@ -14,8 +15,11 @@ public record MediaAssetView(
         int height,
         UUID uploadedBy,
         Instant createdAt,
-        Instant uploadedAt) {
-    public static MediaAssetView from(MediaAsset asset) {
+        Instant uploadedAt,
+        MediaScope.Type scope,
+        UUID shopId,
+        PublicMediaImage image) {
+    public static MediaAssetView from(MediaAsset asset, PublicMediaImage image) {
         return new MediaAssetView(
                 asset.id(),
                 asset.status().name(),
@@ -25,6 +29,9 @@ public record MediaAssetView(
                 asset.height(),
                 asset.uploaderAdministratorId(),
                 asset.createdAt(),
-                asset.uploadedAt());
+                asset.uploadedAt(),
+                asset.scope().type(),
+                asset.scope().shopId(),
+                image);
     }
 }

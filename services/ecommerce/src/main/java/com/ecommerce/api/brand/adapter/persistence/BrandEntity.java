@@ -30,6 +30,15 @@ public class BrandEntity {
     @Column(name = "logo_asset_id")
     UUID logoAssetId;
 
+    @Column(name = "logo_url")
+    String logoUrl;
+
+    @Column(name = "logo_thumbnail_url")
+    String logoThumbnailUrl;
+
+    @Column(name = "logo_preview_url")
+    String logoPreviewUrl;
+
     @Column(nullable = false, length = 16)
     String status;
 
@@ -61,6 +70,9 @@ public class BrandEntity {
         entity.slug = value.slug();
         entity.description = value.description();
         entity.logoAssetId = value.logoAssetId();
+        entity.logoUrl = value.logoUrl();
+        entity.logoThumbnailUrl = value.logoThumbnailUrl();
+        entity.logoPreviewUrl = value.logoPreviewUrl();
         entity.status = value.status();
         entity.visibility = value.visibility();
         entity.createdAt = value.updatedAt();
@@ -75,6 +87,9 @@ public class BrandEntity {
                 || !slug.equals(value.slug())
                 || !java.util.Objects.equals(description, value.description())
                 || !java.util.Objects.equals(logoAssetId, value.logoAssetId())
+                || !java.util.Objects.equals(logoUrl, value.logoUrl())
+                || !java.util.Objects.equals(logoThumbnailUrl, value.logoThumbnailUrl())
+                || !java.util.Objects.equals(logoPreviewUrl, value.logoPreviewUrl())
                 || !status.equals(value.status())
                 || !visibility.equals(value.visibility());
         if (!changed) return false;
@@ -82,6 +97,9 @@ public class BrandEntity {
         slug = value.slug();
         description = value.description();
         logoAssetId = value.logoAssetId();
+        logoUrl = value.logoUrl();
+        logoThumbnailUrl = value.logoThumbnailUrl();
+        logoPreviewUrl = value.logoPreviewUrl();
         status = value.status();
         visibility = value.visibility();
         updatedAt = value.updatedAt();
@@ -102,6 +120,9 @@ public class BrandEntity {
                 createdAt,
                 createdBy,
                 updatedAt,
-                updatedBy);
+                updatedBy,
+                logoUrl,
+                logoThumbnailUrl,
+                logoPreviewUrl);
     }
 }

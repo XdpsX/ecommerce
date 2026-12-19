@@ -2,7 +2,7 @@ package com.ecommerce.identity.authorization.adapter.oauth2;
 
 import java.util.List;
 
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.jooq.DSLContext;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
@@ -16,18 +16,18 @@ import com.ecommerce.identity.admin.application.service.AdministratorDirectory;
 
 final class AtomicAuthorizationCodeAuthenticationProvider implements AuthenticationProvider {
     private final OAuth2AuthorizationCodeAuthenticationProvider delegate;
-    private final JdbcTemplate jdbc;
+    private final DSLContext dsl;
     private final AdministratorDirectory administrators;
     private final TransactionTemplate transactions;
 
     AtomicAuthorizationCodeAuthenticationProvider(
             OAuth2AuthorizationService authorizations,
             OAuth2TokenGenerator<?> tokenGenerator,
-            JdbcTemplate jdbc,
+            DSLContext dsl,
             AdministratorDirectory administrators,
             TransactionTemplate transactions) {
         this.delegate = new OAuth2AuthorizationCodeAuthenticationProvider(authorizations, tokenGenerator);
-        this.jdbc = jdbc;
+        this.dsl = dsl;
         this.administrators = administrators;
         this.transactions = transactions;
     }
@@ -55,22 +55,20 @@ final class AtomicAuthorizationCodeAuthenticationProvider implements Authenticat
     }
 
     private void lockAuthorizationCode(String code) {
-        List<AuthorizationReference> references = jdbc.query(
-                "SELECT id, principal_name FROM oauth2_authorization WHERE authorization_code_value = ?",
-                (rs, row) -> new AuthorizationReference(rs.getString("id"), rs.getString("principal_name")),
-                code);
+        List<AuthorizationReference> references = dsl.fetch(
+                        "SELECT id, principal_name FROM oauth2_authorization WHERE authorization_code_value = ?", code)
+                .map(row -> new AuthorizationReference(
+                        row.get("id", String.class), row.get("principal_name", String.class)));
         if (references.isEmpty()) {
             return;
         }
         AuthorizationReference authorization = references.getFirst();
         administrators.lockByUsername(authorization.principalName());
-        jdbc.query(
+        dsl.fetch(
                 "SELECT family_id FROM refresh_token_families WHERE authorization_id = ? FOR UPDATE",
-                (rs, row) -> rs.getObject("family_id"),
                 authorization.id());
-        jdbc.query(
+        dsl.fetch(
                 "SELECT id FROM oauth2_authorization WHERE id = ? AND authorization_code_value = ? FOR UPDATE",
-                (rs, row) -> rs.getString("id"),
                 authorization.id(),
                 code);
     }
