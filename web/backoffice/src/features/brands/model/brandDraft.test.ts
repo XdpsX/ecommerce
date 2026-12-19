@@ -17,6 +17,7 @@ const brand: Brand = {
   slug: 'acme',
   description: 'Old',
   logoAssetId: '11234567-89ab-4cde-8fab-0123456789ab',
+  logo: null,
   status: 'INACTIVE',
   visibility: 'PUBLIC',
   effectivelyVisible: false,

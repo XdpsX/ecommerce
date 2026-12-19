@@ -1,36 +1,65 @@
 import {
   completeMediaUploadIntents,
-  createMediaDownloadLink,
+  completeShopMediaUploadIntents,
   createMediaUploadIntents,
+  createShopMediaUploadIntents,
   getMediaUploadIntentStatuses,
+  getShopMediaUploadIntentStatuses,
+  uploadMediaCompatibility,
 } from '@/shared/api/generated/backoffice'
 import type {
   CreateUploadIntentBatch,
+  CreateUploadIntentBatchResult,
+  MediaAsset,
+  PublicMediaImage,
   UploadIntentBatchResult,
   UploadIntentInstruction,
 } from '@/shared/api/generated/model'
 
+export type MediaScope = { kind: 'PLATFORM' } | { kind: 'SHOP'; shopId: string }
+
+export const platformMediaScope: MediaScope = { kind: 'PLATFORM' }
+
 export const mediaApi = {
-  createIntents: (body: CreateUploadIntentBatch, signal?: AbortSignal) =>
-    createMediaUploadIntents(body, undefined, signal),
-  complete: (intentIds: string[], signal?: AbortSignal) =>
-    completeMediaUploadIntents({ intentIds }, undefined, signal),
-  status: (
+  createIntents: (
+    scope: MediaScope,
+    body: CreateUploadIntentBatch,
+    signal?: AbortSignal,
+  ): Promise<CreateUploadIntentBatchResult> =>
+    scope.kind === 'SHOP'
+      ? createShopMediaUploadIntents(scope.shopId, body, undefined, signal)
+      : createMediaUploadIntents(body, undefined, signal),
+  complete: (
+    scope: MediaScope,
     intentIds: string[],
     signal?: AbortSignal,
   ): Promise<UploadIntentBatchResult> =>
-    getMediaUploadIntentStatuses({ intentIds }, undefined, signal),
-  downloadLink: (
-    id: string,
+    scope.kind === 'SHOP'
+      ? completeShopMediaUploadIntents(
+          scope.shopId,
+          { intentIds },
+          undefined,
+          signal,
+        )
+      : completeMediaUploadIntents({ intentIds }, undefined, signal),
+  status: (
+    scope: MediaScope,
+    intentIds: string[],
     signal?: AbortSignal,
-    variant?: 'CATEGORY_THUMBNAIL' | 'CATEGORY_PREVIEW',
-  ) =>
-    createMediaDownloadLink(
-      id,
-      variant ? { variant } : undefined,
-      undefined,
-      signal,
-    ),
+  ): Promise<UploadIntentBatchResult> =>
+    scope.kind === 'SHOP'
+      ? getShopMediaUploadIntentStatuses(
+          scope.shopId,
+          { intentIds },
+          undefined,
+          signal,
+        )
+      : getMediaUploadIntentStatuses({ intentIds }, undefined, signal),
+  uploadCompatibility: (
+    file: File,
+    signal?: AbortSignal,
+  ): Promise<MediaAsset> =>
+    uploadMediaCompatibility({ file }, undefined, signal),
 }
 
-export type { UploadIntentInstruction }
+export type { PublicMediaImage, UploadIntentInstruction }

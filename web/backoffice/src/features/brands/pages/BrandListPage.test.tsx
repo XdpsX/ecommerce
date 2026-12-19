@@ -42,6 +42,7 @@ const brand: Brand = {
   slug: 'acme',
   description: null,
   logoAssetId: null,
+  logo: null,
   status: 'ACTIVE',
   visibility: 'PUBLIC',
   effectivelyVisible: true,

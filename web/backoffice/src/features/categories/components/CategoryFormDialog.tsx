@@ -501,7 +501,10 @@ export function CategoryFormDialog({
                 <CategoryImageField
                   key={imageWorkflowGeneration}
                   {...(baseCategory
-                    ? { savedAssetId: baseCategory.imageAssetId }
+                    ? {
+                        savedAssetId: baseCategory.imageAssetId,
+                        savedImage: baseCategory.image,
+                      }
                     : {})}
                   action={draft.imageAction}
                   {...(draft.imageAssetId

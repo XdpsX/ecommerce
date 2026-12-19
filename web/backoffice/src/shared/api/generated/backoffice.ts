@@ -31,7 +31,6 @@ import type {
   CategoryPage,
   CreateBrand,
   CreateCategory,
-  CreateMediaDownloadLinkParams,
   CreateShop,
   CreateUploadIntentBatch,
   CreateUploadIntentBatchResult,
@@ -40,7 +39,6 @@ import type {
   CsrfInvalidResponse,
   DeleteBrandParams,
   DeleteCategoryParams,
-  DownloadLink,
   FindCategoryParentCandidatesParams,
   ForbiddenOrCsrfInvalidResponse,
   ForbiddenResponse,
@@ -54,6 +52,7 @@ import type {
   ListVariantOptionsParams,
   LogoutBody,
   LogoutCallbackParams,
+  MediaAsset,
   MoveCategoryBody,
   ParentCandidatePage,
   Problem,
@@ -78,6 +77,7 @@ import type {
   UpdateVariantValue,
   UploadIntentBatchResult,
   UploadIntentIds,
+  UploadMediaCompatibilityBody,
   VariantOption,
   VariantOptionPage,
   WorkspaceCapabilities,
@@ -5341,47 +5341,50 @@ export const useGetMediaUploadIntentStatuses = <
 }
 
 /**
- * Unsafe session request for a current or proposed Category image or Brand logo. Optional variant is a server-owned bounded profile; no asset lookup. BFF adds CSRF.
+ * Explicit Platform-only compatibility upload. BFF adds CSRF and relays media.api; Media canonicalizes and verifies the image before returning READY metadata.
  */
-export const createMediaDownloadLink = (
-  id: string,
-  params?: CreateMediaDownloadLinkParams,
+export const uploadMediaCompatibility = (
+  uploadMediaCompatibilityBody: UploadMediaCompatibilityBody,
   options?: SecondParameter<typeof apiClient>,
   signal?: AbortSignal,
 ) => {
-  return apiClient<DownloadLink>(
+  const formData = new FormData()
+  formData.append(`file`, uploadMediaCompatibilityBody.file)
+
+  return apiClient<MediaAsset>(
     {
-      url: `/api/media/admin/media/${id}/download-link`,
+      url: `/api/media/admin/media`,
       method: 'POST',
-      params,
+      headers: { 'Content-Type': 'multipart/form-data' },
+      data: formData,
       signal,
     },
     options,
   )
 }
 
-export const getCreateMediaDownloadLinkMutationKey = () =>
-  ['createMediaDownloadLink'] as const
+export const getUploadMediaCompatibilityMutationKey = () =>
+  ['uploadMediaCompatibility'] as const
 
-export const getCreateMediaDownloadLinkMutationOptions = <
+export const getUploadMediaCompatibilityMutationOptions = <
   TError =
-    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof createMediaDownloadLink>>,
+    Awaited<ReturnType<typeof uploadMediaCompatibility>>,
     TError,
-    CreateMediaDownloadLinkMutationVariables,
+    UploadMediaCompatibilityMutationVariables,
     TContext
   >
   request?: SecondParameter<typeof apiClient>
 }): UseMutationOptions<
-  Awaited<ReturnType<typeof createMediaDownloadLink>>,
+  Awaited<ReturnType<typeof uploadMediaCompatibility>>,
   TError,
-  CreateMediaDownloadLinkMutationVariables,
+  UploadMediaCompatibilityMutationVariables,
   TContext
 > => {
-  const mutationKey = getCreateMediaDownloadLinkMutationKey()
+  const mutationKey = getUploadMediaCompatibilityMutationKey()
   const { mutation: mutationOptions, request: requestOptions } = options
     ? options.mutation &&
       'mutationKey' in options.mutation &&
@@ -5391,51 +5394,860 @@ export const getCreateMediaDownloadLinkMutationOptions = <
     : { mutation: { mutationKey }, request: undefined }
 
   const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof createMediaDownloadLink>>,
-    CreateMediaDownloadLinkMutationVariables
+    Awaited<ReturnType<typeof uploadMediaCompatibility>>,
+    UploadMediaCompatibilityMutationVariables
   > = (props) => {
-    const { id, params } = props ?? {}
+    const { data } = props ?? {}
 
-    return createMediaDownloadLink(id, params, requestOptions)
+    return uploadMediaCompatibility(data, requestOptions)
   }
 
   return { mutationFn, ...mutationOptions }
 }
 
-export type CreateMediaDownloadLinkMutationResult = NonNullable<
-  Awaited<ReturnType<typeof createMediaDownloadLink>>
+export type UploadMediaCompatibilityMutationResult = NonNullable<
+  Awaited<ReturnType<typeof uploadMediaCompatibility>>
 >
-
-export type CreateMediaDownloadLinkMutationError =
-  UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse
-export type CreateMediaDownloadLinkMutationVariables = {
-  id: string
-  params?: CreateMediaDownloadLinkParams
+export type UploadMediaCompatibilityMutationBody = UploadMediaCompatibilityBody
+export type UploadMediaCompatibilityMutationError =
+  Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+export type UploadMediaCompatibilityMutationVariables = {
+  data: UploadMediaCompatibilityBody
 }
 
-export const useCreateMediaDownloadLink = <
+export const useUploadMediaCompatibility = <
   TError =
-    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
   TContext = unknown,
 >(
   options?: {
     mutation?: UseMutationOptions<
-      Awaited<ReturnType<typeof createMediaDownloadLink>>,
+      Awaited<ReturnType<typeof uploadMediaCompatibility>>,
       TError,
-      CreateMediaDownloadLinkMutationVariables,
+      UploadMediaCompatibilityMutationVariables,
       TContext
     >
     request?: SecondParameter<typeof apiClient>
   },
   queryClient?: QueryClient,
 ): UseMutationResult<
-  Awaited<ReturnType<typeof createMediaDownloadLink>>,
+  Awaited<ReturnType<typeof uploadMediaCompatibility>>,
   TError,
-  CreateMediaDownloadLinkMutationVariables,
+  UploadMediaCompatibilityMutationVariables,
   TContext
 > => {
   return useMutation(
-    getCreateMediaDownloadLinkMutationOptions(options),
+    getUploadMediaCompatibilityMutationOptions(options),
     queryClient,
   )
+}
+
+/**
+ * Protected Platform management metadata; business image reads use saved public URLs instead.
+ */
+export const getPlatformMediaMetadata = (
+  id: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<MediaAsset>(
+    { url: `/api/media/admin/media/${id}`, method: 'GET', signal },
+    options,
+  )
+}
+
+export const getGetPlatformMediaMetadataQueryKey = (id: string) => {
+  return [`/api/media/admin/media/${id}`] as const
+}
+
+export const getGetPlatformMediaMetadataQueryOptions = <
+  TData = Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetPlatformMediaMetadataQueryKey(id)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getPlatformMediaMetadata>>
+  > = ({ signal }) => getPlatformMediaMetadata(id, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPlatformMediaMetadataQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getPlatformMediaMetadata>>
+>
+export type GetPlatformMediaMetadataQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem
+
+export function useGetPlatformMediaMetadata<
+  TData = Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+>(
+  id: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+          TError,
+          Awaited<ReturnType<typeof getPlatformMediaMetadata>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetPlatformMediaMetadata<
+  TData = Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+          TError,
+          Awaited<ReturnType<typeof getPlatformMediaMetadata>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetPlatformMediaMetadata<
+  TData = Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetPlatformMediaMetadata<
+  TData = Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetPlatformMediaMetadataQueryOptions(id, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Protected Platform cleanup operation; exposed without a Media library UI.
+ */
+export const deletePlatformMedia = (
+  id: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<void>(
+    { url: `/api/media/admin/media/${id}`, method: 'DELETE', signal },
+    options,
+  )
+}
+
+export const getDeletePlatformMediaMutationKey = () =>
+  ['deletePlatformMedia'] as const
+
+export const getDeletePlatformMediaMutationOptions = <
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deletePlatformMedia>>,
+    TError,
+    DeletePlatformMediaMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deletePlatformMedia>>,
+  TError,
+  DeletePlatformMediaMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeletePlatformMediaMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deletePlatformMedia>>,
+    DeletePlatformMediaMutationVariables
+  > = (props) => {
+    const { id } = props ?? {}
+
+    return deletePlatformMedia(id, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type DeletePlatformMediaMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deletePlatformMedia>>
+>
+
+export type DeletePlatformMediaMutationError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem
+export type DeletePlatformMediaMutationVariables = { id: string }
+
+export const useDeletePlatformMedia = <
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deletePlatformMedia>>,
+      TError,
+      DeletePlatformMediaMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deletePlatformMedia>>,
+  TError,
+  DeletePlatformMediaMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getDeletePlatformMediaMutationOptions(options),
+    queryClient,
+  )
+}
+
+/**
+ * Unsafe session request; Media verifies current Shop access and returns signed instructions. Browser bytes go directly to the provider.
+ */
+export const createShopMediaUploadIntents = (
+  shopId: string,
+  createUploadIntentBatch: CreateUploadIntentBatch,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<CreateUploadIntentBatchResult>(
+    {
+      url: `/api/media/shops/${shopId}/media/upload-intents`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: createUploadIntentBatch,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getCreateShopMediaUploadIntentsMutationKey = () =>
+  ['createShopMediaUploadIntents'] as const
+
+export const getCreateShopMediaUploadIntentsMutationOptions = <
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createShopMediaUploadIntents>>,
+    TError,
+    CreateShopMediaUploadIntentsMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createShopMediaUploadIntents>>,
+  TError,
+  CreateShopMediaUploadIntentsMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateShopMediaUploadIntentsMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createShopMediaUploadIntents>>,
+    CreateShopMediaUploadIntentsMutationVariables
+  > = (props) => {
+    const { shopId, data } = props ?? {}
+
+    return createShopMediaUploadIntents(shopId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type CreateShopMediaUploadIntentsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createShopMediaUploadIntents>>
+>
+export type CreateShopMediaUploadIntentsMutationBody = CreateUploadIntentBatch
+export type CreateShopMediaUploadIntentsMutationError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse
+export type CreateShopMediaUploadIntentsMutationVariables = {
+  shopId: string
+  data: CreateUploadIntentBatch
+}
+
+export const useCreateShopMediaUploadIntents = <
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createShopMediaUploadIntents>>,
+      TError,
+      CreateShopMediaUploadIntentsMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof createShopMediaUploadIntents>>,
+  TError,
+  CreateShopMediaUploadIntentsMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getCreateShopMediaUploadIntentsMutationOptions(options),
+    queryClient,
+  )
+}
+
+/**
+ * Unsafe session request; Media completes only current creator and Shop-scoped intents.
+ */
+export const completeShopMediaUploadIntents = (
+  shopId: string,
+  uploadIntentIds: UploadIntentIds,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<UploadIntentBatchResult>(
+    {
+      url: `/api/media/shops/${shopId}/media/upload-intents/complete`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: uploadIntentIds,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getCompleteShopMediaUploadIntentsMutationKey = () =>
+  ['completeShopMediaUploadIntents'] as const
+
+export const getCompleteShopMediaUploadIntentsMutationOptions = <
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof completeShopMediaUploadIntents>>,
+    TError,
+    CompleteShopMediaUploadIntentsMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof completeShopMediaUploadIntents>>,
+  TError,
+  CompleteShopMediaUploadIntentsMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCompleteShopMediaUploadIntentsMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof completeShopMediaUploadIntents>>,
+    CompleteShopMediaUploadIntentsMutationVariables
+  > = (props) => {
+    const { shopId, data } = props ?? {}
+
+    return completeShopMediaUploadIntents(shopId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type CompleteShopMediaUploadIntentsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof completeShopMediaUploadIntents>>
+>
+export type CompleteShopMediaUploadIntentsMutationBody = UploadIntentIds
+export type CompleteShopMediaUploadIntentsMutationError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse
+export type CompleteShopMediaUploadIntentsMutationVariables = {
+  shopId: string
+  data: UploadIntentIds
+}
+
+export const useCompleteShopMediaUploadIntents = <
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof completeShopMediaUploadIntents>>,
+      TError,
+      CompleteShopMediaUploadIntentsMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof completeShopMediaUploadIntents>>,
+  TError,
+  CompleteShopMediaUploadIntentsMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getCompleteShopMediaUploadIntentsMutationOptions(options),
+    queryClient,
+  )
+}
+
+/**
+ * Unsafe session request; Media reads only current creator and Shop-scoped intents.
+ */
+export const getShopMediaUploadIntentStatuses = (
+  shopId: string,
+  uploadIntentIds: UploadIntentIds,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<UploadIntentBatchResult>(
+    {
+      url: `/api/media/shops/${shopId}/media/upload-intents/status`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: uploadIntentIds,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getGetShopMediaUploadIntentStatusesMutationKey = () =>
+  ['getShopMediaUploadIntentStatuses'] as const
+
+export const getGetShopMediaUploadIntentStatusesMutationOptions = <
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof getShopMediaUploadIntentStatuses>>,
+    TError,
+    GetShopMediaUploadIntentStatusesMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof getShopMediaUploadIntentStatuses>>,
+  TError,
+  GetShopMediaUploadIntentStatusesMutationVariables,
+  TContext
+> => {
+  const mutationKey = getGetShopMediaUploadIntentStatusesMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof getShopMediaUploadIntentStatuses>>,
+    GetShopMediaUploadIntentStatusesMutationVariables
+  > = (props) => {
+    const { shopId, data } = props ?? {}
+
+    return getShopMediaUploadIntentStatuses(shopId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type GetShopMediaUploadIntentStatusesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof getShopMediaUploadIntentStatuses>>
+>
+export type GetShopMediaUploadIntentStatusesMutationBody = UploadIntentIds
+export type GetShopMediaUploadIntentStatusesMutationError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse
+export type GetShopMediaUploadIntentStatusesMutationVariables = {
+  shopId: string
+  data: UploadIntentIds
+}
+
+export const useGetShopMediaUploadIntentStatuses = <
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof getShopMediaUploadIntentStatuses>>,
+      TError,
+      GetShopMediaUploadIntentStatusesMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof getShopMediaUploadIntentStatuses>>,
+  TError,
+  GetShopMediaUploadIntentStatusesMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getGetShopMediaUploadIntentStatusesMutationOptions(options),
+    queryClient,
+  )
+}
+
+export const getShopMediaMetadata = (
+  shopId: string,
+  id: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<MediaAsset>(
+    { url: `/api/media/shops/${shopId}/media/${id}`, method: 'GET', signal },
+    options,
+  )
+}
+
+export const getGetShopMediaMetadataQueryKey = (shopId: string, id: string) => {
+  return [`/api/media/shops/${shopId}/media/${id}`] as const
+}
+
+export const getGetShopMediaMetadataQueryOptions = <
+  TData = Awaited<ReturnType<typeof getShopMediaMetadata>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+>(
+  shopId: string,
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getShopMediaMetadata>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetShopMediaMetadataQueryKey(shopId, id)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getShopMediaMetadata>>
+  > = ({ signal }) => getShopMediaMetadata(shopId, id, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      shopId !== null &&
+      shopId !== undefined &&
+      id !== null &&
+      id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getShopMediaMetadata>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetShopMediaMetadataQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getShopMediaMetadata>>
+>
+export type GetShopMediaMetadataQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem
+
+export function useGetShopMediaMetadata<
+  TData = Awaited<ReturnType<typeof getShopMediaMetadata>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+>(
+  shopId: string,
+  id: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getShopMediaMetadata>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getShopMediaMetadata>>,
+          TError,
+          Awaited<ReturnType<typeof getShopMediaMetadata>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetShopMediaMetadata<
+  TData = Awaited<ReturnType<typeof getShopMediaMetadata>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+>(
+  shopId: string,
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getShopMediaMetadata>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getShopMediaMetadata>>,
+          TError,
+          Awaited<ReturnType<typeof getShopMediaMetadata>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetShopMediaMetadata<
+  TData = Awaited<ReturnType<typeof getShopMediaMetadata>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+>(
+  shopId: string,
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getShopMediaMetadata>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetShopMediaMetadata<
+  TData = Awaited<ReturnType<typeof getShopMediaMetadata>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+>(
+  shopId: string,
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getShopMediaMetadata>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetShopMediaMetadataQueryOptions(shopId, id, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+export const deleteShopMedia = (
+  shopId: string,
+  id: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<void>(
+    { url: `/api/media/shops/${shopId}/media/${id}`, method: 'DELETE', signal },
+    options,
+  )
+}
+
+export const getDeleteShopMediaMutationKey = () => ['deleteShopMedia'] as const
+
+export const getDeleteShopMediaMutationOptions = <
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteShopMedia>>,
+    TError,
+    DeleteShopMediaMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteShopMedia>>,
+  TError,
+  DeleteShopMediaMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteShopMediaMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteShopMedia>>,
+    DeleteShopMediaMutationVariables
+  > = (props) => {
+    const { shopId, id } = props ?? {}
+
+    return deleteShopMedia(shopId, id, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type DeleteShopMediaMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteShopMedia>>
+>
+
+export type DeleteShopMediaMutationError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem
+export type DeleteShopMediaMutationVariables = { shopId: string; id: string }
+
+export const useDeleteShopMedia = <
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteShopMedia>>,
+      TError,
+      DeleteShopMediaMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteShopMedia>>,
+  TError,
+  DeleteShopMediaMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeleteShopMediaMutationOptions(options), queryClient)
 }

@@ -31,6 +31,15 @@ const categoryId = '11111111-1111-4111-8111-111111111111'
 const mediaId = '22222222-2222-4222-8222-222222222222'
 const latestMediaId = '33333333-3333-4333-8333-333333333333'
 
+function publicImage(id: string) {
+  return {
+    id,
+    url: `https://res.cloudinary.com/demo/image/upload/${id}.png`,
+    thumbnailUrl: `https://res.cloudinary.com/demo/image/upload/c_limit,h_96,w_96/${id}.png`,
+    previewUrl: `https://res.cloudinary.com/demo/image/upload/c_limit,h_480,w_480/${id}.png`,
+  }
+}
+
 function treeNode(
   id: string,
   name: string,
@@ -45,6 +54,7 @@ function treeNode(
       slug: name.toLowerCase().replaceAll(' ', '-'),
       description: null,
       imageAssetId: null,
+      image: null,
       status: 'INACTIVE',
       visibility: 'PRIVATE',
       displayOrder: 0,
@@ -545,12 +555,6 @@ describe('CategoryFormDialog', () => {
     const onSaved = vi.fn()
     let updateBody: Record<string, unknown> | undefined
     server.use(
-      http.post(`*/api/media/admin/media/${mediaId}/download-link`, () =>
-        HttpResponse.json({
-          url: 'https://res.cloudinary.com/example/private/image.png',
-          expiresAt: '2099-01-01T00:00:00Z',
-        }),
-      ),
       http.put(
         `*/api/ecommerce/admin/categories/${categoryId}`,
         async ({ request }) => {
@@ -569,6 +573,7 @@ describe('CategoryFormDialog', () => {
           slug: 'audio',
           description: null,
           imageAssetId: mediaId,
+          image: publicImage(mediaId),
           status: 'ACTIVE',
           visibility: 'PUBLIC',
           displayOrder: 0,
@@ -591,7 +596,7 @@ describe('CategoryFormDialog', () => {
       await screen.findByRole('img', { name: 'Current category image' }),
     ).toHaveAttribute(
       'src',
-      'https://res.cloudinary.com/example/private/image.png',
+      'https://res.cloudinary.com/demo/image/upload/c_limit,h_480,w_480/22222222-2222-4222-8222-222222222222.png',
     )
     await user.type(
       screen.getByRole('textbox', { name: 'Description' }),
@@ -613,12 +618,6 @@ describe('CategoryFormDialog', () => {
     const onSaved = vi.fn()
     let updateBody: Record<string, unknown> | undefined
     server.use(
-      http.post(`*/api/media/admin/media/${mediaId}/download-link`, () =>
-        HttpResponse.json({
-          url: 'https://res.cloudinary.com/example/v4.png',
-          expiresAt: '2099-01-01T00:00:00Z',
-        }),
-      ),
       http.put(
         `*/api/ecommerce/admin/categories/${categoryId}`,
         async ({ request }) => {
@@ -645,7 +644,8 @@ describe('CategoryFormDialog', () => {
           name: 'Audio v4',
           slug: 'audio-v4',
           description: null,
-          imageAssetId: mediaId,
+          imageAssetId: latestMediaId,
+          image: publicImage(latestMediaId),
           status: 'ACTIVE',
           visibility: 'PUBLIC',
           displayOrder: 0,
@@ -669,6 +669,7 @@ describe('CategoryFormDialog', () => {
           slug: 'audio',
           description: null,
           imageAssetId: null,
+          image: null,
           status: 'ACTIVE',
           visibility: 'PUBLIC',
           displayOrder: 0,
@@ -705,7 +706,10 @@ describe('CategoryFormDialog', () => {
     expect(screen.getByText('latest-admin')).toBeInTheDocument()
     expect(
       await screen.findByRole('img', { name: 'Current category image' }),
-    ).toHaveAttribute('src', 'https://res.cloudinary.com/example/v4.png')
+    ).toHaveAttribute(
+      'src',
+      'https://res.cloudinary.com/demo/image/upload/c_limit,h_480,w_480/33333333-3333-4333-8333-333333333333.png',
+    )
     await user.type(
       screen.getByRole('textbox', { name: 'Description' }),
       'Reviewed',
@@ -725,12 +729,6 @@ describe('CategoryFormDialog', () => {
     let updateBody: Record<string, unknown> | undefined
     let deleteRequests = 0
     server.use(
-      http.post('*/api/media/admin/media/:id/download-link', ({ params }) =>
-        HttpResponse.json({
-          url: `https://res.cloudinary.com/example/${String(params.id)}.png`,
-          expiresAt: '2099-01-01T00:00:00Z',
-        }),
-      ),
       http.post(
         '*/api/media/admin/media/upload-intents',
         async ({ request }) => {
@@ -796,6 +794,7 @@ describe('CategoryFormDialog', () => {
           slug: 'audio-v4',
           description: null,
           imageAssetId: latestMediaId,
+          image: publicImage(latestMediaId),
           status: 'ACTIVE',
           visibility: 'PUBLIC',
           displayOrder: 0,
@@ -824,6 +823,7 @@ describe('CategoryFormDialog', () => {
           slug: 'audio',
           description: null,
           imageAssetId: mediaId,
+          image: publicImage(mediaId),
           status: 'ACTIVE',
           visibility: 'PUBLIC',
           displayOrder: 0,
@@ -858,10 +858,7 @@ describe('CategoryFormDialog', () => {
     )
     expect(
       await screen.findByRole('img', { name: 'Current category image' }),
-    ).toHaveAttribute(
-      'src',
-      `https://res.cloudinary.com/example/${latestMediaId}.png`,
-    )
+    ).toHaveAttribute('src', publicImage(latestMediaId).previewUrl)
 
     finishInspection(
       HttpResponse.json({
@@ -1105,6 +1102,7 @@ describe('CategoryFormDialog', () => {
           slug: 'audio',
           description: null,
           imageAssetId: null,
+          image: null,
           status: 'ACTIVE',
           visibility: 'PUBLIC',
           displayOrder: 0,

@@ -1,16 +1,17 @@
 import { MediaImageThumbnail } from '@/features/media'
+import type { PublicMediaImage } from '@/shared/api/generated/model'
 import { useTranslation } from 'react-i18next'
 
 export function CategoryImageThumbnail({
-  assetId,
+  image,
 }: {
-  assetId?: string | null | undefined
+  image?: PublicMediaImage | null | undefined
 }) {
   const { t } = useTranslation('categories')
 
   return (
     <MediaImageThumbnail
-      assetId={assetId}
+      image={image}
       label={t('image.thumbnail')}
       alt={t('image.thumbnailAlt')}
       unavailable={t('image.unavailable')}

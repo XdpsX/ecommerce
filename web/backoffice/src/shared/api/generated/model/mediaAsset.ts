@@ -6,6 +6,8 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { MediaAssetMediaType } from './mediaAssetMediaType'
+import type { MediaAssetScope } from './mediaAssetScope'
+import type { PublicMediaImageBb78b09 } from './publicMediaImageBb78b09'
 
 export interface MediaAsset {
   id: string
@@ -29,4 +31,8 @@ export interface MediaAsset {
   uploadedBy: string
   createdAt: string
   uploadedAt?: string
+  scope: MediaAssetScope
+  /** @nullable */
+  shopId: string | null
+  image: PublicMediaImageBb78b09 | null
 }

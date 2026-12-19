@@ -20,6 +20,14 @@ const brand: Brand = {
   slug: 'acme',
   description: 'D0',
   logoAssetId: '33333333-3333-4333-8333-333333333333',
+  logo: {
+    id: '33333333-3333-4333-8333-333333333333',
+    url: 'https://res.cloudinary.com/demo/image/upload/logo.svg',
+    thumbnailUrl:
+      'https://res.cloudinary.com/demo/image/upload/c_limit,h_96,w_96/logo.svg',
+    previewUrl:
+      'https://res.cloudinary.com/demo/image/upload/c_limit,h_480,w_480/logo.svg',
+  },
   status: 'INACTIVE',
   visibility: 'PUBLIC',
   effectivelyVisible: false,
@@ -47,12 +55,6 @@ beforeEach(async () => {
   server.use(
     http.get('*/bff/csrf', () =>
       HttpResponse.json({ token: 'csrf-test', headerName: 'X-CSRF-TOKEN' }),
-    ),
-    http.post('*/api/media/admin/media/:id/download-link', () =>
-      HttpResponse.json({
-        url: 'https://media.test/current-logo',
-        expiresAt: '2099-01-01T00:00:00Z',
-      }),
     ),
   )
 })
@@ -300,14 +302,6 @@ describe('BrandFormDialog', () => {
       http.get(`*/api/ecommerce/admin/brands/${brand.id}`, () =>
         HttpResponse.json(latest),
       ),
-      http.post(
-        `*/api/media/admin/media/${brand.logoAssetId}/download-link`,
-        () =>
-          HttpResponse.json({
-            url: 'https://media.test/current-logo',
-            expiresAt: '2099-01-01T00:00:00Z',
-          }),
-      ),
     )
     renderWithRouter(
       <BrandFormDialog brand={brand} onClose={vi.fn()} onSaved={vi.fn()} />,
@@ -368,6 +362,12 @@ describe('BrandFormDialog', () => {
       ...brand,
       description: 'Latest logo',
       logoAssetId: '44444444-4444-4444-8444-444444444444',
+      logo: {
+        ...brand.logo!,
+        id: '44444444-4444-4444-8444-444444444444',
+        previewUrl:
+          'https://res.cloudinary.com/demo/image/upload/c_limit,h_480,w_480/latest.svg',
+      },
       version: 2,
       updatedAt: '2026-02-02T00:00:00Z',
     }
@@ -422,7 +422,7 @@ describe('BrandFormDialog', () => {
     await waitFor(() =>
       expect(
         screen.getByRole('img', { name: 'Current brand logo' }),
-      ).toHaveAttribute('src', 'https://media.test/current-logo'),
+      ).toHaveAttribute('src', latest.logo!.previewUrl),
     )
     await user.click(
       screen.getByRole('button', { name: 'Discard draft and load latest' }),
