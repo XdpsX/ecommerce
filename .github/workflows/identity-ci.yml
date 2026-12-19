@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'services/identity/**'
+      - 'tooling/jooq-codegen/**'
+      - 'tooling/scripts/codegen-identity.ps1'
       - 'contracts/openapi/identity.yaml'
       - 'contracts/openapi/common/**'
       - '!services/identity/**/*.md'
@@ -12,6 +14,8 @@ on:
     branches: ['develop', 'main', 'phase/**']
     paths:
       - 'services/identity/**'
+      - 'tooling/jooq-codegen/**'
+      - 'tooling/scripts/codegen-identity.ps1'
       - 'contracts/openapi/identity.yaml'
       - 'contracts/openapi/common/**'
       - '!services/identity/**/*.md'
@@ -39,9 +43,16 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-          cache-dependency-path: services/identity/pom.xml
+          cache-dependency-path: |
+            services/identity/pom.xml
+            tooling/jooq-codegen/pom.xml
       - name: Verify Maven Wrapper
         run: chmod +x ./mvnw
+      - name: Clean and generate Identity jOOQ sources
+        working-directory: .
+        run: |
+          services/identity/mvnw -B -f services/identity/pom.xml clean
+          services/identity/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Dit.test=IdentityJooqCodegenIT -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/identity/target/generated-sources/jooq
       - name: Build and test (includes Spotless check)
         run: ./mvnw -B --no-transfer-progress verify
       - name: Upload test reports

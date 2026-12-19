@@ -19,6 +19,7 @@ function node(
     slug: id,
     description: null,
     imageAssetId: null,
+    image: null,
     status: 'ACTIVE',
     visibility: 'PUBLIC',
     displayOrder,

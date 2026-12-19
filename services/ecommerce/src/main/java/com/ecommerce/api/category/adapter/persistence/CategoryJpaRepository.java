@@ -33,6 +33,9 @@ public interface CategoryJpaRepository extends JpaRepository<CategoryEntity, UUI
                     data.status(),
                     data.visibility(),
                     data.displayOrder(),
+                    data.imageUrl(),
+                    data.imageThumbnailUrl(),
+                    data.imagePreviewUrl(),
                     data.updatedAt(),
                     data.updatedBy());
         } else {
@@ -44,6 +47,9 @@ public interface CategoryJpaRepository extends JpaRepository<CategoryEntity, UUI
                     data.slug(),
                     data.description(),
                     data.imageAssetId(),
+                    data.imageUrl(),
+                    data.imageThumbnailUrl(),
+                    data.imagePreviewUrl(),
                     data.status(),
                     data.visibility(),
                     data.updatedAt(),

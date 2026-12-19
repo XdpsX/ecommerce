@@ -26,6 +26,7 @@ const category = (
   status: 'ACTIVE',
   visibility: 'PUBLIC',
   imageAssetId: null,
+  image: null,
   displayOrder,
   version: 1,
   structureRevision: 2,

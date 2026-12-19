@@ -16,9 +16,10 @@ public interface DirectUploadStorage {
 
     SignedUpload sign(DirectUploadPolicy policy);
 
-    TrustedProviderInspection inspect(String publicId, Duration timeout);
+    TrustedProviderInspection inspect(String publicId, String resourceType, String deliveryType, Duration timeout);
 
-    DiscoveryPage discover(String publicIdPrefix, String resourceType, String nextCursor, int pageSize);
+    DiscoveryPage discover(
+            String publicIdPrefix, String resourceType, String deliveryType, String nextCursor, int pageSize);
 
     void delete(DiscoveredObject object);
 

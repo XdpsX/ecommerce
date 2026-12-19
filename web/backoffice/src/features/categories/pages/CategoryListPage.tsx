@@ -271,7 +271,7 @@ export function CategoryListPage() {
       header: <span className="sr-only">{t('image.title')}</span>,
       cell: (category) => (
         <>
-          <CategoryImageThumbnail assetId={category.imageAssetId} />
+          <CategoryImageThumbnail image={category.image} />
         </>
       ),
     },

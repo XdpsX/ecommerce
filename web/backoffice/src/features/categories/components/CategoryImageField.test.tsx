@@ -1,7 +1,7 @@
 import { CategoryImageField } from './CategoryImageField'
 import i18n from '@/app/i18n'
 import { server } from '@/test/server'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -27,6 +27,14 @@ vi.mock('@/features/media/hooks/useDirectUpload', () => ({
 }))
 
 const savedId = '22222222-2222-4222-8222-222222222222'
+const savedImage = {
+  id: savedId,
+  url: 'https://res.cloudinary.com/demo/image/upload/category.svg',
+  thumbnailUrl:
+    'https://res.cloudinary.com/demo/image/upload/c_limit,h_96,w_96/category.svg',
+  previewUrl:
+    'https://res.cloudinary.com/demo/image/upload/c_limit,h_480,w_480/category.svg',
+}
 
 afterEach(() => {
   cleanup()
@@ -69,17 +77,10 @@ describe('Category image field', () => {
 
   it('cancels an in-flight replacement when Remove is chosen', async () => {
     const onRemove = vi.fn()
-    server.use(
-      http.post(`*/api/media/admin/media/${savedId}/download-link`, () =>
-        HttpResponse.json({
-          url: 'https://res.cloudinary.com/example/image.png',
-          expiresAt: '2099-01-01T00:00:00Z',
-        }),
-      ),
-    )
     render(
       <CategoryImageField
         savedAssetId={savedId}
+        savedImage={savedImage}
         action="KEEP"
         onSet={vi.fn()}
         onRemove={onRemove}
@@ -111,52 +112,25 @@ describe('Category image field', () => {
     view.unmount()
   })
 
-  it('shows the placeholder after a signed image URL fails while retaining the saved reference', async () => {
+  it('shows a placeholder after the public image fails while retaining the saved reference', () => {
     const onRemove = vi.fn()
     const onKeep = vi.fn()
-    let requests = 0
-    server.use(
-      http.post(`*/api/media/admin/media/${savedId}/download-link`, () => {
-        requests++
-
-        return HttpResponse.json({
-          url: `https://res.cloudinary.com/example/image-${requests}.png`,
-          expiresAt: '2099-01-01T00:00:00Z',
-        })
-      }),
-    )
     render(
       <CategoryImageField
         savedAssetId={savedId}
+        savedImage={savedImage}
         action="KEEP"
         onSet={vi.fn()}
         onRemove={onRemove}
         onKeep={onKeep}
       />,
     )
-    const image = await screen.findByRole('img', {
+    const image = screen.getByRole('img', {
       name: 'Current category image',
     })
     expect(image).toHaveClass('object-cover')
-    image.dispatchEvent(new Event('error'))
-
-    await waitFor(() =>
-      expect(
-        screen.getByRole('img', { name: 'Current category image' }),
-      ).toHaveAttribute(
-        'src',
-        'https://res.cloudinary.com/example/image-2.png',
-      ),
-    )
-    const refreshedImage = screen.getByRole('img', {
-      name: 'Current category image',
-    })
-    refreshedImage.dispatchEvent(new Event('error'))
-
-    await waitFor(() =>
-      expect(screen.getByText('Image preview unavailable')).toBeInTheDocument(),
-    )
-    expect(requests).toBe(2)
+    fireEvent.error(image)
+    expect(screen.getByText('Image preview unavailable')).toBeInTheDocument()
     expect(onRemove).not.toHaveBeenCalled()
     expect(onKeep).not.toHaveBeenCalled()
     expect(
@@ -180,22 +154,11 @@ describe('Category image field', () => {
     expect(uploadState.resume).toHaveBeenCalledOnce()
   })
 
-  it('does not reuse an expired preview link and refreshes only after an explicit action', async () => {
-    let requests = 0
-    server.use(
-      http.post(`*/api/media/admin/media/${savedId}/download-link`, () => {
-        requests++
-
-        return HttpResponse.json({
-          url: `https://res.cloudinary.com/example/image-${requests}.png`,
-          expiresAt:
-            requests === 1 ? '2020-01-01T00:00:00Z' : '2099-01-01T00:00:00Z',
-        })
-      }),
-    )
+  it('uses the saved public preview without requesting Media metadata', () => {
     render(
       <CategoryImageField
         savedAssetId={savedId}
+        savedImage={savedImage}
         action="KEEP"
         onSet={vi.fn()}
         onRemove={vi.fn()}
@@ -203,10 +166,8 @@ describe('Category image field', () => {
       />,
     )
 
-    await screen.findByRole('button', { name: 'Refresh preview' })
-    expect(requests).toBe(1)
-    screen.getByRole('button', { name: 'Refresh preview' }).click()
-    await screen.findByRole('img', { name: 'Current category image' })
-    expect(requests).toBe(2)
+    expect(
+      screen.getByRole('img', { name: 'Current category image' }),
+    ).toHaveAttribute('src', savedImage.previewUrl)
   })
 })

@@ -1,10 +1,8 @@
 package com.ecommerce.media.contract;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.nio.file.Path;
-import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -26,17 +24,10 @@ class MediaOpenApiContractTest {
         assertThat(api).isNotNull();
         assertThat(api.getPaths().containsKey("/media")).isTrue();
         assertThat(api.getPaths().containsKey("/media/{id}")).isTrue();
-        assertThat(api.getPaths().containsKey("/media/{id}/download-link")).isTrue();
-        assertEquals(
-                List.of("CATEGORY_THUMBNAIL", "CATEGORY_PREVIEW"),
-                api.getPaths().get("/media/{id}/download-link").getPost().getParameters().stream()
-                        .filter(parameter -> parameter.getName().equals("variant"))
-                        .findFirst()
-                        .orElseThrow()
-                        .getSchema()
-                        .getEnum());
+        assertThat(api.getPaths().get("/media/{id}").getGet()).isNotNull();
         assertThat(api.getComponents().getSchemas().containsKey("MediaAsset")).isTrue();
-        assertThat(api.getComponents().getSchemas().containsKey("DownloadLink")).isTrue();
+        assertThat(api.getComponents().getSchemas().containsKey("PublicMediaImage"))
+                .isTrue();
 
         var collectionResponses = api.getPaths().get("/media").getPost().getResponses();
         assertThat(collectionResponses.containsKey("201")).isTrue();

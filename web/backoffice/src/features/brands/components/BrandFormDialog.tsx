@@ -442,8 +442,6 @@ export function BrandFormDialog({
     placeholder: t('logo.placeholder'),
     noPreview: t('logo.noPreview'),
     unavailable: t('logo.unavailable'),
-    retryPreview: t('logo.retryPreview'),
-    loadingPreview: t('logo.loadingPreview'),
     chooseFile: t('logo.chooseFile'),
     upload: t('logo.upload'),
     replace: t('logo.replace'),
@@ -451,6 +449,9 @@ export function BrandFormDialog({
     keepCurrent: t('logo.keepCurrent'),
     cancelUpload: t('logo.cancelUpload'),
     unavailableForUpload: t('logo.unavailableForUpload'),
+    compatibility: t('logo.compatibility'),
+    direct: t('logo.direct'),
+    compatibilityUnavailable: t('logo.compatibilityUnavailable'),
     clearFailedUpload: t('logo.clearFailedUpload'),
     phases: {
       preparing: t('logo.preparing'),
@@ -880,6 +881,7 @@ export function BrandFormDialog({
             fit="contain"
             disabled={pending || (Boolean(recovery) && !canEditConflict)}
             savedAssetId={displayedBrand?.logoAssetId}
+            savedImage={displayedBrand?.logo}
             action={draft.logoAction}
             selectedAssetId={draft.logoAssetId}
             onWorkflowChange={updateUpload}

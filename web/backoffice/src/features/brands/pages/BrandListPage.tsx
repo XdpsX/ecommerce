@@ -155,7 +155,7 @@ export function BrandListPage() {
         <>
           <MediaImageThumbnail
             fit="contain"
-            assetId={brand.logoAssetId}
+            image={brand.logo}
             label={t('logo.thumbnail')}
             alt={t('logo.thumbnailAlt')}
             unavailable={t('logo.unavailable')}

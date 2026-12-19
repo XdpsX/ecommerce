@@ -47,7 +47,7 @@ The phase sequence is a **dependency order**, not a commitment that all work mus
 **Candidate scope**
 
 - **Identity:** retain implemented OIDC, accounts/entitlements, secure bootstrap, token claims and protected APIs. References inform design rather than mandate migration.
-- **Media:** retain private Cloudinary upload/metadata, direct-upload verification/recovery and independent file lifecycle. Shop scope belongs to P2.5; provider release gates remain applicable.
+- **Media:** retain protected Cloudinary metadata, scoped upload/verification/recovery, public catalog delivery snapshots and independent file lifecycle. Issue #49 implements Shop scope; provider and data-cutover release gates remain applicable.
 - **Ecommerce:** set module conventions, persistence/migration approach, error/validation conventions, security integration, and the initial API contract strategy.
 - **Backoffice:** build layout/navigation, login/logout, protected routes, API client and error handling, foundational UI components, and a basic admin landing page.
 - **Infrastructure/integration:** provide a reproducible local environment and service configuration; decide cross-service communication, contracts, and data ownership for the initial flows.

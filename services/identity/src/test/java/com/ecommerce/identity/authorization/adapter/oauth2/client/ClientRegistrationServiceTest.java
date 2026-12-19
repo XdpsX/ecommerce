@@ -11,14 +11,13 @@ import static org.mockito.Mockito.when;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
@@ -36,7 +35,7 @@ class ClientRegistrationServiceTest {
     RegisteredClientRepository clientRepository;
 
     @Mock
-    JdbcTemplate jdbc;
+    DSLContext dsl;
 
     @Mock
     AdministratorDirectory administrators;
@@ -51,7 +50,7 @@ class ClientRegistrationServiceTest {
         properties.getClient().setRedirectUris(Set.of("https://backoffice.example.com/oauth/callback"));
         properties.getClient().setPostLogoutRedirectUris(Set.of("https://backoffice.example.com/logout/callback"));
         service = new ClientRegistrationService(
-                clientRepository, new BCryptPasswordEncoder(4), properties, jdbc, administrators);
+                clientRepository, new BCryptPasswordEncoder(4), properties, dsl, administrators);
         savedClient = new AtomicReference<>();
     }
 
@@ -132,17 +131,15 @@ class ClientRegistrationServiceTest {
                 .scope("openid")
                 .scope("ecommerce.api")
                 .build();
-        when(jdbc.query(
-                        org.mockito.ArgumentMatchers.anyString(),
-                        org.mockito.ArgumentMatchers.<ResultSetExtractor<String>>any(),
-                        org.mockito.ArgumentMatchers.eq("selected-client")))
+        when(dsl.fetchValue(
+                        org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq("selected-client")))
                 .thenReturn("registered-id");
         when(clientRepository.findByClientId("selected-client")).thenReturn(existing);
 
         assertThat(service.addMediaScope("selected-client")).isTrue();
 
-        verify(jdbc)
-                .update(
+        verify(dsl)
+                .execute(
                         "UPDATE oauth2_registered_client SET scopes = ? WHERE id = ?",
                         "ecommerce.api,media.api,openid",
                         "registered-id");
@@ -160,17 +157,15 @@ class ClientRegistrationServiceTest {
                 .postLogoutRedirectUri("https://client.example.com/other")
                 .scope("openid")
                 .build();
-        when(jdbc.query(
-                        org.mockito.ArgumentMatchers.anyString(),
-                        org.mockito.ArgumentMatchers.<ResultSetExtractor<String>>any(),
-                        org.mockito.ArgumentMatchers.eq("selected-client")))
+        when(dsl.fetchValue(
+                        org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq("selected-client")))
                 .thenReturn("registered-id");
         when(clientRepository.findByClientId("selected-client")).thenReturn(existing);
 
         assertThat(service.addBffPostLogoutUri("selected-client")).isTrue();
 
-        verify(jdbc)
-                .update(
+        verify(dsl)
+                .execute(
                         "UPDATE oauth2_registered_client SET post_logout_redirect_uris = ? WHERE id = ?",
                         "http://localhost:3000/bff/logout/callback,https://client.example.com/other",
                         "registered-id");
@@ -185,8 +180,8 @@ class ClientRegistrationServiceTest {
 
         assertThat(service.register(CLIENT_SECRET.toCharArray())).isTrue();
 
-        org.mockito.Mockito.verify(jdbc)
-                .update(
+        org.mockito.Mockito.verify(dsl)
+                .execute(
                         "UPDATE oauth2_registered_client SET authorization_grant_types = ? WHERE id = ?",
                         "authorization_code,refresh_token",
                         savedClient.get().getId());

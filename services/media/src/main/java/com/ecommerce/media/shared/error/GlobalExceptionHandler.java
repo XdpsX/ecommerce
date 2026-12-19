@@ -19,6 +19,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 import com.ecommerce.media.asset.application.exception.DirectUploadException;
 import com.ecommerce.media.asset.application.exception.MediaException;
+import com.ecommerce.media.asset.application.exception.ShopAccessException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
@@ -46,6 +47,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             headers.set(HttpHeaders.RETRY_AFTER, Long.toString(exception.retryAfterSeconds()));
         }
         return response(ApiProblems.create(status, exception.code(), detail(status), request.getRequestURI()), headers);
+    }
+
+    @ExceptionHandler(ShopAccessException.class)
+    ResponseEntity<Object> shopAccess(ShopAccessException exception, HttpServletRequest request) {
+        HttpStatus status = switch (exception.kind()) {
+            case UNAUTHENTICATED -> HttpStatus.UNAUTHORIZED;
+            case FORBIDDEN -> HttpStatus.FORBIDDEN;
+            case NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+        };
+        HttpHeaders headers = new HttpHeaders();
+        if (status == HttpStatus.UNAUTHORIZED) headers.set(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        return response(
+                ApiProblems.create(status, exception.kind().name(), detail(status), request.getRequestURI()), headers);
     }
 
     @Override

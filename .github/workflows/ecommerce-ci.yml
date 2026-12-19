@@ -53,6 +53,10 @@ jobs:
             tooling/jooq-codegen/pom.xml
       - name: Verify Maven Wrapper
         run: chmod +x services/ecommerce/mvnw services/identity/mvnw
+      - name: Clean Identity output
+        run: services/identity/mvnw -B --no-transfer-progress -f services/identity/pom.xml clean
+      - name: Generate Identity jOOQ sources
+        run: services/identity/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Dit.test=IdentityJooqCodegenIT -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/identity/target/generated-sources/jooq
       - name: Build Identity producer
         run: services/identity/mvnw -B --no-transfer-progress -f services/identity/pom.xml -DskipTests package
       - name: Assert clean generated-source directory
@@ -60,13 +64,13 @@ jobs:
           services/ecommerce/mvnw -B -f services/ecommerce/pom.xml clean
           test ! -e services/ecommerce/target/generated-sources/jooq
       - name: Generate jOOQ from Flyway migrations with Testcontainers
-        run: services/ecommerce/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/ecommerce/target/generated-sources/jooq
+        run: services/ecommerce/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Dit.test=EcommerceJooqCodegenIT -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/ecommerce/target/generated-sources/jooq
       - name: Verify generated sources exist
         run: find services/ecommerce/target/generated-sources/jooq -type f -name '*.java' -print -quit | grep -q .
       - name: Verify deterministic fresh generation
         run: |
           find services/ecommerce/target/generated-sources/jooq -type f -name '*.java' -print0 | sort -z | xargs -0 sha256sum > /tmp/jooq-before.sha256
-          services/ecommerce/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/ecommerce/target/generated-sources/jooq
+          services/ecommerce/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Dit.test=EcommerceJooqCodegenIT -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/ecommerce/target/generated-sources/jooq
           find services/ecommerce/target/generated-sources/jooq -type f -name '*.java' -print0 | sort -z | xargs -0 sha256sum > /tmp/jooq-after.sha256
           diff -u /tmp/jooq-before.sha256 /tmp/jooq-after.sha256
       - name: Build and test (includes Spotless check)

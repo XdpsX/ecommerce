@@ -58,6 +58,17 @@ public class GlobalExceptionHandler {
                 ApiProblems.create(status, exception.code(), exception.getMessage(), path(request)), new HttpHeaders());
     }
 
+    @ExceptionHandler(MediaDependencyException.class)
+    ResponseEntity<Object> mediaDependency(MediaDependencyException exception, WebRequest request) {
+        return response(
+                ApiProblems.create(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "MEDIA_UNAVAILABLE",
+                        "Image verification is temporarily unavailable.",
+                        path(request)),
+                new HttpHeaders());
+    }
+
     @ExceptionHandler(OwnerDelegationRejectedException.class)
     ResponseEntity<Object> ownerDelegationRejected(OwnerDelegationRejectedException exception, WebRequest request) {
         boolean unauthenticated = exception.reason() == OwnerDelegationRejectedException.Reason.UNAUTHENTICATED;

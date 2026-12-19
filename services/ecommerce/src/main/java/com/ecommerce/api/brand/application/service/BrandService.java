@@ -8,8 +8,10 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import com.ecommerce.api.brand.adapter.http.BrandMediaClient;
 import com.ecommerce.api.brand.adapter.persistence.BrandJpaRepository;
 import com.ecommerce.api.brand.adapter.persistence.BrandQueryRepository;
 import com.ecommerce.api.brand.application.exception.BrandError;
@@ -22,48 +24,59 @@ import com.ecommerce.api.brand.application.model.BrandView;
 import com.ecommerce.api.brand.domain.service.BrandSlugPolicy;
 import com.ecommerce.api.shared.error.BusinessException;
 import com.ecommerce.api.shared.error.CommonError;
+import com.ecommerce.api.shared.model.PublicMediaImage;
 
 import lombok.RequiredArgsConstructor;
 
 @Service
-@Transactional
 @RequiredArgsConstructor
 public class BrandService {
     private final BrandJpaRepository brands;
     private final BrandQueryRepository queries;
+    private final BrandMediaClient mediaClient;
+    private final PlatformTransactionManager transactionManager;
 
     public BrandView create(BrandCreateRequest input, UUID actor) {
+        return create(input, actor, null);
+    }
+
+    public BrandView create(BrandCreateRequest input, UUID actor, String bearerToken) {
         String slug = input.slug() == null ? BrandSlugPolicy.base(input.name()) : input.slug();
         if (slug.isEmpty()) {
             throw new BusinessException(CommonError.BAD_REQUEST, "The Brand field is invalid: slug.");
         }
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        BrandData saved = brands.save(BrandData.create(
-                UUID.randomUUID(),
-                input.name(),
-                slug,
-                input.description(),
-                input.logoAssetId(),
-                input.status().name(),
-                input.visibility().name(),
-                now,
-                actor));
+        PublicMediaImage image = input.logoAssetId() == null
+                ? null
+                : mediaClient.requirePlatformReadyImage(input.logoAssetId(), bearerToken);
+        BrandData data = BrandData.create(
+                        UUID.randomUUID(),
+                        input.name(),
+                        slug,
+                        input.description(),
+                        input.logoAssetId(),
+                        input.status().name(),
+                        input.visibility().name(),
+                        now,
+                        actor)
+                .withLogo(image);
+        BrandData saved = new TransactionTemplate(transactionManager).execute(status -> brands.save(data));
         return BrandView.from(saved);
     }
 
-    @Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Page<BrandView> list(BrandListQuery query) {
         return queries.findPage(query).map(BrandView::from);
     }
 
-    @Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public BrandView get(UUID id) {
         return brands.findById(id)
                 .map(BrandView::from)
                 .orElseThrow(() -> new BusinessException(BrandError.BRAND_NOT_FOUND));
     }
 
-    @Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public String suggest(BrandNameQuery query) {
         String base = BrandSlugPolicy.base(query.name());
         if (base.isEmpty()) throw new BusinessException(CommonError.BAD_REQUEST, "The Brand field is invalid: name.");
@@ -75,29 +88,59 @@ public class BrandService {
                 .orElseThrow(() -> new BusinessException(BrandError.BRAND_SLUG_SUGGESTION_UNAVAILABLE));
     }
 
-    public BrandView update(UUID id, BrandUpdateRequest input, UUID actor) {
+    public BrandView update(UUID id, BrandUpdateRequest input, UUID actor, String bearerToken) {
         BrandData current = brands.findById(id).orElseThrow(() -> new BusinessException(BrandError.BRAND_NOT_FOUND));
         current.requireVersion(input.expectedVersion());
         UUID logo = input.logoAction().apply(current.logoAssetId(), input.logoAssetId());
-        BrandData changed = new BrandData(
-                current.id(),
-                input.name(),
-                input.slug(),
-                input.description(),
-                logo,
-                input.status().name(),
-                input.visibility().name(),
-                current.version(),
-                current.createdAt(),
-                current.createdBy(),
-                Instant.now().truncatedTo(ChronoUnit.MICROS),
-                actor);
-        return BrandView.from(brands.save(changed));
+        PublicMediaImage image = input.logoAction() == com.ecommerce.api.brand.application.model.BrandLogoAction.SET
+                        && !java.util.Objects.equals(logo, current.logoAssetId())
+                ? mediaClient.requirePlatformReadyImage(logo, bearerToken)
+                : null;
+        String logoUrl = image == null ? current.logoUrl() : image.url();
+        String thumbnailUrl = image == null ? current.logoThumbnailUrl() : image.thumbnailUrl();
+        String previewUrl = image == null ? current.logoPreviewUrl() : image.previewUrl();
+        if (input.logoAction() == com.ecommerce.api.brand.application.model.BrandLogoAction.REMOVE) {
+            logoUrl = null;
+            thumbnailUrl = null;
+            previewUrl = null;
+        }
+        final String canonicalUrl = logoUrl;
+        final String canonicalThumbnail = thumbnailUrl;
+        final String canonicalPreview = previewUrl;
+        BrandData saved = new TransactionTemplate(transactionManager).execute(status -> {
+            BrandData latest = brands.findById(id).orElseThrow(() -> new BusinessException(BrandError.BRAND_NOT_FOUND));
+            latest.requireVersion(input.expectedVersion());
+            BrandData changed = new BrandData(
+                    latest.id(),
+                    input.name(),
+                    input.slug(),
+                    input.description(),
+                    logo,
+                    input.status().name(),
+                    input.visibility().name(),
+                    latest.version(),
+                    latest.createdAt(),
+                    latest.createdBy(),
+                    Instant.now().truncatedTo(ChronoUnit.MICROS),
+                    actor,
+                    canonicalUrl,
+                    canonicalThumbnail,
+                    canonicalPreview);
+            return brands.save(changed);
+        });
+        return BrandView.from(saved);
+    }
+
+    public BrandView update(UUID id, BrandUpdateRequest input, UUID actor) {
+        return update(id, input, actor, null);
     }
 
     public void delete(UUID id, long expectedVersion) {
-        BrandData current = brands.findById(id).orElseThrow(() -> new BusinessException(BrandError.BRAND_NOT_FOUND));
-        current.requireVersion(expectedVersion);
-        brands.delete(current);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            BrandData current =
+                    brands.findById(id).orElseThrow(() -> new BusinessException(BrandError.BRAND_NOT_FOUND));
+            current.requireVersion(expectedVersion);
+            brands.delete(current);
+        });
     }
 }

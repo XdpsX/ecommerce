@@ -3,12 +3,11 @@ package com.ecommerce.identity.authorization.adapter.oauth2.grant;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.UUID;
 
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.jooq.DSLContext;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
@@ -24,13 +23,13 @@ import com.ecommerce.identity.admin.domain.Administrator;
 
 @Service
 public class RefreshTokenLineageService {
-    private final JdbcTemplate jdbc;
+    private final DSLContext dsl;
     private final AdministratorDirectory administrators;
     private final RegisteredClientRepository clients;
 
     public RefreshTokenLineageService(
-            JdbcTemplate jdbc, AdministratorDirectory administrators, RegisteredClientRepository clients) {
-        this.jdbc = jdbc;
+            DSLContext dsl, AdministratorDirectory administrators, RegisteredClientRepository clients) {
+        this.dsl = dsl;
         this.administrators = administrators;
         this.clients = clients;
     }
@@ -41,10 +40,10 @@ public class RefreshTokenLineageService {
                 || !AuthorizationGrantType.AUTHORIZATION_CODE.equals(authorization.getAuthorizationGrantType())) {
             return;
         }
-        Boolean alreadyLinked = jdbc.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM refresh_token_families WHERE authorization_id = ?)",
-                Boolean.class,
-                authorization.getId());
+        Boolean alreadyLinked = dsl.fetchOne(
+                        "SELECT EXISTS (SELECT 1 FROM refresh_token_families WHERE authorization_id = ?)",
+                        authorization.getId())
+                .get(0, Boolean.class);
         if (Boolean.TRUE.equals(alreadyLinked)) {
             return;
         }
@@ -67,21 +66,23 @@ public class RefreshTokenLineageService {
         }
         UUID familyId = UUID.randomUUID();
         String tokenDigest = digest(token.getTokenValue());
-        jdbc.update(
+        dsl.execute(
                 "INSERT INTO refresh_token_families(family_id, authorization_id, administrator_id, "
-                        + "registered_client_id, status, current_expires_at) VALUES (?, ?, ?, ?, 'ACTIVE', ?)",
+                        + "registered_client_id, status, current_expires_at) "
+                        + "VALUES (?, ?, ?, ?, 'ACTIVE', CAST(? AS TIMESTAMPTZ))",
                 familyId,
                 authorization.getId(),
                 administrator.id(),
                 client.getId(),
-                Timestamp.from(expiresAt));
-        jdbc.update(
-                "INSERT INTO refresh_token_history(token_digest, family_id, issued_at, expires_at) VALUES (?, ?, ?, ?)",
+                expiresAt);
+        dsl.execute(
+                "INSERT INTO refresh_token_history(token_digest, family_id, issued_at, expires_at) "
+                        + "VALUES (?, ?, CAST(? AS TIMESTAMPTZ), CAST(? AS TIMESTAMPTZ))",
                 tokenDigest,
                 familyId,
-                Timestamp.from(issuedAt),
-                Timestamp.from(expiresAt));
-        jdbc.update(
+                issuedAt,
+                expiresAt);
+        dsl.execute(
                 "UPDATE refresh_token_families SET current_token_digest = ?, updated_at = CURRENT_TIMESTAMP "
                         + "WHERE family_id = ?",
                 tokenDigest,

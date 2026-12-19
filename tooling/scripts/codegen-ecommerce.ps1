@@ -11,10 +11,16 @@ try {
 
     $identityWrapper = Join-Path $repoRoot 'services/identity/mvnw.cmd'
     $identityPom = Join-Path $repoRoot 'services/identity/pom.xml'
+    & $identityWrapper -B -f $identityPom clean
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    & $identityWrapper -B --no-transfer-progress -f $codegenPom verify "-Dit.test=IdentityJooqCodegenIT" "-Djooq.codegen.repoRoot=$repoRoot" "-Djooq.codegen.outputDir=$(Join-Path $repoRoot 'services/identity/target/generated-sources/jooq')"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
     & $identityWrapper -B --no-transfer-progress -f $identityPom -DskipTests package
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    & $mavenWrapper -B -f $codegenPom verify "-Djooq.codegen.repoRoot=$repoRoot" "-Djooq.codegen.outputDir=$generatedSources"
+    & $mavenWrapper -B -f $codegenPom verify "-Dit.test=EcommerceJooqCodegenIT" "-Djooq.codegen.repoRoot=$repoRoot" "-Djooq.codegen.outputDir=$generatedSources"
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     & $mavenWrapper -B --no-transfer-progress -f $ecommercePom verify

@@ -20,7 +20,7 @@ class ArchitectureBoundaryTest {
                 if (relative.startsWith("shared/")) {
                     assertThat(relative)
                             .as("shared HTTP placement: %s", relative)
-                            .matches("shared/(error|web|security|text|model)/.*");
+                            .matches("shared/(error|web|security|text|model|media)/.*");
                     assertThat(source).as(relative).doesNotContain("org.springframework.jdbc", "jakarta.persistence");
                     assertThat(source.lines()
                                     .map(String::trim)
@@ -53,6 +53,7 @@ class ArchitectureBoundaryTest {
                                 .allSatisfy(
                                         line -> assertThat(line)
                                                 .isIn(
+                                                        "import com.ecommerce.api.category.adapter.http.CategoryMediaClient;",
                                                         "import com.ecommerce.api.category.adapter.persistence.CategoryJpaRepository;",
                                                         "import com.ecommerce.api.category.adapter.persistence.CategoryQueryRepository;"));
                     }
@@ -74,6 +75,7 @@ class ArchitectureBoundaryTest {
                                 .allSatisfy(
                                         importLine -> assertThat(importLine)
                                                 .isIn(
+                                                        "import com.ecommerce.api.brand.adapter.http.BrandMediaClient;",
                                                         "import com.ecommerce.api.brand.adapter.persistence.BrandJpaRepository;",
                                                         "import com.ecommerce.api.brand.adapter.persistence.BrandQueryRepository;"));
                     }

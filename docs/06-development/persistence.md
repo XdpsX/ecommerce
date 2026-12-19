@@ -1,13 +1,22 @@
-# Ecommerce persistence conventions
+# Backend persistence conventions
 
-This guide records the approved target for Ecommerce persistence. It is not evidence that jOOQ is installed or that existing JDBC/JPA features have migrated. The accepted choice is recorded in [ADR-0005](../03-architecture/adr/0005-ecommerce-jpa-jooq-persistence.md).
+This guide records the approved backend persistence target. Ecommerce, Media and Identity now use the approved approach for project-owned persistence. BFF and Notification have no project-owned application database persistence to migrate. The decision is recorded in [ADR-0005](../03-architecture/adr/0005-ecommerce-jpa-jooq-persistence.md).
 
 ## Choose the persistence mechanism by responsibility
 
 - Use JPA for entity lifecycle, dirty checking, entity-oriented CRUD and optimistic locking.
 - Use jOOQ for relational projections, dynamic search/filter/page, aggregation, CTE/window queries and bulk or conditional mutations when the SQL operation owns the needed atomicity.
-- Select by data ownership and invariants, not a generic query-complexity threshold. A jOOQ-only feature does not need an artificial entity. Keep Identity and Media on their existing JDBC approach unless separately approved.
+- Select by data ownership and invariants, not a generic query-complexity threshold. Simple reads may remain JPA; a jOOQ-only feature does not need an artificial entity. Migrate project-owned JDBC persistence incrementally without forcing both mechanisms into every repository or adding persistence to stateless services.
+- Keep maintained framework JDBC adapters (such as Spring Authorization Server and Spring Session stores) rather than replacing their implementation solely for stack uniformity. Standalone migration/maintenance tools may retain direct JDBC for schema changes and operator workflows outside application persistence; document these boundaries in each migration design.
 - Keep Flyway as the schema source. Keep generated jOOQ types inside persistence code; do not expose generated records as REST or feature API contracts.
+
+## Current service boundaries
+
+- Ecommerce, Media and Identity generate service-local jOOQ types from their own Flyway migrations. Generated source is build output under each service's `target/generated-sources/jooq`; it is ignored by Git, excluded from formatting/scanning, and used only by persistence adapters.
+- Media uses JPA for the asset entity lifecycle and scoped ordinary reads; jOOQ owns conditional asset transitions, upload-intent state, quota mutations and recovery/cleanup claims. Open EntityManager in View is disabled so reads after jOOQ mutations cannot return stale request-scoped managed entities. Its provider and offline maintenance workflows remain outside the application repository.
+- Identity uses JPA for administrator entity lookup and lifecycle; jOOQ handles relational entitlements, security locks, project-owned authorization state, bootstrap transitions and audit persistence. Spring Authorization Server's registered-client and authorization serialization stores and Spring Session remain framework-managed JDBC integrations.
+- BFF uses Redis-backed Spring Session and has no project-owned database persistence. Notification has no application database. Neither service adds a database dependency or generated schema types.
+- Operator maintenance tools and test fixtures may use direct JDBC where they are outside application persistence.
 
 ## Transactions and managed state
 

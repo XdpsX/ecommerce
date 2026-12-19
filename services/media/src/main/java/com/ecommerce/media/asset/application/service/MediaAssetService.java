@@ -12,14 +12,15 @@ import org.springframework.stereotype.Service;
 import com.ecommerce.media.asset.application.exception.MediaException;
 import com.ecommerce.media.asset.application.exception.StorageFailure;
 import com.ecommerce.media.asset.application.model.CanonicalImage;
-import com.ecommerce.media.asset.application.model.DownloadLink;
 import com.ecommerce.media.asset.application.model.MediaAssetView;
 import com.ecommerce.media.asset.application.model.MediaLifecycleSettings;
+import com.ecommerce.media.asset.application.model.PublicMediaDeliverySettings;
+import com.ecommerce.media.asset.application.model.PublicMediaImage;
 import com.ecommerce.media.asset.application.port.MediaAssetRepository;
 import com.ecommerce.media.asset.application.port.MediaStorage;
-import com.ecommerce.media.asset.application.port.MediaStorage.ImageVariant;
 import com.ecommerce.media.asset.domain.AssetStatus;
 import com.ecommerce.media.asset.domain.MediaAsset;
+import com.ecommerce.media.asset.domain.MediaScope;
 
 @Service
 public class MediaAssetService {
@@ -28,21 +29,24 @@ public class MediaAssetService {
     private final MediaStorage storage;
     private final MediaLifecycleSettings settings;
     private final Clock clock;
+    private final String cloudName;
 
     public MediaAssetService(
             MediaAssetRepository repository,
             ImageCanonicalizer canonicalizer,
             MediaStorage storage,
             MediaLifecycleSettings settings,
+            PublicMediaDeliverySettings deliverySettings,
             Clock mediaClock) {
         this.repository = repository;
         this.canonicalizer = canonicalizer;
         this.storage = storage;
         this.settings = settings;
+        cloudName = deliverySettings.cloudName();
         this.clock = mediaClock;
     }
 
-    public MediaAssetView upload(UUID uploaderId, java.io.InputStream input) throws IOException {
+    public MediaAssetView upload(UUID uploaderId, MediaScope scope, java.io.InputStream input) throws IOException {
         CanonicalImage image = canonicalizer.canonicalize(input);
         Instant now = clock.instant();
         UUID id = UUID.randomUUID();
@@ -66,72 +70,56 @@ public class MediaAssetService {
                 null,
                 null,
                 null,
-                0);
+                0,
+                scope,
+                "image",
+                "upload");
         repository.createUploading(uploading);
 
         MediaStorage.StoredAsset stored;
         try {
-            MediaStorage.StoredAsset uploadResponse = storage.upload(publicId, image);
-            MediaStorage.StoredAsset inspected = storage.inspect(publicId);
+            MediaStorage.StoredAsset uploadResponse = storage.upload(publicId, image, uploading.expectedDeliveryType());
+            MediaStorage.StoredAsset inspected =
+                    storage.inspect(publicId, uploading.expectedResourceType(), uploading.expectedDeliveryType());
             stored = verified(uploadResponse, inspected, publicId, image);
         } catch (RuntimeException exception) {
-            repository.markAmbiguousUpload(id, storageCategory(exception), retryAt(1), clock.instant());
+            repository.markAmbiguousUpload(id, scope, storageCategory(exception), retryAt(1), clock.instant());
             throw MediaException.unavailable();
         }
         Instant completedAt = clock.instant();
         if (stored == null) {
-            repository.markAmbiguousUpload(id, "PROVIDER_IDENTITY_MISMATCH", retryAt(1), completedAt);
+            repository.markAmbiguousUpload(id, scope, "PROVIDER_IDENTITY_MISMATCH", retryAt(1), completedAt);
             throw MediaException.unavailable();
         }
-        if (!repository.markReady(id, stored.assetId(), completedAt)) {
-            repository.markAmbiguousUpload(id, "UPLOAD_COMPLETED_AFTER_CLEANUP_CLAIM", clock.instant(), completedAt);
+        if (!repository.markReady(id, scope, stored.assetId(), completedAt)) {
+            repository.markAmbiguousUpload(
+                    id, scope, "UPLOAD_COMPLETED_AFTER_CLEANUP_CLAIM", clock.instant(), completedAt);
             throw MediaException.unavailable();
         }
-        return repository.find(id).map(MediaAssetView::from).orElseThrow(MediaException::unavailable);
+        return repository
+                .find(id, scope)
+                .map(asset -> MediaAssetView.from(asset, publicImage(asset)))
+                .orElseThrow(MediaException::unavailable);
     }
 
-    public MediaAssetView get(UUID id) {
-        MediaAsset asset = repository.find(id).orElseThrow(() -> notFound());
+    public MediaAssetView get(UUID id, MediaScope scope) {
+        MediaAsset asset = repository.find(id, scope).orElseThrow(() -> notFound());
         if (asset.status() != AssetStatus.READY) {
             throw notFound();
         }
-        return MediaAssetView.from(asset);
+        return MediaAssetView.from(asset, publicImage(asset));
     }
 
-    public DownloadLink downloadLink(UUID id) {
-        return downloadLink(id, null);
-    }
-
-    public DownloadLink downloadLink(UUID id, ImageVariant variant) {
-        MediaAsset asset = repository.find(id).orElseThrow(() -> notFound());
-        if (asset.status() == AssetStatus.DELETED) {
-            throw notFound();
-        }
-        if (asset.status() != AssetStatus.READY) {
-            throw MediaException.conflict();
-        }
-        Instant expiry = Instant.ofEpochSecond(
-                clock.instant().plus(settings.downloadLinkTtl()).getEpochSecond());
-        try {
-            String url = variant == null
-                    ? storage.downloadLink(asset.providerPublicId(), format(asset.mediaType()), expiry)
-                    : storage.variantDownloadLink(asset.providerPublicId(), format(asset.mediaType()), expiry, variant);
-            return new DownloadLink(url, expiry);
-        } catch (RuntimeException exception) {
-            throw MediaException.unavailable();
-        }
-    }
-
-    public void requestDelete(UUID id) {
-        MediaAsset asset = repository.find(id).orElseThrow(() -> notFound());
+    public void requestDelete(UUID id, MediaScope scope) {
+        MediaAsset asset = repository.find(id, scope).orElseThrow(() -> notFound());
         if (asset.status() == AssetStatus.DELETED || asset.status() == AssetStatus.DELETE_PENDING) {
             return;
         }
         if (asset.status() != AssetStatus.READY) {
             throw MediaException.conflict();
         }
-        if (!repository.queueDeletion(id, clock.instant())) {
-            MediaAsset latest = repository.find(id).orElseThrow(() -> notFound());
+        if (!repository.queueDeletion(id, scope, clock.instant())) {
+            MediaAsset latest = repository.find(id, scope).orElseThrow(() -> notFound());
             if (latest.status() == AssetStatus.DELETE_PENDING || latest.status() == AssetStatus.DELETED) {
                 return;
             }
@@ -156,7 +144,8 @@ public class MediaAssetService {
             claimedCount++;
             boolean ambiguous = claimed.status() == AssetStatus.AMBIGUOUS_UPLOAD;
             try {
-                MediaStorage.DeleteResult result = storage.delete(claimed.providerPublicId());
+                MediaStorage.DeleteResult result = storage.delete(
+                        claimed.providerPublicId(), claimed.expectedResourceType(), claimed.expectedDeliveryType());
                 Instant completed = clock.instant();
                 if (ambiguous) {
                     repository.cleanupAmbiguousPending(
@@ -211,19 +200,19 @@ public class MediaAssetService {
                 || !publicId.equals(inspected.publicId())
                 || !uploaded.assetId().equals(inspected.assetId())
                 || !"image".equals(inspected.resourceType())
-                || !"authenticated".equals(inspected.deliveryType())
+                || !"upload".equals(inspected.deliveryType())
                 || !image.format().equals(inspected.format())) {
             return null;
         }
         return inspected;
     }
 
-    private String format(String mediaType) {
-        return mediaType.equals("image/jpeg") ? "jpg" : "png";
-    }
-
     private MediaException notFound() {
         return MediaException.notFound();
+    }
+
+    private PublicMediaImage publicImage(MediaAsset asset) {
+        return PublicMediaImage.fromReady(asset, cloudName);
     }
 
     public record CleanupSummary(int claimed, int deleted, int retried, int ambiguous) {}

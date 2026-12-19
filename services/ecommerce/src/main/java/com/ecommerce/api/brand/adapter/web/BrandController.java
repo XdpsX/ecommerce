@@ -57,7 +57,8 @@ public class BrandController {
 
     @PostMapping
     ResponseEntity<BrandView> create(@Valid @RequestBody BrandCreateRequest request, JwtAuthenticationToken auth) {
-        BrandView created = service.create(request, CurrentActor.id(auth));
+        BrandView created =
+                service.create(request, CurrentActor.id(auth), auth.getToken().getTokenValue());
         return ResponseEntity.created(URI.create("/api/admin/brands/" + created.id()))
                 .body(created);
     }
@@ -65,7 +66,9 @@ public class BrandController {
     @PutMapping("/{id}")
     ResponseEntity<BrandView> update(
             @PathVariable UUID id, @Valid @RequestBody BrandUpdateRequest request, JwtAuthenticationToken auth) {
-        return ResponseEntity.ok().body(service.update(id, request, CurrentActor.id(auth)));
+        return ResponseEntity.ok()
+                .body(service.update(
+                        id, request, CurrentActor.id(auth), auth.getToken().getTokenValue()));
     }
 
     @DeleteMapping("/{id}")

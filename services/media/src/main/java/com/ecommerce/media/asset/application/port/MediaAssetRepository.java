@@ -6,17 +6,20 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.ecommerce.media.asset.domain.MediaAsset;
+import com.ecommerce.media.asset.domain.MediaScope;
 
 public interface MediaAssetRepository {
     void createUploading(MediaAsset asset);
 
-    boolean markReady(UUID id, String providerAssetId, Instant now);
+    boolean markReady(UUID id, MediaScope scope, String providerAssetId, Instant now);
 
-    void markAmbiguousUpload(UUID id, String errorCategory, Instant retryAt, Instant now);
+    void markAmbiguousUpload(UUID id, MediaScope scope, String errorCategory, Instant retryAt, Instant now);
 
     Optional<MediaAsset> find(UUID id);
 
-    boolean queueDeletion(UUID id, Instant now);
+    Optional<MediaAsset> find(UUID id, MediaScope scope);
+
+    boolean queueDeletion(UUID id, MediaScope scope, Instant now);
 
     List<MediaAsset> claimCleanup(Instant now, Instant abandonedBefore, Instant leaseUntil, int batchSize);
 

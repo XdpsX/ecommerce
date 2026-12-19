@@ -94,10 +94,13 @@ public class CloudinaryDirectUploadStorage implements DirectUploadStorage {
         if (blank(cloudName) || blank(apiKey) || blank(apiSecret)) {
             throw new DirectUploadException(DirectUploadException.Kind.DISABLED);
         }
+        if (!"upload".equals(policy.deliveryType())) {
+            throw new DirectUploadException(DirectUploadException.Kind.DISABLED);
+        }
         Map<String, Object> signed = new LinkedHashMap<>();
         signed.put("timestamp", policy.issuedAt().getEpochSecond());
         signed.put("public_id", policy.publicId());
-        signed.put("type", "authenticated");
+        signed.put("type", policy.deliveryType());
         signed.put("overwrite", false);
         signed.put("unique_filename", false);
         signed.put("use_filename", false);
@@ -137,7 +140,8 @@ public class CloudinaryDirectUploadStorage implements DirectUploadStorage {
     }
 
     @Override
-    public TrustedProviderInspection inspect(String publicId, Duration timeout) {
+    public TrustedProviderInspection inspect(
+            String publicId, String expectedResourceType, String expectedDeliveryType, Duration timeout) {
         return providerCall(
                 () -> {
                     Map<?, ?> response = cloudinary
@@ -145,18 +149,21 @@ public class CloudinaryDirectUploadStorage implements DirectUploadStorage {
                             .resource(
                                     publicId,
                                     ObjectUtils.asMap(
-                                            "resource_type", "image", "type", "authenticated", "context", true));
+                                            "resource_type", expectedResourceType,
+                                            "type", expectedDeliveryType,
+                                            "context", true));
                     return inspection(response);
                 },
                 timeout);
     }
 
     @Override
-    public DiscoveryPage discover(String publicIdPrefix, String resourceType, String nextCursor, int pageSize) {
+    public DiscoveryPage discover(
+            String publicIdPrefix, String resourceType, String deliveryType, String nextCursor, int pageSize) {
         return providerCall(() -> {
             Map<String, Object> params = new LinkedHashMap<>();
             params.put("resource_type", resourceType);
-            params.put("type", "authenticated");
+            params.put("type", deliveryType);
             params.put("prefix", publicIdPrefix);
             params.put("max_results", pageSize);
             if (nextCursor != null && !nextCursor.isBlank()) params.put("next_cursor", nextCursor);
@@ -169,9 +176,9 @@ public class CloudinaryDirectUploadStorage implements DirectUploadStorage {
                 String publicId = string(item.get("public_id"));
                 String assetId = string(item.get("asset_id"));
                 String type = string(item.get("resource_type"));
-                String deliveryType = string(item.get("type"));
+                String returnedDeliveryType = string(item.get("type"));
                 if (!blank(publicId) && !blank(assetId) && resourceType.equals(type)) {
-                    found.add(new DiscoveredObject(type, deliveryType, publicId, assetId));
+                    found.add(new DiscoveredObject(type, returnedDeliveryType, publicId, assetId));
                 }
             }
             return new DiscoveryPage(List.copyOf(found), string(response.get("next_cursor")));
@@ -180,7 +187,7 @@ public class CloudinaryDirectUploadStorage implements DirectUploadStorage {
 
     @Override
     public void delete(DiscoveredObject object) {
-        if (!"authenticated".equals(object.deliveryType())
+        if (!List.of("authenticated", "upload").contains(object.deliveryType())
                 || !List.of("image", "raw", "video").contains(object.resourceType())) {
             throw new DirectUploadException(DirectUploadException.Kind.BAD_REQUEST);
         }
@@ -193,7 +200,7 @@ public class CloudinaryDirectUploadStorage implements DirectUploadStorage {
                                     "resource_type",
                                     object.resourceType(),
                                     "type",
-                                    "authenticated",
+                                    object.deliveryType(),
                                     "invalidate",
                                     true));
             Object status = result.get("result");

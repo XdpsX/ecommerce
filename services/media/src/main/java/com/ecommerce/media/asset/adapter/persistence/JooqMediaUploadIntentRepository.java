@@ -1,20 +1,19 @@
 package com.ecommerce.media.asset.adapter.persistence;
 
-import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import org.jooq.DSLContext;
+import org.jooq.Record;
+import org.jooq.Result;
 import org.springframework.dao.DataAccessException;
-import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -30,14 +29,13 @@ import com.ecommerce.media.asset.domain.MediaUploadIntent;
 import com.ecommerce.media.asset.domain.UploadIntentState;
 
 @Repository
-public class JdbcMediaUploadIntentRepository implements MediaUploadIntentRepository {
+public class JooqMediaUploadIntentRepository implements MediaUploadIntentRepository {
     private static final long QUOTA_LOCK = 912_304_781L;
-    private static final RowMapper<MediaUploadIntent> INTENT_MAPPER = JdbcMediaUploadIntentRepository::mapIntent;
-    private final JdbcTemplate jdbc;
+    private final DSLContext dsl;
     private final TransactionTemplate independentTransaction;
 
-    public JdbcMediaUploadIntentRepository(JdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
-        this.jdbc = jdbc;
+    public JooqMediaUploadIntentRepository(DSLContext dsl, PlatformTransactionManager transactionManager) {
+        this.dsl = dsl;
         independentTransaction = new TransactionTemplate(transactionManager);
         independentTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -45,7 +43,7 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
     @Override
     @Transactional
     public void createBatch(List<MediaUploadIntent> intents, QuotaLimits limits, Instant now) {
-        jdbc.execute("SELECT pg_advisory_xact_lock(" + QUOTA_LOCK + ")");
+        fetch("SELECT pg_advisory_xact_lock(" + QUOTA_LOCK + ")");
         Instant day = now.atZone(ZoneOffset.UTC)
                 .toLocalDate()
                 .atStartOfDay(ZoneOffset.UTC)
@@ -62,15 +60,15 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
 
         reserveDaily("global", day, intents.size(), limits.globalDaily());
         reserveDaily("owner:" + ownerId, day, intents.size(), limits.perPrincipalDaily());
-        int ownerActive = jdbc.queryForObject(
+        int ownerActive = queryForObject(
                 "SELECT COUNT(*) FROM media_upload_intents WHERE owner_id = ? AND state = 'PENDING' AND expires_at > ?",
                 Integer.class,
                 ownerId,
-                timestamp(now));
-        int globalActive = jdbc.queryForObject(
+                dateTime(now));
+        int globalActive = queryForObject(
                 "SELECT COUNT(*) FROM media_upload_intents WHERE state = 'PENDING' AND expires_at > ?",
                 Integer.class,
-                timestamp(now));
+                dateTime(now));
         if (ownerActive + intents.size() > limits.perPrincipalActive()
                 || globalActive + intents.size() > limits.globalActive()) {
             throw DirectUploadException.retry(java.time.Duration.ofSeconds(60));
@@ -79,29 +77,30 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
     }
 
     private void reserveDaily(String scope, Instant day, int count, int limit) {
-        List<Integer> rows = jdbc.query(
-                "INSERT INTO media_upload_quota_counters(scope_key, period_start, reserved_count) "
-                        + "SELECT ?, ?, ? WHERE ? <= ? "
-                        + "ON CONFLICT(scope_key, period_start) DO UPDATE SET reserved_count = "
-                        + "media_upload_quota_counters.reserved_count + EXCLUDED.reserved_count "
-                        + "WHERE media_upload_quota_counters.reserved_count + EXCLUDED.reserved_count <= ? "
-                        + "RETURNING reserved_count",
-                (rs, row) -> rs.getInt(1),
-                scope,
-                timestamp(day),
-                count,
-                count,
-                limit,
-                limit);
+        List<Integer> rows = fetch(
+                        "INSERT INTO media_upload_quota_counters(scope_key, period_start, reserved_count) "
+                                + "SELECT ?, ?, ? WHERE ? <= ? "
+                                + "ON CONFLICT(scope_key, period_start) DO UPDATE SET reserved_count = "
+                                + "media_upload_quota_counters.reserved_count + EXCLUDED.reserved_count "
+                                + "WHERE media_upload_quota_counters.reserved_count + EXCLUDED.reserved_count <= ? "
+                                + "RETURNING reserved_count",
+                        scope,
+                        dateTime(day),
+                        count,
+                        count,
+                        limit,
+                        limit)
+                .getValues(0, Integer.class);
         if (rows.isEmpty()) throw DirectUploadException.retry(java.time.Duration.ofHours(1));
     }
 
     private void insertIntent(MediaUploadIntent i) {
-        jdbc.update(
+        execute(
                 "INSERT INTO media_upload_intents(id, owner_id, client_file_id, filename, declared_content_type, "
                         + "declared_size_bytes, policy_version, provider_public_id, state, created_at, signed_at, expires_at, "
-                        + "next_attempt_at, discovery_due_at, discovery_resource_type) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'image')",
+                        + "next_attempt_at, discovery_due_at, discovery_resource_type, scope_type, shop_id, expected_resource_type, "
+                        + "expected_delivery_type, discovery_delivery_type) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'image', ?, ?, ?, ?, ?)",
                 i.id(),
                 i.ownerId(),
                 i.clientFileId(),
@@ -111,23 +110,38 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
                 i.policyVersion(),
                 i.providerPublicId(),
                 i.state().name(),
-                timestamp(i.createdAt()),
-                timestamp(i.signedAt()),
-                timestamp(i.expiresAt()),
-                timestamp(i.nextAttemptAt()),
-                timestamp(i.discoveryDueAt()));
+                dateTime(i.createdAt()),
+                dateTime(i.signedAt()),
+                dateTime(i.expiresAt()),
+                dateTime(i.nextAttemptAt()),
+                dateTime(i.discoveryDueAt()),
+                i.scope().type().name(),
+                i.scope().shopId(),
+                i.expectedResourceType(),
+                i.expectedDeliveryType(),
+                i.discoveryDeliveryType());
     }
 
     @Override
     public Optional<MediaUploadIntent> find(UUID id) {
-        return jdbc.query("SELECT * FROM media_upload_intents WHERE id = ?", INTENT_MAPPER, id).stream()
+        return dsl
+                .fetch("SELECT * FROM media_upload_intents WHERE id = ?", id)
+                .map(JooqMediaUploadIntentRepository::mapIntent)
+                .stream()
                 .findFirst();
     }
 
     @Override
-    public Optional<MediaUploadIntent> findOwned(UUID ownerId, UUID id) {
-        return jdbc
-                .query("SELECT * FROM media_upload_intents WHERE id = ? AND owner_id = ?", INTENT_MAPPER, id, ownerId)
+    public Optional<MediaUploadIntent> findOwned(
+            UUID ownerId, com.ecommerce.media.asset.domain.MediaScope scope, UUID id) {
+        return dsl
+                .fetch(
+                        "SELECT * FROM media_upload_intents WHERE id = ? AND owner_id = ? AND scope_type = ? AND shop_id IS NOT DISTINCT FROM ?",
+                        id,
+                        ownerId,
+                        scope.type().name(),
+                        scope.shopId())
+                .map(JooqMediaUploadIntentRepository::mapIntent)
                 .stream()
                 .findFirst();
     }
@@ -135,19 +149,28 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
     @Override
     @Transactional
     public boolean claimForCompletion(
-            UUID id, UUID ownerId, UUID leaseToken, Instant now, Instant leaseUntil, Duration maxLockWait) {
+            UUID id,
+            UUID ownerId,
+            com.ecommerce.media.asset.domain.MediaScope scope,
+            UUID leaseToken,
+            Instant now,
+            Instant leaseUntil,
+            Duration maxLockWait) {
         return translateLockTimeout(() -> {
             setLocalLockTimeout(maxLockWait);
-            return jdbc.update(
+            return execute(
                             "UPDATE media_upload_intents SET lease_token = ?, lease_until = ?, version = version + 1 "
-                                    + "WHERE id = ? AND owner_id = ? AND state = 'PENDING' AND expires_at > ? "
+                                    + "WHERE id = ? AND owner_id = ? AND scope_type = ? AND shop_id IS NOT DISTINCT FROM ? "
+                                    + "AND state = 'PENDING' AND expires_at > ? "
                                     + "AND (lease_until IS NULL OR lease_until <= ?)",
                             leaseToken,
-                            timestamp(leaseUntil),
+                            dateTime(leaseUntil),
                             id,
                             ownerId,
-                            timestamp(now),
-                            timestamp(now))
+                            scope.type().name(),
+                            scope.shopId(),
+                            dateTime(now),
+                            dateTime(now))
                     == 1;
         });
     }
@@ -155,19 +178,19 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
     @Override
     @Transactional
     public List<MediaUploadIntent> claimDue(Instant now, UUID leaseToken, Instant leaseUntil, int limit) {
-        return jdbc.query(
-                "WITH due AS (SELECT id FROM media_upload_intents WHERE next_attempt_at <= ? "
-                        + "AND (lease_until IS NULL OR lease_until <= ?) "
-                        + "ORDER BY next_attempt_at, last_recovery_claim_at NULLS FIRST, created_at LIMIT ? FOR UPDATE SKIP LOCKED) "
-                        + "UPDATE media_upload_intents i SET lease_token = ?, lease_until = ?, last_recovery_claim_at = ?, version = version + 1 "
-                        + "FROM due WHERE i.id = due.id RETURNING i.*",
-                INTENT_MAPPER,
-                timestamp(now),
-                timestamp(now),
-                limit,
-                leaseToken,
-                timestamp(leaseUntil),
-                timestamp(now));
+        return fetch(
+                        "WITH due AS (SELECT id FROM media_upload_intents WHERE next_attempt_at <= ? "
+                                + "AND (lease_until IS NULL OR lease_until <= ?) "
+                                + "ORDER BY next_attempt_at, last_recovery_claim_at NULLS FIRST, created_at LIMIT ? FOR UPDATE SKIP LOCKED) "
+                                + "UPDATE media_upload_intents i SET lease_token = ?, lease_until = ?, last_recovery_claim_at = ?, version = version + 1 "
+                                + "FROM due WHERE i.id = due.id RETURNING i.*",
+                        dateTime(now),
+                        dateTime(now),
+                        limit,
+                        leaseToken,
+                        dateTime(leaseUntil),
+                        dateTime(now))
+                .map(JooqMediaUploadIntentRepository::mapIntent);
     }
 
     @Override
@@ -187,33 +210,35 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
     }
 
     private boolean reserveProviderCallSql(Instant hourStart, boolean recovery, int hourlyLimit, int recoveryReserve) {
-        List<Integer> rows = jdbc.query(
-                "INSERT INTO media_upload_provider_hourly_budget(hour_start, call_count, recovery_call_count) "
-                        + "VALUES (?, 1, ?) ON CONFLICT(hour_start) DO UPDATE SET call_count = "
-                        + "media_upload_provider_hourly_budget.call_count + 1, recovery_call_count = "
-                        + "media_upload_provider_hourly_budget.recovery_call_count + EXCLUDED.recovery_call_count "
-                        + "WHERE media_upload_provider_hourly_budget.call_count < ? AND "
-                        + "(? OR media_upload_provider_hourly_budget.call_count - "
-                        + "media_upload_provider_hourly_budget.recovery_call_count < ? - ?) RETURNING call_count",
-                (rs, row) -> rs.getInt(1),
-                timestamp(hourStart),
-                recovery ? 1 : 0,
-                hourlyLimit,
-                recovery,
-                hourlyLimit,
-                recoveryReserve);
+        List<Integer> rows = fetch(
+                        "INSERT INTO media_upload_provider_hourly_budget(hour_start, call_count, recovery_call_count) "
+                                + "VALUES (?, 1, ?) ON CONFLICT(hour_start) DO UPDATE SET call_count = "
+                                + "media_upload_provider_hourly_budget.call_count + 1, recovery_call_count = "
+                                + "media_upload_provider_hourly_budget.recovery_call_count + EXCLUDED.recovery_call_count "
+                                + "WHERE media_upload_provider_hourly_budget.call_count < ? AND "
+                                + "(? OR media_upload_provider_hourly_budget.call_count - "
+                                + "media_upload_provider_hourly_budget.recovery_call_count < ? - ?) RETURNING call_count",
+                        dateTime(hourStart),
+                        recovery ? 1 : 0,
+                        hourlyLimit,
+                        recovery,
+                        hourlyLimit,
+                        recoveryReserve)
+                .getValues(0, Integer.class);
         return !rows.isEmpty();
     }
 
     private void setLocalLockTimeout(Duration maxLockWait) {
         long lockTimeoutMillis = Math.max(1, maxLockWait.toMillis());
-        jdbc.queryForObject("SELECT set_config('lock_timeout', ?, true)", String.class, lockTimeoutMillis + "ms");
+        queryForObject("SELECT set_config('lock_timeout', ?, true)", String.class, lockTimeoutMillis + "ms");
     }
 
     @Override
     @Transactional
     public boolean completeAndCreateAsset(
             UUID intentId,
+            UUID ownerId,
+            com.ecommerce.media.asset.domain.MediaScope scope,
             UUID leaseToken,
             MediaAsset asset,
             TrustedProviderInspection inspection,
@@ -221,18 +246,25 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
             Duration maxLockWait) {
         return translateLockTimeout(() -> {
             setLocalLockTimeout(maxLockWait);
-            List<MediaUploadIntent> locked =
-                    jdbc.query("SELECT * FROM media_upload_intents WHERE id = ? FOR UPDATE", INTENT_MAPPER, intentId);
+            List<MediaUploadIntent> locked = fetch(
+                            "SELECT * FROM media_upload_intents WHERE id = ? AND owner_id = ? AND scope_type = ? "
+                                    + "AND shop_id IS NOT DISTINCT FROM ? FOR UPDATE",
+                            intentId,
+                            ownerId,
+                            scope.type().name(),
+                            scope.shopId())
+                    .map(JooqMediaUploadIntentRepository::mapIntent);
             if (locked.isEmpty()) return false;
             MediaUploadIntent intent = locked.getFirst();
             if (intent.state() != UploadIntentState.PENDING
                     || !leaseToken.equals(intent.leaseToken())
                     || !intent.expiresAt().isAfter(now)) return false;
 
-            jdbc.update(
+            execute(
                     "INSERT INTO media_assets(id, uploader_administrator_id, status, media_type, byte_size, width, height, "
-                            + "provider_public_id, provider_asset_id, created_at, updated_at, uploaded_at, version) "
-                            + "VALUES (?, ?, 'READY', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)",
+                            + "provider_public_id, provider_asset_id, created_at, updated_at, uploaded_at, version, scope_type, shop_id, "
+                            + "expected_resource_type, expected_delivery_type) "
+                            + "VALUES (?, ?, 'READY', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)",
                     asset.id(),
                     asset.uploaderAdministratorId(),
                     asset.mediaType(),
@@ -241,10 +273,14 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
                     asset.height(),
                     asset.providerPublicId(),
                     asset.providerAssetId(),
-                    timestamp(now),
-                    timestamp(now),
-                    timestamp(now));
-            int linked = jdbc.update(
+                    dateTime(now),
+                    dateTime(now),
+                    dateTime(now),
+                    intent.scope().type().name(),
+                    intent.scope().shopId(),
+                    intent.expectedResourceType(),
+                    intent.expectedDeliveryType());
+            int linked = execute(
                     "UPDATE media_upload_intents SET state = 'COMPLETED', media_id = ?, source_bytes = ?, "
                             + "source_width = ?, source_height = ?, source_format = ?, source_evidence = ?, "
                             + "provider_asset_id = ?, final_bytes = ?, final_width = ?, final_height = ?, final_format = ?, "
@@ -264,10 +300,10 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
                     inspection.format(),
                     inspection.resourceType(),
                     inspection.deliveryType(),
-                    timestamp(now.plusSeconds(86_400)),
+                    dateTime(now.plusSeconds(86_400)),
                     intentId,
                     leaseToken,
-                    timestamp(now));
+                    dateTime(now));
             if (linked != 1) throw new IllegalStateException("The upload intent changed during finalization.");
             return true;
         });
@@ -284,13 +320,13 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
             Duration maxLockWait) {
         return translateLockTimeout(() -> {
             setLocalLockTimeout(maxLockWait);
-            return jdbc.update(
+            return execute(
                             "UPDATE media_upload_intents SET state = 'REJECTED', result_status = 'REJECTED', error_code = ?, "
                                     + "next_attempt_at = ?, discovery_due_at = ?, lease_token = NULL, lease_until = NULL, "
                                     + "version = version + 1 WHERE id = ? AND state = 'PENDING' AND lease_token = ?",
                             errorCode,
-                            timestamp(nextDiscoveryAt),
-                            timestamp(nextDiscoveryAt),
+                            dateTime(nextDiscoveryAt),
+                            dateTime(nextDiscoveryAt),
                             intentId,
                             leaseToken)
                     == 1;
@@ -300,15 +336,15 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
     @Override
     @Transactional
     public boolean expire(UUID intentId, UUID leaseToken, Instant nextDiscoveryAt, Instant now) {
-        return jdbc.update(
+        return execute(
                         "UPDATE media_upload_intents SET state = 'EXPIRED', result_status = 'EXPIRED', error_code = NULL, "
                                 + "next_attempt_at = ?, discovery_due_at = ?, lease_token = NULL, lease_until = NULL, "
                                 + "version = version + 1 WHERE id = ? AND state = 'PENDING' AND lease_token = ? AND expires_at <= ?",
-                        timestamp(nextDiscoveryAt),
-                        timestamp(nextDiscoveryAt),
+                        dateTime(nextDiscoveryAt),
+                        dateTime(nextDiscoveryAt),
                         intentId,
                         leaseToken,
-                        timestamp(now))
+                        dateTime(now))
                 == 1;
     }
 
@@ -318,12 +354,12 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
             UUID intentId, UUID leaseToken, String category, Instant nextAttemptAt, Instant now, Duration maxLockWait) {
         return translateLockTimeout(() -> {
             setLocalLockTimeout(maxLockWait);
-            return jdbc.update(
+            return execute(
                             "UPDATE media_upload_intents SET retry_count = retry_count + 1, error_code = 'RETRYABLE', last_error_category = ?, "
                                     + "result_status = 'PENDING', next_attempt_at = ?, lease_token = NULL, lease_until = NULL, "
                                     + "version = version + 1 WHERE id = ? AND lease_token = ?",
                             safeCategory(category),
-                            timestamp(nextAttemptAt),
+                            dateTime(nextAttemptAt),
                             intentId,
                             leaseToken)
                     == 1;
@@ -333,10 +369,10 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
     @Override
     @Transactional
     public boolean scheduleInspection(String publicId, Instant now) {
-        return jdbc.update(
+        return execute(
                         "UPDATE media_upload_intents SET next_attempt_at = ?, error_code = NULL, version = version + 1 "
                                 + "WHERE provider_public_id = ? AND state = 'PENDING'",
-                        timestamp(now),
+                        dateTime(now),
                         publicId)
                 == 1;
     }
@@ -344,9 +380,15 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
     @Override
     @Transactional
     public boolean saveDiscoveryProgress(
-            UUID intentId, UUID leaseToken, String resourceType, String cursor, Instant nextDueAt, Instant now) {
-        return jdbc.update(
-                        "UPDATE media_upload_intents SET discovery_resource_type = ?, discovery_cursor = ?, "
+            UUID intentId,
+            UUID leaseToken,
+            String resourceType,
+            String deliveryType,
+            String cursor,
+            Instant nextDueAt,
+            Instant now) {
+        return execute(
+                        "UPDATE media_upload_intents SET discovery_resource_type = ?, discovery_delivery_type = ?, discovery_cursor = ?, "
                                 + "discovery_due_at = ?, next_attempt_at = CASE WHEN EXISTS (SELECT 1 "
                                 + "FROM media_upload_discovered_objects d WHERE d.intent_id = media_upload_intents.id "
                                 + "AND d.state <> 'DELETED' AND d.next_attempt_at <= CAST(? AS TIMESTAMPTZ)) "
@@ -354,11 +396,12 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
                                 + "lease_token = NULL, lease_until = NULL, "
                                 + "version = version + 1 WHERE id = ? AND lease_token = ?",
                         resourceType,
+                        deliveryType,
                         cursor,
-                        timestamp(nextDueAt),
-                        timestamp(now),
-                        timestamp(now),
-                        timestamp(nextDueAt),
+                        dateTime(nextDueAt),
+                        dateTime(now),
+                        dateTime(now),
+                        dateTime(nextDueAt),
                         intentId,
                         leaseToken)
                 == 1;
@@ -368,10 +411,10 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
     @Transactional
     public void saveDiscoveredTargets(UUID intentId, List<DirectTarget> targets, Instant now) {
         for (DirectTarget target : targets) {
-            jdbc.update(
+            execute(
                     "INSERT INTO media_upload_discovered_objects(intent_id, resource_type, delivery_type, public_id, asset_id, state, "
                             + "next_attempt_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'DISCOVERED', ?, ?, ?) "
-                            + "ON CONFLICT(intent_id, resource_type, public_id) DO UPDATE SET "
+                            + "ON CONFLICT(intent_id, resource_type, delivery_type, public_id) DO UPDATE SET "
                             + "state = CASE WHEN media_upload_discovered_objects.asset_id IS DISTINCT FROM EXCLUDED.asset_id "
                             + "THEN 'DISCOVERED' ELSE media_upload_discovered_objects.state END, "
                             + "lease_token = CASE WHEN media_upload_discovered_objects.asset_id IS DISTINCT FROM EXCLUDED.asset_id "
@@ -392,9 +435,9 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
                     target.deliveryType(),
                     target.publicId(),
                     target.assetId(),
-                    timestamp(now),
-                    timestamp(now),
-                    timestamp(now));
+                    dateTime(now),
+                    dateTime(now),
+                    dateTime(now));
         }
     }
 
@@ -402,41 +445,41 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
     @Transactional
     public List<DiscoveredTarget> claimDiscoveredTargets(
             UUID intentId, UUID leaseToken, Instant now, Instant leaseUntil, int limit) {
-        return jdbc.query(
-                "WITH due AS (SELECT id FROM media_upload_discovered_objects WHERE intent_id = ? AND "
-                        + "((state IN ('DISCOVERED', 'RETRY') AND next_attempt_at <= ?) "
-                        + "OR (state = 'DELETE_PENDING' AND lease_until <= ? AND next_attempt_at <= ?)) "
-                        + "ORDER BY next_attempt_at, id LIMIT ? FOR UPDATE SKIP LOCKED) "
-                        + "UPDATE media_upload_discovered_objects d SET state = 'DELETE_PENDING', lease_token = ?, "
-                        + "lease_until = ?, attempts = attempts + 1, updated_at = ? FROM due WHERE d.id = due.id "
-                        + "RETURNING d.id, d.intent_id, d.resource_type, d.delivery_type, d.public_id, d.asset_id, d.attempts, d.lease_token",
-                (rs, row) -> new DiscoveredTarget(
-                        rs.getLong("id"),
-                        rs.getObject("intent_id", UUID.class),
-                        rs.getString("resource_type"),
-                        rs.getString("delivery_type"),
-                        rs.getString("public_id"),
-                        rs.getString("asset_id"),
-                        rs.getInt("attempts"),
-                        rs.getObject("lease_token", UUID.class)),
-                intentId,
-                timestamp(now),
-                timestamp(now),
-                timestamp(now),
-                limit,
-                leaseToken,
-                timestamp(leaseUntil),
-                timestamp(now));
+        return fetch(
+                        "WITH due AS (SELECT id FROM media_upload_discovered_objects WHERE intent_id = ? AND "
+                                + "((state IN ('DISCOVERED', 'RETRY') AND next_attempt_at <= ?) "
+                                + "OR (state = 'DELETE_PENDING' AND lease_until <= ? AND next_attempt_at <= ?)) "
+                                + "ORDER BY next_attempt_at, id LIMIT ? FOR UPDATE SKIP LOCKED) "
+                                + "UPDATE media_upload_discovered_objects d SET state = 'DELETE_PENDING', lease_token = ?, "
+                                + "lease_until = ?, attempts = attempts + 1, updated_at = ? FROM due WHERE d.id = due.id "
+                                + "RETURNING d.id, d.intent_id, d.resource_type, d.delivery_type, d.public_id, d.asset_id, d.attempts, d.lease_token",
+                        intentId,
+                        dateTime(now),
+                        dateTime(now),
+                        dateTime(now),
+                        limit,
+                        leaseToken,
+                        dateTime(leaseUntil),
+                        dateTime(now))
+                .map(record -> new DiscoveredTarget(
+                        record.get("id", Long.class),
+                        record.get("intent_id", UUID.class),
+                        record.get("resource_type", String.class),
+                        record.get("delivery_type", String.class),
+                        record.get("public_id", String.class),
+                        record.get("asset_id", String.class),
+                        record.get("attempts", Integer.class),
+                        record.get("lease_token", UUID.class)));
     }
 
     @Override
     @Transactional
     public boolean markTargetDeleted(long targetId, UUID leaseToken, Instant now) {
-        return jdbc.update(
+        return execute(
                         "UPDATE media_upload_discovered_objects SET state = 'DELETED', last_error_category = NULL, "
                                 + "lease_token = NULL, lease_until = NULL, updated_at = ? "
                                 + "WHERE id = ? AND state = 'DELETE_PENDING' AND lease_token = ?",
-                        timestamp(now),
+                        dateTime(now),
                         targetId,
                         leaseToken)
                 == 1;
@@ -445,20 +488,20 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
     @Override
     @Transactional
     public boolean retryTarget(long targetId, UUID leaseToken, String category, Instant nextAttemptAt, Instant now) {
-        int updated = jdbc.update(
+        int updated = execute(
                 "UPDATE media_upload_discovered_objects SET state = 'RETRY', last_error_category = ?, "
                         + "next_attempt_at = ?, lease_token = NULL, lease_until = NULL, updated_at = ? "
                         + "WHERE id = ? AND state = 'DELETE_PENDING' AND lease_token = ?",
                 category,
-                timestamp(nextAttemptAt),
-                timestamp(now),
+                dateTime(nextAttemptAt),
+                dateTime(now),
                 targetId,
                 leaseToken);
         if (updated == 1) {
-            jdbc.update(
+            execute(
                     "UPDATE media_upload_intents SET next_attempt_at = LEAST(next_attempt_at, ?), version = version + 1 "
                             + "WHERE id = (SELECT intent_id FROM media_upload_discovered_objects WHERE id = ?)",
-                    timestamp(nextAttemptAt),
+                    dateTime(nextAttemptAt),
                     targetId);
         }
         return updated == 1;
@@ -471,28 +514,24 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
     }
 
     private boolean updateIssuanceEnabled(boolean enabled, Instant now) {
-        return jdbc.update(
+        return execute(
                         "INSERT INTO media_upload_controls(control_key, control_value, updated_at) VALUES ('issuance_enabled', ?, ?) "
                                 + "ON CONFLICT(control_key) DO UPDATE SET control_value = EXCLUDED.control_value, updated_at = EXCLUDED.updated_at",
                         Boolean.toString(enabled),
-                        timestamp(now))
+                        dateTime(now))
                 > 0;
     }
 
     @Override
     public boolean issuanceEnabled() {
-        try {
-            return Boolean.parseBoolean(jdbc.queryForObject(
-                    "SELECT control_value FROM media_upload_controls WHERE control_key = 'issuance_enabled'",
-                    String.class));
-        } catch (EmptyResultDataAccessException exception) {
-            return true;
-        }
+        String enabled = queryForObject(
+                "SELECT control_value FROM media_upload_controls WHERE control_key = 'issuance_enabled'", String.class);
+        return enabled == null || Boolean.parseBoolean(enabled);
     }
 
     @Override
     public long cleanupBacklog() {
-        Long value = jdbc.queryForObject(
+        Long value = queryForObject(
                 "SELECT COUNT(DISTINCT i.id) FROM media_upload_intents i WHERE "
                         + "(i.state IN ('REJECTED', 'EXPIRED') OR (i.state = 'PENDING' AND i.expires_at <= CURRENT_TIMESTAMP)) "
                         + "AND i.next_attempt_at <= CURRENT_TIMESTAMP "
@@ -504,73 +543,99 @@ public class JdbcMediaUploadIntentRepository implements MediaUploadIntentReposit
 
     @Override
     public Instant oldestRecoveryDueAt() {
-        Timestamp value = jdbc.queryForObject(
+        OffsetDateTime value = queryForObject(
                 "SELECT MIN(next_attempt_at) FROM media_upload_intents WHERE next_attempt_at <= CURRENT_TIMESTAMP",
-                Timestamp.class);
+                OffsetDateTime.class);
         return value == null ? null : value.toInstant();
     }
 
-    private static MediaUploadIntent mapIntent(ResultSet rs, int row) throws SQLException {
+    private static MediaUploadIntent mapIntent(Record record) {
         return new MediaUploadIntent(
-                rs.getObject("id", UUID.class),
-                rs.getObject("owner_id", UUID.class),
-                rs.getString("client_file_id"),
-                rs.getString("filename"),
-                rs.getString("declared_content_type"),
-                rs.getLong("declared_size_bytes"),
-                rs.getString("policy_version"),
-                rs.getString("provider_public_id"),
-                UploadIntentState.valueOf(rs.getString("state")),
-                instant(rs, "created_at"),
-                instant(rs, "signed_at"),
-                instant(rs, "expires_at"),
-                rs.getObject("media_id", UUID.class),
-                nullableLong(rs, "source_bytes"),
-                nullableInt(rs, "source_width"),
-                nullableInt(rs, "source_height"),
-                rs.getString("source_format"),
-                rs.getString("source_evidence"),
-                rs.getString("provider_asset_id"),
-                nullableLong(rs, "final_bytes"),
-                nullableInt(rs, "final_width"),
-                nullableInt(rs, "final_height"),
-                rs.getString("final_format"),
-                rs.getString("final_resource_type"),
-                rs.getString("final_delivery_type"),
-                rs.getString("result_status"),
-                rs.getString("error_code"),
-                rs.getInt("retry_count"),
-                instant(rs, "next_attempt_at"),
-                instant(rs, "discovery_due_at"),
-                rs.getString("discovery_cursor"),
-                rs.getString("discovery_resource_type"),
-                rs.getObject("lease_token", UUID.class),
-                instant(rs, "lease_until"),
-                rs.getLong("version"));
+                record.get("id", UUID.class),
+                record.get("owner_id", UUID.class),
+                record.get("client_file_id", String.class),
+                record.get("filename", String.class),
+                record.get("declared_content_type", String.class),
+                record.get("declared_size_bytes", Long.class),
+                record.get("policy_version", String.class),
+                record.get("provider_public_id", String.class),
+                UploadIntentState.valueOf(record.get("state", String.class)),
+                instant(record, "created_at"),
+                instant(record, "signed_at"),
+                instant(record, "expires_at"),
+                record.get("media_id", UUID.class),
+                record.get("source_bytes", Long.class),
+                record.get("source_width", Integer.class),
+                record.get("source_height", Integer.class),
+                record.get("source_format", String.class),
+                record.get("source_evidence", String.class),
+                record.get("provider_asset_id", String.class),
+                record.get("final_bytes", Long.class),
+                record.get("final_width", Integer.class),
+                record.get("final_height", Integer.class),
+                record.get("final_format", String.class),
+                record.get("final_resource_type", String.class),
+                record.get("final_delivery_type", String.class),
+                record.get("result_status", String.class),
+                record.get("error_code", String.class),
+                record.get("retry_count", Integer.class),
+                instant(record, "next_attempt_at"),
+                instant(record, "discovery_due_at"),
+                record.get("discovery_cursor", String.class),
+                record.get("discovery_resource_type", String.class),
+                record.get("lease_token", UUID.class),
+                instant(record, "lease_until"),
+                record.get("version", Long.class),
+                new com.ecommerce.media.asset.domain.MediaScope(
+                        com.ecommerce.media.asset.domain.MediaScope.Type.valueOf(
+                                record.get("scope_type", String.class)),
+                        record.get("shop_id", UUID.class)),
+                record.get("expected_resource_type", String.class),
+                record.get("expected_delivery_type", String.class),
+                record.get("discovery_delivery_type", String.class));
     }
 
-    private static Long nullableLong(ResultSet rs, String column) throws SQLException {
-        long value = rs.getLong(column);
-        return rs.wasNull() ? null : value;
-    }
-
-    private static Integer nullableInt(ResultSet rs, String column) throws SQLException {
-        int value = rs.getInt(column);
-        return rs.wasNull() ? null : value;
-    }
-
-    private static Instant instant(ResultSet rs, String column) throws SQLException {
-        Timestamp value = rs.getTimestamp(column);
+    private static Instant instant(Record record, String column) {
+        OffsetDateTime value = record.get(column, OffsetDateTime.class);
         return value == null ? null : value.toInstant();
     }
 
-    private static Timestamp timestamp(Instant value) {
-        return value == null ? null : Timestamp.from(value);
+    private static OffsetDateTime dateTime(Instant value) {
+        return value == null ? null : value.atOffset(ZoneOffset.UTC);
     }
 
     private static String safeCategory(String category) {
         if (category == null) return "OPERATION_FAILED";
         return category.matches("[A-Z0-9_]{1,64}") ? category : "OPERATION_FAILED";
+    }
+
+    private <T> T queryForObject(String statement, Class<T> type, Object... bindings) {
+        Record row = fetch(statement, bindings).stream().findFirst().orElse(null);
+        return row == null ? null : row.get(0, type);
+    }
+
+    private Result<Record> fetch(String statement, Object... bindings) {
+        return dsl.fetch(timestampTypedSql(statement, bindings), bindings);
+    }
+
+    private int execute(String statement, Object... bindings) {
+        return dsl.execute(timestampTypedSql(statement, bindings), bindings);
+    }
+
+    private static String timestampTypedSql(String statement, Object[] bindings) {
+        StringBuilder typed = new StringBuilder(statement);
+        int searchFrom = 0;
+        for (Object binding : bindings) {
+            int placeholder = typed.indexOf("?", searchFrom);
+            if (placeholder < 0) break;
+            if (binding instanceof OffsetDateTime) {
+                typed.replace(placeholder, placeholder + 1, "CAST(? AS TIMESTAMPTZ)");
+                searchFrom = placeholder + "CAST(? AS TIMESTAMPTZ)".length();
+            } else {
+                searchFrom = placeholder + 1;
+            }
+        }
+        return typed.toString();
     }
 
     private static <T> T translateLockTimeout(Supplier<T> operation) {

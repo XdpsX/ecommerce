@@ -1,7 +1,8 @@
-# ADR-0005: Hybrid JPA and jOOQ persistence in Ecommerce
+# ADR-0005: Hybrid JPA and jOOQ persistence
 
-- **Status:** Accepted; implementation and compatibility verification pending
+- **Status:** Accepted; implementation and PostgreSQL compatibility verification completed for Ecommerce, Media and Identity on 2026-12-19
 - **Date:** 2026-12-07
+- **Scope extended:** 2026-12-19; owner approved the same responsibility-based direction for project-owned backend persistence, including Media and Identity. Both services now have local codegen and persistence adapters; framework-managed JDBC integrations remain.
 
 ## Context
 
@@ -11,7 +12,7 @@ Ecommerce has entity-backed capabilities and relational operations that benefit 
 
 Use JPA and jOOQ together in the Ecommerce service, with Flyway as the schema authority. Retain JPA for entity lifecycle, dirty checking, entity-oriented CRUD and optimistic locking. Use jOOQ for relational projections, search/filter/page queries, aggregation and SQL operations whose atomic or bulk behavior belongs in the database. Choose per operation and invariant, not by vague query-complexity thresholds.
 
-Prefer the Spring Boot dependency-management version of the jOOQ 3.21.x Open Source Edition (Apache-2.0). Verify the exact effective version and Java/PostgreSQL behavior before adoption. Identity and Media retain their existing JDBC implementations unless a separate, demonstrated need is approved.
+Prefer the Spring Boot dependency-management version of the jOOQ 3.21.x Open Source Edition (Apache-2.0). Verify the exact effective version and Java/PostgreSQL behavior before adoption. The initial Identity/Media JDBC exemption is superseded by the owner's 2026-12-19 scope extension: migrate their project-owned persistence incrementally using the same responsibility-based selection. Keep framework-maintained JDBC stores and standalone schema/maintenance tooling where replacing them would require custom infrastructure unrelated to this goal. No service must introduce an entity or both mechanisms solely for uniformity.
 
 ## Consequences
 

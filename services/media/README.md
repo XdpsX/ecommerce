@@ -1,10 +1,49 @@
 # Media Service
 
-Media stores and serves private administrator-managed JPEG and PNG assets. It owns the `media` database and Cloudinary object identities. The current implementation does not provide public catalog delivery, product attachments, Shop ownership-based authorization or unused-image expiry.
+Media owns JPEG and PNG lifecycle metadata, immutable PLATFORM/SHOP scope and Cloudinary object identities. Verified `image/upload` assets expose stable public delivery URLs; protected metadata and deletion still require Media permissions. This does not add Product attachments, reference tracking or unused-image expiry.
 
-## Approved ownership extension (not implemented)
+## Ownership and delivery
 
-CR #49 adds immutable PLATFORM/SHOP scope and current Shop access checks without changing the infrastructure-only role or independent file lifecycle. See [canonical Media ownership, trust and readiness guidance](../../docs/03-architecture/media-service.md#approved-media-ownership-direction). Existing intent `owner_id` is the creator; it is not a Shop owner field. Preserve existing Platform image flows and every provider release gate below. Migration rehearsal does not prove actual-data rollout or live Cloudinary readiness; no new API/configuration or automatic cleanup is introduced by this documentation change.
+Media V3 introduces nullable scope and exact provider identity, classification is an explicit offline operation, V4 enforces immutable ownership, and V5 permits reviewed provider identity replacement only through its maintenance CAS function with a durable audit row. Scope and Shop ownership remain immutable. Existing intent `owner_id` remains the creator; it is not a Shop owner field. Platform writes use `PLATFORM`; Shop writes use the route Shop ID after a current Ecommerce ownership check. See [canonical Media ownership, trust and readiness guidance](../../docs/03-architecture/media-service.md#approved-media-ownership-direction). Migration rehearsal does not prove actual-data rollout or live Cloudinary readiness.
+
+For an already populated database, use the standalone maintenance entry point, not normal service startup, to inventory and classify between V3 and V4. Commands default to read-only; migration/classification/transition writes require `-Apply`, the expected target fingerprint, and the hash of the reviewed manifest. `MEDIA_DB_URL`, `MEDIA_DB_PASSWORD`, and `MEDIA_DB_USER` (or `MEDIA_DB_USERNAME`) are read from the process environment; never pass credentials as command arguments. Provider stages additionally read `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` from the process environment. The utility is built and launched from local compiled classes without starting Spring, schedulers or HTTP endpoints. Fresh empty databases apply V1–V5 through normal Flyway startup.
+
+```powershell
+$inventory = Join-Path $env:TEMP 'media-inventory.json'
+& .\tooling\scripts\media-maintenance.ps1 -Operation inventory -Output $inventory
+& .\tooling\scripts\media-maintenance.ps1 -Operation migrate -Target 3 -ExpectedTarget '<fingerprint>' -Apply
+& .\tooling\scripts\media-maintenance.ps1 -Operation export-classification -Output '.\media-classification.json'
+& .\tooling\scripts\media-maintenance.ps1 -Operation validate-classification -Manifest '.\media-classification-reviewed.json'
+& .\tooling\scripts\media-maintenance.ps1 -Operation classify -Manifest '.\media-classification-reviewed.json' -PlanHash '<sha256-of-reviewed-file>' -ExpectedTarget '<fingerprint>' -Apply
+& .\tooling\scripts\media-maintenance.ps1 -Operation migrate -Target 4 -ExpectedTarget '<fingerprint>' -Apply
+& .\tooling\scripts\media-maintenance.ps1 -Operation migrate -Target 5 -ExpectedTarget '<fingerprint>' -Apply
+& .\tooling\scripts\media-maintenance.ps1 -Operation validate
+& .\tooling\scripts\media-maintenance.ps1 -Operation export-public-delivery -Output '.\media-public-delivery.json'
+```
+
+The exported classification is a complete row manifest, not a suggested classification. An operator must supply provenance evidence and select `PLATFORM` or `SHOP` plus the exact expected and discovery provider types for every asset and intent. Never infer Shop ownership from uploader identity. Stop if any row is ambiguous or if inventory, fingerprint or row fingerprints changed. V4 deliberately fails closed on unknown rows, invalid scope shape and mismatched intent/asset scope. Actual deployment use requires a backup, exclusive maintenance window, authorization and a reviewed recovery procedure; no deployment database is changed by this implementation.
+
+`export-public-delivery` requires the fully migrated V5 schema. It emits PLATFORM + READY + `image/upload` Media UUIDs with the original/96px/480px URL triplets, plus PLATFORM assets whose lifecycle status is `DELETED` as explicit URL-less classifications. It does not emit non-public provider identity or credentials. A catalog UUID absent from Media requires an operator-reviewed `MISSING_VERIFIED` row in the transfer manifest; do not infer that status from an omitted export row. For an unavailable row, use null URL fields and `mappingFingerprint = SHA-256(<media UUID>|PLATFORM|<DELETED or MISSING_VERIFIED>)`. Recompute `mappingHash = SHA-256` of each `<media UUID>:<mappingFingerprint>` followed by a newline, concatenated in UUID order; then review and hash the complete JSON before import. Store it in an access-controlled operator workspace and review its target/account fingerprint before transfer to Ecommerce.
+
+### Legacy authenticated catalog image transition
+
+The tool only plans READY PLATFORM image rows that still use `authenticated`. Review each image for non-confidential catalog use and set `approvedNonConfidential` to `true` only for approved rows; keep the manifest in a restricted operator workspace because it contains source provider identities. Preparing a replacement mutates the provider and therefore requires a separately authorized Cloudinary target. Do not run the write stages against a real account as part of build or CI.
+
+```powershell
+$plan = Join-Path $env:TEMP 'media-public-transition.json'
+$journal = Join-Path $env:TEMP 'media-public-transition-journal.json'
+& .\tooling\scripts\media-maintenance.ps1 -Operation plan-public-transition -Output $plan
+# Review the rows, explicitly approve only non-confidential catalog images, then hash the final manifest.
+$planHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $plan).Hash.ToLowerInvariant()
+& .\tooling\scripts\media-maintenance.ps1 -Operation prepare-public-transition -Manifest $plan -Journal $journal -PlanHash $planHash -ExpectedTarget '<fingerprint>' -Apply
+& .\tooling\scripts\media-maintenance.ps1 -Operation verify-public-transition -Manifest $plan -Journal $journal -PlanHash $planHash -ExpectedTarget '<fingerprint>'
+& .\tooling\scripts\media-maintenance.ps1 -Operation status-public-transition -Manifest $plan -Journal $journal -PlanHash $planHash -ExpectedTarget '<fingerprint>' -Output '.\media-transition-status.json'
+# Only during the approved drained cutover window:
+& .\tooling\scripts\media-maintenance.ps1 -Operation apply-public-transition -Manifest $plan -Journal $journal -PlanHash $planHash -ExpectedTarget '<fingerprint>' -Actor '<operator-uuid>' -Apply
+& .\tooling\scripts\media-maintenance.ps1 -Operation export-public-delivery -Output '.\media-public-delivery.json'
+```
+
+`prepare-public-transition` durably records the deterministic `migration/catalog/<Media UUID>` destination and canonical byte SHA-256 before provider I/O. It reads private source bytes through a signed URL held only in memory, canonicalizes them with the existing image policy, uploads with overwrite disabled, and records `UNCERTAIN` if the provider outcome is lost. Resume accepts an existing destination only when the durable in-flight checkpoint matches and the anonymously fetched original has the same content digest; a pre-existing collision or unresolved uncertain outcome stops for operator review. `verify-public-transition` checks provider identity and anonymously fetches/decode-checks the original, 96px thumbnail and 480px preview. `apply-public-transition` rechecks source version/identity and destination identity, then calls the V5 CAS function in one transaction per image; V5 records the operator, manifest/target fingerprints, old metadata and resulting version. It preserves Media UUID, scope, uploader, and consumer references. Old provider assets are never deleted. The operator must still coordinate Ecommerce snapshot import and the exclusive cutover window.
 
 ## Code organization
 
@@ -25,7 +64,7 @@ Configure `MEDIA_DB_URL`, `MEDIA_DB_USERNAME`, `MEDIA_DB_PASSWORD` and `MEDIA_PO
 
 ## API and security
 
-See [`contracts/openapi/media.yaml`](../../contracts/openapi/media.yaml). Upload requires a token with `media.api` scope, `media-api` audience and `media:upload`. Metadata and download links require `media:read`; deletion requires `media:delete`. Roles alone do not grant access. The initial `SUPER_ADMIN` role receives all three permissions through Identity migration V6.
+See [`contracts/openapi/media.yaml`](../../contracts/openapi/media.yaml). Platform upload requires `media.api`, `media-api` audience and `media:upload`; metadata requires `media:read`; deletion requires `media:delete`. Shop upload requires `media.api` + `ecommerce.api`, `ecommerce-api` audience and `shop-media:upload`; scoped metadata and deletion use `shop-media:read` / `shop-media:delete`. Every Shop operation checks current ownership through Ecommerce. Roles alone do not grant access. Identity V11 grants Shop Media permissions only to `SHOP_OWNER`.
 
 Identity's existing client registration mismatch protection remains enabled. For an existing confidential authorization-code client, explicitly add Media scope from an interactive terminal after applying Identity migrations:
 
@@ -41,26 +80,30 @@ Media accepts one JPEG/PNG at a time, up to 5 MiB, 20 megapixels and 10,000 pixe
 
 Provider upload/inspection/delete calls have a configurable 30-second timeout by default. At most four provider calls execute concurrently, with a bounded queue of sixteen waiting calls; saturated or timed-out calls fail with a sanitized storage category. The timeout bounds the adapter's wait and does not prove a timed-out provider operation was cancelled; uncertain uploads therefore remain tombstones for reconciliation. The cleanup lease and abandoned-upload threshold must both exceed this timeout.
 
-Assets are uploaded as Cloudinary `authenticated`; original and derived assets must remain inaccessible without signed authorization. Media returns a short-lived original download link (default 60 seconds), which acts as a bearer capability. The download-link operation also accepts only the named `CATEGORY_THUMBNAIL` (96px bound) and `CATEGORY_PREVIEW` (480px bound) private variants. Media signs the provider REST request itself because the installed SDK helper omits transformations; the original route remains compatible. Do not persist or log returned links. A link already issued remains usable until provider expiry even if the asset is later deleted. These API downloads do not use CDN caching and consume provider bandwidth.
+New canonical multipart and direct uploads use Cloudinary `image/upload`. READY Platform assets return Media-generated HTTPS original, 96px-bounded thumbnail and 480px-bounded preview URLs in protected metadata. Only READY `image/upload` assets receive this triplet. Legacy `authenticated` assets remain private and return no public URL until an explicitly authorized provider transition is verified and applied. The retired download-link endpoint is not available; there is no signed-link fallback. Public bytes can remain cached beyond deletion; invalidation is best effort.
 
 An `UPLOADING` row is committed before provider I/O. Only a verified provider response and read-after-write inspection may move it to `READY`. A timeout or uncertain provider result leaves a durable tombstone for cleanup. Deletion commits `DELETE_PENDING` first and returns 202; cleanup claims rows under a lease and retries exact generated object identities. Persistent credential, quota, rate-limit or ambiguous-upload failures remain visible through the asset row's attempt count, next-attempt time and sanitized error category. Investigate these rows and preserve tombstones; never mass-delete by provider folder or purge ambiguous rows.
 
-`READY` assets do not expire automatically. Under the approved [consumer image-reference policy](../../docs/03-architecture/media-service.md#consumer-image-references), Ecommerce stores `imageAssetId` independently; Media may delete assets without checking Category references. Optional READY checks at assignment do not reserve an asset. Consumers display placeholders for missing/unavailable images. Replacing/removing a reference or deleting a Category does not delete Media bytes. Attachment reservation, reference tracking, deletion protection and Media Library UI are outside Issue #23.
+`READY` assets do not expire automatically. Ecommerce stores Category/Brand UUID references and public URL snapshots independently; assignment verifies protected Media metadata but does not reserve an asset. Business reads need no Media permission or runtime Media call. Missing/deleted/unavailable bytes render as placeholders without clearing UUIDs or retrying metadata. Replacing/removing a reference or deleting a Category does not delete Media bytes. Attachment reservation, reference tracking, deletion protection and Media Library UI remain out of scope.
 
 ## Verification
 
 ```powershell
+& .\tooling\scripts\codegen-identity.ps1
+& .\services\identity\mvnw.cmd -f services/identity/pom.xml -B --no-transfer-progress -DskipTests package
+& .\tooling\scripts\codegen-ecommerce.ps1
+& .\services\ecommerce\mvnw.cmd -f services/ecommerce/pom.xml -B --no-transfer-progress -DskipTests package
 cd services/media
 .\mvnw.cmd -B --no-transfer-progress verify
 ```
 
-The suite includes image validation, JWT, OpenAPI reference, PostgreSQL lifecycle and real Identity Authorization Code + PKCE to Media tests. The cross-service test starts the packaged Identity JAR and uses a storage fixture, so it verifies the token journey and Media authorization without claiming live-provider behavior. `CloudinaryStorageTest` separately exercises the Cloudinary SDK's HTTP requests against an isolated local server, including request options, signed-link expiry parameters and timeout configuration. Neither test proves that a real account denies unauthenticated original/derivative delivery or enforces URL expiry. Before production, smoke-test those controls and retry behavior with an isolated Cloudinary account.
+The packaged Identity and Ecommerce applications are launched with separate disposable databases for the real Identity-token-to-Ecommerce Shop-access-to-Media path. The suite also covers image validation, JWT, OpenAPI, PostgreSQL lifecycle/migration and bounded ownership-client saturation/failure. Provider calls use fixtures, not a live Cloudinary account. These tests do not prove anonymous delivery, CDN transformation, cache behavior or cleanup invalidation in an isolated provider account.
 
 ## Direct upload backend (disabled by default)
 
 Cloudinary A1 is selected and feasibility investigation is closed under [ADR-0003](../../docs/03-architecture/adr/0003-media-direct-upload-cloudinary-a1.md). The backend contract, additive `V2__media_upload_intents.sql` persistence, signed instructions, independent provider verification, reconciliation and optional callback are implemented. Production enablement still awaits release verification. Current multipart endpoints, Java canonicalization and cleanup behavior remain unchanged.
 
-The administrator API adds batch create, complete and status at `/api/admin/media/upload-intents`. They require the existing `media.api` token checks and `media:upload`; complete/status also require creator ownership. READY is based on independently inspected provider evidence. `POST /api/media/cloudinary/notifications` is a scheduling hint and never marks an asset READY. Direct upload is disabled unless `MEDIA_DIRECT_UPLOAD_ENABLED=true`; leave it false until the [release checks and operational limits](../../docs/03-architecture/media-direct-upload-security-operations.md) pass. Enabling it also requires Cloudinary credentials. Webhooks additionally require `MEDIA_DIRECT_UPLOAD_WEBHOOK_ENABLED=true`, a server-owned HTTPS `CLOUDINARY_NOTIFICATION_URL` and a separate `CLOUDINARY_NOTIFICATION_KEY`; otherwise recovery uses polling. Backoffice reaches only the approved upload-intent, complete, status and download-link POST routes through its narrow BFF allowlist. The browser offers upload after explicit file selection; Media server controls and release checks remain authoritative.
+The administrator API adds batch create, complete and status at `/api/admin/media/upload-intents`. They require `media.api` and `media:upload`; complete/status also require creator ownership. READY is based on independently inspected provider evidence. `POST /api/media/cloudinary/notifications` is a scheduling hint and never marks an asset READY. Direct upload is disabled unless `MEDIA_DIRECT_UPLOAD_ENABLED=true`; leave it false until the [release checks and operational limits](../../docs/03-architecture/media-direct-upload-security-operations.md) pass. Enabling it also requires Cloudinary credentials. Webhooks additionally require `MEDIA_DIRECT_UPLOAD_WEBHOOK_ENABLED=true`, a server-owned HTTPS `CLOUDINARY_NOTIFICATION_URL` and a separate `CLOUDINARY_NOTIFICATION_KEY`; otherwise recovery uses polling. Backoffice reaches only allowlisted upload-intent, metadata, compatibility multipart, Shop-scoped management and deletion routes. The browser offers upload after explicit file selection; Media server controls and release checks remain authoritative.
 
 `MEDIA_DIRECT_UPLOAD_ISSUANCE_ENABLED=false` stops new signatures while the recovery worker remains active. The database has a second issuance latch. Inspect it and the sanitized recovery log counters before restoring issuance:
 
@@ -80,6 +123,19 @@ SET control_value = 'true', updated_at = CURRENT_TIMESTAMP
 WHERE control_key = 'issuance_enabled';
 ```
 
-The recovery worker logs claimed/failed work, due backlog, issuance state and oldest due age without logging intent IDs, credentials, signed fields or callback bodies. No intent/tombstone purge is scheduled. READY without a Product reference remains retained; BFF/session/CSRF UI, Product attachments and storefront delivery remain separate scope. Automated tests use fixtures and PostgreSQL; they do not verify deployed Cloudinary policy, private delivery, expiry or live webhook retries.
+The recovery worker logs claimed/failed work, due backlog, issuance state and oldest due age without logging intent IDs, credentials, signed fields or callback bodies. No intent/tombstone purge is scheduled. READY without a Product reference remains retained; Product attachments remain outside scope. Automated tests use fixtures and PostgreSQL; they do not verify deployed Cloudinary upload policy, public original/variant delivery, cache behavior or live webhook retries.
 
 The hourly PostgreSQL provider-call counter applies only to direct-upload inspection/discovery/deletion. Thirty of the default 120 calls are reserved for direct-upload recovery. Existing multipart upload, inspection and deletion remain outside this counter and retain their current behavior, executor and timeout settings.
+
+## Catalog delivery snapshot maintenance
+
+Ecommerce owns its independent snapshot import. Run the tool from the repository workspace using the Ecommerce database environment, after its V6 migration. It never connects to Media. Export an inventory first and keep it as the reviewed baseline. The Media delivery export must cover every referenced UUID and must be reviewed for the expected Media target. The importer only accepts complete HTTPS Cloudinary mappings with the exact thumbnail/preview transforms, requires the SHA-256 of the reviewed Media export, and checks the Ecommerce target plus inventory hash. Provide an explicitly approved operator actor UUID for audit fields.
+
+```powershell
+& .\tooling\scripts\catalog-image-maintenance.ps1 -Operation inventory -Output '.\ecommerce-image-inventory.json'
+& .\tooling\scripts\catalog-image-maintenance.ps1 -Operation validate-import -InventoryManifest '.\ecommerce-image-inventory.json' -ExpectedInventory '<inventoryHash>' -ExpectedTarget '<ecommerceFingerprint>' -ExpectedMediaTarget '<mediaFingerprint>' -Manifest '.\media-public-delivery.json'
+& .\tooling\scripts\catalog-image-maintenance.ps1 -Operation import -InventoryManifest '.\ecommerce-image-inventory.json' -ExpectedInventory '<inventoryHash>' -ExpectedTarget '<ecommerceFingerprint>' -ExpectedMediaTarget '<mediaFingerprint>' -Manifest '.\media-public-delivery.json' -PlanHash '<sha256-of-reviewed-media-export>' -Actor '<approved-operator-uuid>' -Apply
+& .\tooling\scripts\catalog-image-maintenance.ps1 -Operation verify -Output '.\ecommerce-delivery-receipt.json'
+```
+
+Imports use batches of 25 and compare each reference UUID, optimistic version, previous snapshot fingerprint and asset UUID before updating only delivery URLs plus version/audit fields. Completed rows are idempotent on resume when their version and operator actor prove the prior import; changed references stop the current batch. Re-inventory/review remaining rows after partial progress. Keep inventory, manifests, hashes, command output and receipt together in the cutover journal. Do not run these commands against a deployment database or provider account without separately authorized target, backup, reviewed manifest and cutover window. This implementation provides offline tooling; it does not claim a real-data rehearsal or conversion.

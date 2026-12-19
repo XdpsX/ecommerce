@@ -1,10 +1,12 @@
 import type { MediaImageCopy } from '@/features/media'
 import { MediaImageField } from '@/features/media'
+import type { PublicMediaImage } from '@/shared/api/generated/model'
 import { useTranslation } from 'react-i18next'
 
 type ImageAction = 'KEEP' | 'SET' | 'REMOVE'
 type CategoryImageFieldProps = {
   savedAssetId?: string | null
+  savedImage?: PublicMediaImage | null
   action: ImageAction
   selectedAssetId?: string
   onSet: (id: string) => void
@@ -23,8 +25,6 @@ export function CategoryImageField(props: CategoryImageFieldProps) {
     placeholder: t('image.placeholder'),
     noPreview: t('image.noPreview'),
     unavailable: t('image.unavailable'),
-    retryPreview: t('image.retryPreview'),
-    loadingPreview: t('image.loadingPreview'),
     chooseFile: t('image.chooseFile'),
     upload: t('image.upload'),
     replace: t('image.replace'),
@@ -32,6 +32,9 @@ export function CategoryImageField(props: CategoryImageFieldProps) {
     keepCurrent: t('image.keepCurrent'),
     cancelUpload: t('image.cancelUpload'),
     unavailableForUpload: t('image.unavailableForUpload'),
+    compatibility: t('image.compatibility'),
+    direct: t('image.direct'),
+    compatibilityUnavailable: t('image.compatibilityUnavailable'),
     clearFailedUpload: t('image.clearFailedUpload'),
     phases: {
       preparing: t('image.phases.preparing'),

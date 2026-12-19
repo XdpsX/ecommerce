@@ -133,6 +133,9 @@ public class CategoryQueryRepository {
                 row.get(CATEGORIES.CREATED_AT).toInstant(),
                 row.get(CATEGORIES.CREATED_BY),
                 row.get(CATEGORIES.UPDATED_AT).toInstant(),
-                row.get(CATEGORIES.UPDATED_BY));
+                row.get(CATEGORIES.UPDATED_BY),
+                row.get(CATEGORIES.IMAGE_URL),
+                row.get(CATEGORIES.IMAGE_THUMBNAIL_URL),
+                row.get(CATEGORIES.IMAGE_PREVIEW_URL));
     }
 }

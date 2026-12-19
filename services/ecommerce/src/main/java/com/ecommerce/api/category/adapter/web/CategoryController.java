@@ -46,7 +46,8 @@ public class CategoryController {
     @PostMapping
     ResponseEntity<CategoryView> create(
             @Valid @RequestBody CategoryCreateRequest request, JwtAuthenticationToken auth) {
-        CategoryView result = service.create(request, CurrentActor.id(auth));
+        CategoryView result =
+                service.create(request, CurrentActor.id(auth), auth.getToken().getTokenValue());
         return ResponseEntity.created(URI.create("/api/admin/categories/" + result.id()))
                 .body(result);
     }
@@ -87,7 +88,9 @@ public class CategoryController {
     @PutMapping("/{id}")
     ResponseEntity<CategoryView> update(
             @PathVariable UUID id, @Valid @RequestBody CategoryUpdateRequest request, JwtAuthenticationToken auth) {
-        return ResponseEntity.ok().body(service.update(id, request, CurrentActor.id(auth)));
+        return ResponseEntity.ok()
+                .body(service.update(
+                        id, request, CurrentActor.id(auth), auth.getToken().getTokenValue()));
     }
 
     @PostMapping("/{id}/move")

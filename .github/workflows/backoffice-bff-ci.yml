@@ -38,10 +38,12 @@ jobs:
             services/backoffice-bff/pom.xml
             services/identity/pom.xml
       - name: Build Identity producer
-        working-directory: services/identity
+        working-directory: .
         run: |
-          chmod +x mvnw
-          ./mvnw -B --no-transfer-progress -DskipTests package
+          chmod +x services/identity/mvnw
+          services/identity/mvnw -B -f services/identity/pom.xml clean
+          services/identity/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Dit.test=IdentityJooqCodegenIT -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/identity/target/generated-sources/jooq
+          services/identity/mvnw -B --no-transfer-progress -f services/identity/pom.xml -DskipTests package
       - name: Verify BFF
         working-directory: services/backoffice-bff
         run: |

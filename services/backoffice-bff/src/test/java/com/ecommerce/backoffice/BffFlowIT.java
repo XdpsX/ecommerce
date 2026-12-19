@@ -250,21 +250,32 @@ public class BffFlowIT {
             receivedPath.set(exchange.getRequestURI().toString());
             receivedBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             int status;
-            try {
-                var jwt = decoder.decode(headers.get("Authorization").substring(7));
-                String permissionCode = exchange.getRequestMethod().equals("GET") ? "shop:read" : "shop:write";
-                status = jwt.getClaimAsStringList("permissions").contains(permissionCode) ? 200 : 403;
-            } catch (Exception error) {
-                status = 401;
-            }
-            String body = status == 200
-                    ? exchange.getRequestMethod().equals("GET")
-                            ? "{\"content\":[],\"totalElements\":0,\"totalPages\":0,\"number\":0,\"size\":20}"
-                            : "{\"id\":\"22222222-2222-4222-8222-222222222222\",\"name\":\"Owner Shop\",\"slug\":\"owner-shop\",\"version\":2}"
-                    : "{\"type\":\"urn:ecommerce:problem:forbidden\",\"title\":\"Forbidden\",\"status\":403,\"detail\":\"Denied\",\"code\":\"FORBIDDEN\"}";
+            if (exchange.getRequestURI().getPath().endsWith("/media/upload-intents")
+                    && exchange.getRequestMethod().equals("POST")) {
+                status = 201;
+            } else if (exchange.getRequestURI().getPath().contains("/media/")
+                    || exchange.getRequestURI().getPath().endsWith("/media")) {
+                status = 404;
+            } else
+                try {
+                    var jwt = decoder.decode(headers.get("Authorization").substring(7));
+                    String permissionCode = exchange.getRequestMethod().equals("GET") ? "shop:read" : "shop:write";
+                    status = jwt.getClaimAsStringList("permissions").contains(permissionCode) ? 200 : 403;
+                } catch (Exception error) {
+                    status = 401;
+                }
+            String body = status == 201
+                    ? "{\"accepted\":true}"
+                    : status == 200
+                            ? exchange.getRequestMethod().equals("GET")
+                                    ? "{\"content\":[],\"totalElements\":0,\"totalPages\":0,\"number\":0,\"size\":20}"
+                                    : "{\"id\":\"22222222-2222-4222-8222-222222222222\",\"name\":\"Owner Shop\",\"slug\":\"owner-shop\",\"version\":2}"
+                            : "{\"type\":\"urn:ecommerce:problem:forbidden\",\"title\":\"Forbidden\",\"status\":403,\"detail\":\"Denied\",\"code\":\"FORBIDDEN\"}";
             byte[] response = body.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders()
-                    .add("Content-Type", status == 200 ? "application/json" : "application/problem+json");
+                    .add(
+                            "Content-Type",
+                            status == 200 || status == 201 ? "application/json" : "application/problem+json");
             exchange.getResponseHeaders().add("Set-Cookie", "shop-downstream=must-not-relay");
             exchange.sendResponseHeaders(status, response.length);
             exchange.getResponseBody().write(response);
@@ -277,7 +288,7 @@ public class BffFlowIT {
                 jwt -> jwt.getAudience().contains("media-api")
                         ? OAuth2TokenValidatorResult.success()
                         : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"))));
-        downstream.createContext("/api/admin/media/", exchange -> {
+        downstream.createContext("/api/admin/media", exchange -> {
             Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
             exchange.getRequestHeaders().forEach((name, values) -> headers.put(name, String.join(",", values)));
             received.set(headers);
@@ -286,10 +297,15 @@ public class BffFlowIT {
             String response;
             try {
                 var jwt = mediaDecoder.decode(headers.get("Authorization").substring(7));
-                String mediaPermission =
-                        exchange.getRequestURI().getPath().endsWith("download-link") ? "media:read" : "media:upload";
-                status = jwt.getClaimAsStringList("permissions").contains(mediaPermission) ? 201 : 403;
-                response = status == 201
+                String mediaPermission = switch (exchange.getRequestMethod()) {
+                    case "GET" -> "media:read";
+                    case "DELETE" -> "media:delete";
+                    default -> "media:upload";
+                };
+                status = jwt.getClaimAsStringList("permissions").contains(mediaPermission)
+                        ? exchange.getRequestMethod().equals("GET") ? 200 : 201
+                        : 403;
+                response = status == 200 || status == 201
                         ? "{\"accepted\":true}"
                         : "{\"type\":\"urn:ecommerce:problem:forbidden\",\"title\":\"Forbidden\",\"status\":403,\"detail\":\"Denied\",\"code\":\"FORBIDDEN\"}";
             } catch (Exception error) {
@@ -299,7 +315,9 @@ public class BffFlowIT {
             }
             byte[] body = response.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders()
-                    .add("Content-Type", status == 201 ? "application/json" : "application/problem+json");
+                    .add(
+                            "Content-Type",
+                            status == 200 || status == 201 ? "application/json" : "application/problem+json");
             exchange.getResponseHeaders().add("Set-Cookie", "media-downstream=must-not-relay");
             exchange.sendResponseHeaders(status, body.length);
             exchange.getResponseBody().write(body);
@@ -537,13 +555,16 @@ public class BffFlowIT {
                 HttpRequest.newBuilder(URI.create(base + "/api/ecommerce/probe"))
                         .header("Authorization", "Bearer forged")
                         .header("X-User-Id", "forged")
+                        .header("X-Actor-Id", "forged")
+                        .header("X-Forwarded-User", "forged")
                         .header("X-CSRF-TOKEN", "must-not-relay")
                         .GET()
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
         assertThat(relay.statusCode()).isEqualTo(200);
         assertThat(received.get().get("Authorization")).startsWith("Bearer ").doesNotContain("forged");
-        assertThat(received.get()).doesNotContainKeys("Cookie", "X-CSRF-TOKEN", "X-User-Id");
+        assertThat(received.get())
+                .doesNotContainKeys("Cookie", "X-CSRF-TOKEN", "X-User-Id", "X-Actor-Id", "X-Forwarded-User");
         assertThat(relay.headers().allValues("Set-Cookie")).noneMatch(value -> value.contains("downstream="));
         var ownedShops = get("/api/ecommerce/shops?page=0&size=20");
         assertThat(ownedShops.statusCode()).isEqualTo(200);
@@ -845,17 +866,27 @@ public class BffFlowIT {
         assertThat(post("/api/media/admin/media/upload-intents/status", csrf).statusCode())
                 .isEqualTo(201);
         assertThat(receivedPath.get()).isEqualTo("/api/admin/media/upload-intents/status");
-        assertThat(post("/api/media/admin/media/00000000-0000-0000-0000-000000000001/download-link", csrf)
+        assertThat(get("/api/media/admin/media/00000000-0000-0000-0000-000000000001")
+                        .statusCode())
+                .isEqualTo(200);
+        assertThat(receivedPath.get()).isEqualTo("/api/admin/media/00000000-0000-0000-0000-000000000001");
+
+        assertThat(post("/api/media/shops/00000000-0000-0000-0000-000000000001/media/upload-intents", csrf)
                         .statusCode())
                 .isEqualTo(201);
-        assertThat(receivedPath.get()).isEqualTo("/api/admin/media/00000000-0000-0000-0000-000000000001/download-link");
+        assertThat(receivedPath.get())
+                .isEqualTo("/api/shops/00000000-0000-0000-0000-000000000001/media/upload-intents");
+        assertThat(post("/api/media/shops/00000000-0000-0000-0000-000000000001/media", csrf)
+                        .statusCode())
+                .isEqualTo(404);
 
         assertThat(get("/api/media/admin/media/00000000-0000-0000-0000-000000000001")
                         .statusCode())
-                .isEqualTo(404);
+                .isEqualTo(200);
         assertThat(get("/api/media/admin/media/upload-intents").statusCode()).isEqualTo(404);
-        assertThat(post("/api/media/admin/media", csrf).statusCode()).isEqualTo(404);
-        assertThat(get("/api/media/cloudinary/notifications").statusCode()).isEqualTo(403);
+        assertThat(post("/api/media/admin/media", csrf).statusCode()).isEqualTo(201);
+        assertThat(receivedPath.get()).isEqualTo("/api/admin/media");
+        assertThat(get("/api/media/cloudinary/notifications").statusCode()).isEqualTo(404);
     }
 
     @Test

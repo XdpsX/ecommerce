@@ -2,7 +2,7 @@
 
 ## Current repository state
 
-The monorepo implements Identity/OIDC, private Media workflows, the [Backoffice BFF](../../services/backoffice-bff/README.md), Category, Brand and Variant Option APIs and Backoffice screens with English/Vietnamese UI, and the #47 Shop registry/ownership foundation. Notification remains a skeleton; Storefront and its BFF remain placeholders. #48 Owner Workspace/Profile, #49 Shop Media integration and Product/SKU capabilities remain deferred.
+The monorepo implements Identity/OIDC, scoped Media workflows with public catalog image delivery, the [Backoffice BFF](../../services/backoffice-bff/README.md), Category, Brand and Variant Option APIs and Backoffice screens with English/Vietnamese UI, and the #47 Shop registry/ownership foundation. Notification remains a skeleton; Storefront and its BFF remain placeholders. #48 Owner Workspace/Profile and Product/SKU capabilities remain deferred. Issue #49 adds Shop-scoped Media APIs and Category/Brand assignment snapshots; it does not add Shop Media UI.
 
 `infra/compose/compose.yml` provisions PostgreSQL and Redis for IDE-based development. `compose.local.yml` adds optional containerized Identity, BFF and Media dependencies while Ecommerce/Vite run on the host. See [local infrastructure](../../infra/README.md). OpenAPI specifications live in `contracts/openapi/`; events remain reserved for future schemas.
 
@@ -44,7 +44,7 @@ Issue #36 adds reusable options and ordered values with immutable canonical code
 
 ## Media design
 
-[Media Service](media-service.md) documents the implemented private image-storage boundary, Identity-issued entitlements, authenticated provider assets, cleanup recovery and the approved [independent consumer image-reference policy](media-service.md#consumer-image-references). Ecommerce stores `imageAssetId`; Media may delete assets independently of those references, and consumers display placeholders for unavailable images. Attachment reservation, reference tracking, deletion protection and Media Library UI are outside Issue #23. Asset code remains feature-owned; the backend package convention above defines the placement of service-wide technical components. Deployed-account provider smoke checks remain release requirements. [ADR-0003](adr/0003-media-direct-upload-cloudinary-a1.md) selects the A1 direct-upload direction; its [security and operations specification](media-direct-upload-security-operations.md) preserves failed/unresolved gates and policy decisions after spike closure.
+[Media Service](media-service.md) documents scoped asset management, public catalog delivery snapshots, Identity-issued entitlements, provider recovery and the approved [independent consumer image-reference policy](media-service.md#consumer-image-references). Ecommerce stores `imageAssetId` plus Media-generated URLs; Media may delete assets independently of those references, and consumers display placeholders for unavailable images. Attachment reservation, reference tracking, deletion protection and Media Library UI are outside Issue #23. Asset code remains feature-owned; the backend package convention above defines the placement of service-wide technical components. Isolated provider delivery and authorized data cutover remain release requirements. [ADR-0003](adr/0003-media-direct-upload-cloudinary-a1.md) selects the A1 direct-upload direction; its [security and operations specification](media-direct-upload-security-operations.md) preserves failed/unresolved gates and policy decisions after spike closure.
 
 ## Organization
 

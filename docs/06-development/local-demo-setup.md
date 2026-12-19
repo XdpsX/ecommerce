@@ -22,6 +22,7 @@ The selected local demo baseline stores a required administrator display name. T
 From the repository root, package Identity:
 
 ```powershell
+& .\tooling\scripts\codegen-identity.ps1
 .\services\identity\mvnw.cmd -f services\identity\pom.xml -DskipTests package
 ```
 

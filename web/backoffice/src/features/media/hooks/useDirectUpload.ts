@@ -1,18 +1,26 @@
+import type { MediaScope } from '../api/media'
 import { mediaApi } from '../api/media'
 import { uploadImageBytes } from '../api/providerUpload'
 import { ApiError } from '@/shared/api/client'
-import type { UploadIntentResult } from '@/shared/api/generated/model'
+import type {
+  PublicMediaImage,
+  UploadIntentResult,
+} from '@/shared/api/generated/model'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 const pollingDelays = [300, 500, 800, 1300, 2000]
 const maxFileBytes = 5 * 1024 * 1024
 export type DirectUploadPhase = 'preparing' | 'uploading' | 'verifying'
 
+export type ReadyMediaUpload = { mediaId: string; image: PublicMediaImage }
+
 function readyResult(
   result: UploadIntentResult | undefined,
-): string | undefined {
-  return result?.status === 'READY' && result.mediaId
-    ? result.mediaId
+): ReadyMediaUpload | undefined {
+  return result?.status === 'READY' &&
+    result.mediaId &&
+    result.image?.id === result.mediaId
+    ? { mediaId: result.mediaId, image: result.image }
     : undefined
 }
 
@@ -54,10 +62,14 @@ async function wait(milliseconds: number, signal: AbortSignal) {
   })
 }
 
-async function inspectUntilReady(intentId: string, signal: AbortSignal) {
+async function inspectUntilReady(
+  scope: MediaScope,
+  intentId: string,
+  signal: AbortSignal,
+) {
   let result: UploadIntentResult | undefined
   try {
-    const first = await mediaApi.complete([intentId], signal)
+    const first = await mediaApi.complete(scope, [intentId], signal)
     result = first.items.find((item) => item.intentId === intentId)
   } catch (error) {
     if (signal.aborted) throw error
@@ -72,7 +84,7 @@ async function inspectUntilReady(intentId: string, signal: AbortSignal) {
   for (const delay of pollingDelays) {
     await wait(delay, signal)
     try {
-      const status = await mediaApi.status([intentId], signal)
+      const status = await mediaApi.status(scope, [intentId], signal)
       result = status.items.find((item) => item.intentId === intentId)
     } catch (error) {
       if (signal.aborted) throw error
@@ -94,7 +106,10 @@ async function inspectUntilReady(intentId: string, signal: AbortSignal) {
   return result
 }
 
-export function useDirectUpload(onReady: (mediaId: string) => void) {
+export function useDirectUpload(
+  scope: MediaScope,
+  onReady: (result: ReadyMediaUpload) => void,
+) {
   const controller = useRef<AbortController | undefined>(undefined)
   const generation = useRef(0)
   const [pending, setPending] = useState(false)
@@ -104,6 +119,7 @@ export function useDirectUpload(onReady: (mediaId: string) => void) {
   const [pendingIntent, setPendingIntent] = useState<{
     id: string
     expiresAt: string
+    scope: MediaScope
   }>()
 
   const cancel = useCallback(() => {
@@ -116,7 +132,7 @@ export function useDirectUpload(onReady: (mediaId: string) => void) {
   }, [])
 
   const inspectKnownIntent = useCallback(
-    async (intentId: string, expiresAt: string) => {
+    async (intentId: string, expiresAt: string, intentScope: MediaScope) => {
       if (Date.parse(expiresAt) <= Date.now()) {
         setPendingIntent(undefined)
         setError('intentExpired')
@@ -124,7 +140,7 @@ export function useDirectUpload(onReady: (mediaId: string) => void) {
         return
       }
       cancel()
-      setPendingIntent({ id: intentId, expiresAt })
+      setPendingIntent({ id: intentId, expiresAt, scope: intentScope })
       const currentGeneration = generation.current
       const active = new AbortController()
       controller.current = active
@@ -133,21 +149,25 @@ export function useDirectUpload(onReady: (mediaId: string) => void) {
       setPending(true)
       setPhase('verifying')
       try {
-        const result = await inspectUntilReady(intentId, active.signal)
-        const mediaId = readyResult(result)
-        if (mediaId) {
+        const result = await inspectUntilReady(
+          intentScope,
+          intentId,
+          active.signal,
+        )
+        const ready = readyResult(result)
+        if (ready) {
           setPendingIntent(undefined)
           if (
             generation.current === currentGeneration &&
             !active.signal.aborted
           )
-            onReady(mediaId)
+            onReady(ready)
         } else if (
           result?.status === 'PENDING' ||
           result?.errorCode === 'RETRYABLE' ||
           !result
         ) {
-          setPendingIntent({ id: intentId, expiresAt })
+          setPendingIntent({ id: intentId, expiresAt, scope: intentScope })
           setError(
             result?.errorCode === 'RETRYABLE' ? 'RETRYABLE' : 'stillProcessing',
           )
@@ -175,6 +195,7 @@ export function useDirectUpload(onReady: (mediaId: string) => void) {
 
   const start = useCallback(
     async (file: File) => {
+      const operationScope: MediaScope = { ...scope }
       if (file.type !== 'image/jpeg' && file.type !== 'image/png') {
         setError('unsupportedFile')
 
@@ -197,6 +218,7 @@ export function useDirectUpload(onReady: (mediaId: string) => void) {
       try {
         const clientFileId = crypto.randomUUID()
         const instructions = await mediaApi.createIntents(
+          operationScope,
           {
             files: [
               {
@@ -219,6 +241,7 @@ export function useDirectUpload(onReady: (mediaId: string) => void) {
         setPendingIntent({
           id: instruction.intentId,
           expiresAt: instruction.expiresAt,
+          scope: operationScope,
         })
 
         try {
@@ -232,11 +255,12 @@ export function useDirectUpload(onReady: (mediaId: string) => void) {
 
         setPhase('verifying')
         const result = await inspectUntilReady(
+          operationScope,
           instruction.intentId,
           active.signal,
         )
-        const mediaId = readyResult(result)
-        if (!mediaId) {
+        const ready = readyResult(result)
+        if (!ready) {
           const failure =
             result?.status === 'PENDING'
               ? 'stillProcessing'
@@ -257,7 +281,7 @@ export function useDirectUpload(onReady: (mediaId: string) => void) {
         }
         setPendingIntent(undefined)
         if (generation.current === currentGeneration && !active.signal.aborted)
-          onReady(mediaId)
+          onReady(ready)
       } catch (caught) {
         if (generation.current === currentGeneration) {
           const key = failureMessage(caught)
@@ -271,7 +295,7 @@ export function useDirectUpload(onReady: (mediaId: string) => void) {
         }
       }
     },
-    [cancel, onReady],
+    [cancel, onReady, scope],
   )
 
   useEffect(
@@ -286,7 +310,11 @@ export function useDirectUpload(onReady: (mediaId: string) => void) {
     start,
     resume: () => {
       if (pendingIntent)
-        void inspectKnownIntent(pendingIntent.id, pendingIntent.expiresAt)
+        void inspectKnownIntent(
+          pendingIntent.id,
+          pendingIntent.expiresAt,
+          pendingIntent.scope,
+        )
     },
     recoveryAvailable: Boolean(pendingIntent),
     cancel,

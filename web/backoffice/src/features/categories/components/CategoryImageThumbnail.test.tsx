@@ -1,67 +1,37 @@
 import { CategoryImageThumbnail } from './CategoryImageThumbnail'
 import i18n from '@/app/i18n'
-import { server } from '@/test/server'
-import { TestQueryProvider } from '@/test/TestQueryProvider'
 import { cleanup, render, screen } from '@testing-library/react'
-import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-const assetId = '22222222-2222-4222-8222-222222222222'
+const image = {
+  id: '22222222-2222-4222-8222-222222222222',
+  url: 'https://res.cloudinary.com/demo/image/upload/category.svg',
+  thumbnailUrl:
+    'https://res.cloudinary.com/demo/image/upload/c_limit,h_96,w_96/category.svg',
+  previewUrl:
+    'https://res.cloudinary.com/demo/image/upload/c_limit,h_480,w_480/category.svg',
+}
 
-afterEach(() => {
-  cleanup()
-  server.resetHandlers()
-})
+afterEach(cleanup)
 
 beforeEach(async () => {
   await i18n.changeLanguage('en')
-  server.use(
-    http.get('*/bff/csrf', () =>
-      HttpResponse.json({ token: 'csrf-test', headerName: 'X-CSRF-TOKEN' }),
-    ),
-  )
 })
 
 describe('CategoryImageThumbnail', () => {
-  it('requests the named private thumbnail variant and renders the signed image', async () => {
-    let variant: string | null = null
-    server.use(
-      http.post(
-        `*/api/media/admin/media/${assetId}/download-link`,
-        ({ request }) => {
-          variant = new URL(request.url).searchParams.get('variant')
+  it('renders the public thumbnail snapshot without fetching Media metadata', () => {
+    render(<CategoryImageThumbnail image={image} />)
 
-          return HttpResponse.json({
-            url: 'https://api.cloudinary.com/private-thumbnail',
-            expiresAt: '2099-01-01T00:00:00Z',
-          })
-        },
-      ),
+    expect(
+      screen.getByRole('img', { name: 'Category thumbnail' }),
+    ).toHaveAttribute('src', image.thumbnailUrl)
+    expect(screen.getByRole('img', { name: 'Category thumbnail' })).toHaveClass(
+      'object-cover',
     )
-
-    render(
-      <TestQueryProvider>
-        <CategoryImageThumbnail assetId={assetId} />
-      </TestQueryProvider>,
-    )
-
-    const thumbnail = await screen.findByRole('img', {
-      name: 'Category thumbnail',
-    })
-    expect(thumbnail).toHaveAttribute(
-      'src',
-      'https://api.cloudinary.com/private-thumbnail',
-    )
-    expect(thumbnail).toHaveClass('object-cover')
-    expect(variant).toBe('CATEGORY_THUMBNAIL')
   })
 
   it('keeps the fixed placeholder when no image is assigned', () => {
-    render(
-      <TestQueryProvider>
-        <CategoryImageThumbnail />
-      </TestQueryProvider>,
-    )
+    render(<CategoryImageThumbnail />)
 
     expect(
       screen.getByRole('img', { name: 'No image selected' }),

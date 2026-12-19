@@ -46,6 +46,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.ecommerce.media.asset.application.model.DirectUploadSettings;
 import com.ecommerce.media.asset.application.model.TrustedProviderInspection;
 import com.ecommerce.media.asset.application.port.DirectUploadStorage;
 import com.ecommerce.media.asset.application.port.DirectUploadStorage.DiscoveredObject;
@@ -93,6 +94,9 @@ class MediaUploadIntentApiIT {
     MediaUploadRecoveryService recovery;
 
     @Autowired
+    DirectUploadSettings settings;
+
+    @Autowired
     PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -117,7 +121,8 @@ class MediaUploadIntentApiIT {
     void createsCompletesAndRepeatsOwnedIntentWithoutTrustingClientMetadata() throws Exception {
         UUID owner = UUID.randomUUID();
         String intentId = create(owner);
-        when(storage.inspect(anyString(), any())).thenAnswer(invocation -> inspection(invocation.getArgument(0)));
+        when(storage.inspect(anyString(), anyString(), anyString(), any()))
+                .thenAnswer(invocation -> inspection(invocation.getArgument(0)));
 
         String completeRequest = "{\"intentIds\":[\"" + intentId + "\"]}";
         mvc.perform(post("/api/admin/media/upload-intents/complete")
@@ -142,7 +147,7 @@ class MediaUploadIntentApiIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].status").value("NOT_FOUND"));
 
-        verify(storage, times(1)).inspect(anyString(), any());
+        verify(storage, times(1)).inspect(anyString(), anyString(), anyString(), any());
         org.assertj.core.api.Assertions.assertThat(
                         jdbc.queryForObject("SELECT COUNT(*) FROM media_assets", Integer.class))
                 .isEqualTo(1);
@@ -152,7 +157,8 @@ class MediaUploadIntentApiIT {
     void returnsCurrentUnavailableStateAfterDeletionWithoutResurrection() throws Exception {
         UUID owner = UUID.randomUUID();
         String intentId = create(owner);
-        when(storage.inspect(anyString(), any())).thenAnswer(invocation -> inspection(invocation.getArgument(0)));
+        when(storage.inspect(anyString(), anyString(), anyString(), any()))
+                .thenAnswer(invocation -> inspection(invocation.getArgument(0)));
         String completeRequest = "{\"intentIds\":[\"" + intentId + "\"]}";
         MvcResult result = mvc.perform(post("/api/admin/media/upload-intents/complete")
                         .with(admin(owner))
@@ -171,11 +177,12 @@ class MediaUploadIntentApiIT {
                         .content(completeRequest))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].status").value("DELETED"));
-        verify(storage, times(1)).inspect(anyString(), any());
+        verify(storage, times(1)).inspect(anyString(), anyString(), anyString(), any());
     }
 
     @Test
     void recoveryPersistsDiscoveryProgressAndDeletesExactTargetInPostgres() throws Exception {
+        assertThat(settings.deletesPerClaim()).isPositive();
         UUID owner = UUID.randomUUID();
         String intentId = create(owner);
         String publicId = jdbc.queryForObject(
@@ -188,25 +195,28 @@ class MediaUploadIntentApiIT {
                         + "expires_at = CURRENT_TIMESTAMP - INTERVAL '1 minute', "
                         + "next_attempt_at = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE id = ?",
                 UUID.fromString(intentId));
-        when(storage.discover(anyString(), anyString(), any(), anyInt())).thenAnswer(invocation -> {
-            String resourceType = invocation.getArgument(1);
-            if ("image".equals(resourceType)) {
-                return new DiscoveryPage(
-                        List.of(new DiscoveredObject("image", "authenticated", discoveredId, "asset-discovered")),
-                        null);
-            }
-            return new DiscoveryPage(List.of(), null);
-        });
+        when(storage.discover(anyString(), anyString(), anyString(), any(), anyInt()))
+                .thenAnswer(invocation -> {
+                    String resourceType = invocation.getArgument(1);
+                    if ("image".equals(resourceType)) {
+                        return new DiscoveryPage(
+                                List.of(new DiscoveredObject("image", "upload", discoveredId, "asset-discovered")),
+                                null);
+                    }
+                    return new DiscoveryPage(List.of(), null);
+                });
 
         recovery.runBatch();
 
         assertThat(jdbc.queryForObject(
-                        "SELECT state FROM media_upload_discovered_objects WHERE intent_id = ? AND public_id = ?",
+                        "SELECT state || ' due=' || (next_attempt_at <= CURRENT_TIMESTAMP) || ' attempts=' || attempts "
+                                + "FROM media_upload_discovered_objects WHERE intent_id = ? AND public_id = ?",
                         String.class,
                         UUID.fromString(intentId),
                         discoveredId))
-                .isEqualTo("DELETED");
-        verify(storage).delete(new DiscoveredObject("image", "authenticated", discoveredId, "asset-discovered"));
+                .as("discovered-target state and due time")
+                .isEqualTo("DELETED due=true attempts=1");
+        verify(storage).delete(new DiscoveredObject("image", "upload", discoveredId, "asset-discovered"));
     }
 
     @Test
@@ -219,7 +229,8 @@ class MediaUploadIntentApiIT {
                         rs.getTimestamp(1).toInstant(), rs.getTimestamp(2).toInstant()),
                 UUID.fromString(intentId));
         assertThat(schedule.nextAttemptAt()).isBefore(schedule.expiresAt());
-        when(storage.inspect(anyString(), any())).thenAnswer(invocation -> inspection(invocation.getArgument(0)));
+        when(storage.inspect(anyString(), anyString(), anyString(), any()))
+                .thenAnswer(invocation -> inspection(invocation.getArgument(0)));
         jdbc.update(
                 "UPDATE media_upload_intents SET next_attempt_at = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE id = ?",
                 UUID.fromString(intentId));
@@ -229,7 +240,7 @@ class MediaUploadIntentApiIT {
         assertThat(jdbc.queryForObject(
                         "SELECT state FROM media_upload_intents WHERE id = ?", String.class, UUID.fromString(intentId)))
                 .isEqualTo("COMPLETED");
-        verify(storage, times(1)).inspect(anyString(), any());
+        verify(storage, times(1)).inspect(anyString(), anyString(), anyString(), any());
     }
 
     @Test
@@ -246,7 +257,7 @@ class MediaUploadIntentApiIT {
         assertThat(jdbc.queryForObject(
                         "SELECT state FROM media_upload_intents WHERE id = ?", String.class, UUID.fromString(intentId)))
                 .isEqualTo("EXPIRED");
-        verify(storage, org.mockito.Mockito.never()).inspect(anyString(), any());
+        verify(storage, org.mockito.Mockito.never()).inspect(anyString(), anyString(), anyString(), any());
     }
 
     @Test
@@ -280,7 +291,7 @@ class MediaUploadIntentApiIT {
                     .andExpect(jsonPath("$.items[0].status").value("PENDING"));
 
             assertThat(releaseLock.getCount()).isEqualTo(1);
-            verify(storage, org.mockito.Mockito.never()).inspect(anyString(), any());
+            verify(storage, org.mockito.Mockito.never()).inspect(anyString(), anyString(), anyString(), any());
         } finally {
             releaseLock.countDown();
             holder.get(5, TimeUnit.SECONDS);
@@ -296,7 +307,7 @@ class MediaUploadIntentApiIT {
         CountDownLatch releaseLock = new CountDownLatch(1);
         ExecutorService executor = Executors.newSingleThreadExecutor();
         AtomicReference<Future<?>> holder = new AtomicReference<>();
-        when(storage.inspect(anyString(), any())).thenAnswer(invocation -> {
+        when(storage.inspect(anyString(), anyString(), anyString(), any())).thenAnswer(invocation -> {
             holder.set(executor.submit(() -> new TransactionTemplate(transactionManager)
                     .executeWithoutResult(status -> {
                         jdbc.update("UPDATE media_upload_intents SET version = version + 1 WHERE id = ?", intent);
@@ -325,7 +336,7 @@ class MediaUploadIntentApiIT {
             assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofSeconds(2));
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM media_assets", Integer.class))
                     .isZero();
-            verify(storage).inspect(anyString(), any());
+            verify(storage).inspect(anyString(), anyString(), anyString(), any());
         } finally {
             releaseLock.countDown();
             if (holder.get() != null) holder.get().get(5, TimeUnit.SECONDS);
@@ -341,7 +352,7 @@ class MediaUploadIntentApiIT {
         CountDownLatch releaseLock = new CountDownLatch(1);
         ExecutorService executor = Executors.newSingleThreadExecutor();
         AtomicReference<Future<?>> holder = new AtomicReference<>();
-        when(storage.inspect(anyString(), any())).thenAnswer(invocation -> {
+        when(storage.inspect(anyString(), anyString(), anyString(), any())).thenAnswer(invocation -> {
             holder.set(executor.submit(() -> new TransactionTemplate(transactionManager)
                     .executeWithoutResult(status -> {
                         jdbc.update("UPDATE media_upload_intents SET version = version + 1 WHERE id = ?", intent);
@@ -373,7 +384,7 @@ class MediaUploadIntentApiIT {
                             Boolean.class,
                             intent))
                     .isTrue();
-            verify(storage).inspect(anyString(), any());
+            verify(storage).inspect(anyString(), anyString(), anyString(), any());
         } finally {
             releaseLock.countDown();
             if (holder.get() != null) holder.get().get(5, TimeUnit.SECONDS);
@@ -389,7 +400,7 @@ class MediaUploadIntentApiIT {
         CountDownLatch releaseLock = new CountDownLatch(1);
         ExecutorService executor = Executors.newSingleThreadExecutor();
         AtomicReference<Future<?>> holder = new AtomicReference<>();
-        when(storage.inspect(anyString(), any())).thenAnswer(invocation -> {
+        when(storage.inspect(anyString(), anyString(), anyString(), any())).thenAnswer(invocation -> {
             holder.set(executor.submit(() -> new TransactionTemplate(transactionManager)
                     .executeWithoutResult(status -> {
                         jdbc.update("UPDATE media_upload_intents SET version = version + 1 WHERE id = ?", intent);
@@ -437,7 +448,7 @@ class MediaUploadIntentApiIT {
                             Boolean.class,
                             intent))
                     .isTrue();
-            verify(storage).inspect(anyString(), any());
+            verify(storage).inspect(anyString(), anyString(), anyString(), any());
         } finally {
             releaseLock.countDown();
             if (holder.get() != null) holder.get().get(5, TimeUnit.SECONDS);
@@ -471,7 +482,7 @@ class MediaUploadIntentApiIT {
                 "asset-" + intentId,
                 publicId,
                 "image",
-                "authenticated",
+                "upload",
                 "png",
                 800L,
                 10,

@@ -732,24 +732,143 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/Unavailable' }
-  /api/media/admin/media/{id}/download-link:
+  /api/media/admin/media:
     post:
-      operationId: createMediaDownloadLink
-      description: Unsafe session request for a current or proposed Category image or Brand logo. Optional variant is a server-owned bounded profile; no asset lookup. BFF adds CSRF.
+      operationId: uploadMediaCompatibility
+      description: Explicit Platform-only compatibility upload. BFF adds CSRF and relays media.api; Media canonicalizes and verifies the image before returning READY metadata.
       x-csrf-protected: true
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
-        - { name: variant, in: query, required: false, schema: { type: string, enum: [CATEGORY_THUMBNAIL, CATEGORY_PREVIEW] } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
       responses:
-        '200':
-          description: Short-lived private preview URL; no-store. Never persist or log it.
+        '201':
+          description: Canonicalized, verified public Platform image; no-store.
           content:
             application/json:
-              schema: { $ref: 'media.yaml#/components/schemas/DownloadLink' }
+              schema: { $ref: 'media.yaml#/components/schemas/MediaAsset' }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/media/admin/media/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getPlatformMediaMetadata
+      description: Protected Platform management metadata; business image reads use saved public URLs instead.
+      responses:
+        '200':
+          description: READY metadata; no-store.
+          content:
+            application/json:
+              schema: { $ref: 'media.yaml#/components/schemas/MediaAsset' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+    delete:
+      operationId: deletePlatformMedia
+      x-csrf-protected: true
+      description: Protected Platform cleanup operation; exposed without a Media library UI.
+      responses:
+        '202': { description: Scoped deletion accepted. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+  /api/media/shops/{shopId}/media/upload-intents:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: createShopMediaUploadIntents
+      x-csrf-protected: true
+      description: Unsafe session request; Media verifies current Shop access and returns signed instructions. Browser bytes go directly to the provider.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: 'media.yaml#/components/schemas/CreateUploadIntentBatch' }
+      responses:
+        '201':
+          description: Shop-scoped upload instructions; no-store.
+          content:
+            application/json:
+              schema: { $ref: 'media.yaml#/components/schemas/CreateUploadIntentBatchResult' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/media/shops/{shopId}/media/upload-intents/complete:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: completeShopMediaUploadIntents
+      x-csrf-protected: true
+      description: Unsafe session request; Media completes only current creator and Shop-scoped intents.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: 'media.yaml#/components/schemas/UploadIntentIds' }
+      responses:
+        '200':
+          description: Ordered scoped outcomes; no-store.
+          content:
+            application/json:
+              schema: { $ref: 'media.yaml#/components/schemas/UploadIntentBatchResult' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/media/shops/{shopId}/media/upload-intents/status:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: getShopMediaUploadIntentStatuses
+      x-csrf-protected: true
+      description: Unsafe session request; Media reads only current creator and Shop-scoped intents.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: 'media.yaml#/components/schemas/UploadIntentIds' }
+      responses:
+        '200':
+          description: Ordered scoped outcomes; no-store.
+          content:
+            application/json:
+              schema: { $ref: 'media.yaml#/components/schemas/UploadIntentBatchResult' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/media/shops/{shopId}/media/{id}:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getShopMediaMetadata
+      responses:
+        '200':
+          description: Scoped READY management metadata; no-store.
+          content:
+            application/json:
+              schema: { $ref: 'media.yaml#/components/schemas/MediaAsset' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+    delete:
+      operationId: deleteShopMedia
+      x-csrf-protected: true
+      responses:
+        '202': { description: Scoped deletion accepted. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
 components:
   securitySchemes:
     sessionCookie:

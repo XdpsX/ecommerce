@@ -5,6 +5,7 @@
  * Cookie-authenticated browser API. OAuth tokens remain in the BFF. Unsafe API requests use the same-origin client, which obtains a session-bound CSRF token before sending. The Media upload destinations are the only cross-origin browser requests and receive only the signed form fields and image bytes.
  * OpenAPI spec version: 1.0.0
  */
+import type { PublicMediaImage } from './publicMediaImage'
 import type { Status } from './status'
 import type { Visibility } from './visibility'
 
@@ -18,6 +19,7 @@ export interface Category {
   description?: string | null
   /** @nullable */
   imageAssetId?: string | null
+  image: PublicMediaImage | null
   status: Status
   visibility: Visibility
   displayOrder: number

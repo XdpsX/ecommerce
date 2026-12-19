@@ -7,6 +7,7 @@ public record DirectUploadPolicy(
         UUID intentId,
         String publicId,
         String policyVersion,
+        String deliveryType,
         long maxBytes,
         int maxSide,
         long maxPixels,

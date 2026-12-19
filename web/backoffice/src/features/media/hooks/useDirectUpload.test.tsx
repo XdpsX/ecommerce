@@ -24,6 +24,14 @@ vi.mock('../api/providerUpload', () => ({ uploadImageBytes: mocks.upload }))
 
 const intentId = 'intent-123'
 const mediaId = '33333333-3333-4333-8333-333333333333'
+const image = {
+  id: mediaId,
+  url: 'https://res.cloudinary.com/demo/image/upload/item.svg',
+  thumbnailUrl:
+    'https://res.cloudinary.com/demo/image/upload/c_limit,h_96,w_96/item.svg',
+  previewUrl:
+    'https://res.cloudinary.com/demo/image/upload/c_limit,h_480,w_480/item.svg',
+}
 
 afterEach(() => {
   cleanup()
@@ -54,7 +62,9 @@ describe('direct upload intent recovery', () => {
           finishVerification = resolve
         }),
     )
-    const { result } = renderHook(() => useDirectUpload(vi.fn()))
+    const { result } = renderHook(() =>
+      useDirectUpload({ kind: 'PLATFORM' }, vi.fn()),
+    )
     let started!: Promise<void>
     await act(async () => {
       started = result.current.start(
@@ -64,7 +74,7 @@ describe('direct upload intent recovery', () => {
     })
     expect(result.current.phase).toBe('preparing')
 
-    const request = mocks.createIntents.mock.calls[0]?.[0] as {
+    const request = mocks.createIntents.mock.calls[0]?.[1] as {
       files: { clientFileId: string }[]
     }
     await act(async () => {
@@ -90,7 +100,9 @@ describe('direct upload intent recovery', () => {
     expect(result.current.phase).toBe('verifying')
 
     await act(async () => {
-      finishVerification({ items: [{ intentId, status: 'READY', mediaId }] })
+      finishVerification({
+        items: [{ intentId, status: 'READY', mediaId, image }],
+      })
       await started
     })
     expect(result.current.phase).toBeUndefined()
@@ -100,7 +112,7 @@ describe('direct upload intent recovery', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-11-16T00:00:00Z'))
     mocks.createIntents.mockImplementation(
-      (body: { files: { clientFileId: string }[] }) =>
+      (_scope: unknown, body: { files: { clientFileId: string }[] }) =>
         ({
           items: [
             {
@@ -125,7 +137,9 @@ describe('direct upload intent recovery', () => {
       items: [{ intentId, status: 'PENDING' }],
     } satisfies UploadIntentBatchResult)
     const onReady = vi.fn()
-    const { result } = renderHook(() => useDirectUpload(onReady))
+    const { result } = renderHook(() =>
+      useDirectUpload({ kind: 'PLATFORM' }, onReady),
+    )
     const file = new File(['image'], 'category.png', { type: 'image/png' })
 
     await act(async () => {
@@ -142,7 +156,7 @@ describe('direct upload intent recovery', () => {
       items: [{ intentId, status: 'PENDING' }],
     } satisfies UploadIntentBatchResult)
     mocks.status.mockResolvedValueOnce({
-      items: [{ intentId, status: 'READY', mediaId }],
+      items: [{ intentId, status: 'READY', mediaId, image }],
     } satisfies UploadIntentBatchResult)
     await act(async () => {
       result.current.resume()
@@ -158,7 +172,7 @@ describe('direct upload intent recovery', () => {
   it('invalidates a late READY result after cancellation', async () => {
     let finishInspection!: (result: UploadIntentBatchResult) => void
     mocks.createIntents.mockImplementation(
-      (body: { files: { clientFileId: string }[] }) => ({
+      (_scope: unknown, body: { files: { clientFileId: string }[] }) => ({
         items: [
           {
             clientFileId: body.files[0]?.clientFileId ?? '',
@@ -178,15 +192,21 @@ describe('direct upload intent recovery', () => {
         }),
     )
     const onReady = vi.fn()
-    const { result } = renderHook(() => useDirectUpload(onReady))
+    const { result } = renderHook(() =>
+      useDirectUpload({ kind: 'SHOP', shopId: mediaId }, onReady),
+    )
     const file = new File(['image'], 'category.png', { type: 'image/png' })
     let started!: Promise<void>
     await act(async () => {
       started = result.current.start(file)
       await waitFor(() => expect(mocks.complete).toHaveBeenCalledOnce())
     })
+    expect(mocks.createIntents.mock.calls[0]?.[0]).toEqual({
+      kind: 'SHOP',
+      shopId: mediaId,
+    })
     act(() => result.current.cancel())
-    finishInspection({ items: [{ intentId, status: 'READY', mediaId }] })
+    finishInspection({ items: [{ intentId, status: 'READY', mediaId, image }] })
     await act(async () => started)
 
     expect(mocks.complete).toHaveBeenCalledOnce()

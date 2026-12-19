@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import com.ecommerce.media.asset.application.model.TrustedProviderInspection;
 import com.ecommerce.media.asset.domain.MediaAsset;
+import com.ecommerce.media.asset.domain.MediaScope;
 import com.ecommerce.media.asset.domain.MediaUploadIntent;
 
 public interface MediaUploadIntentRepository {
@@ -33,10 +34,16 @@ public interface MediaUploadIntentRepository {
 
     Optional<MediaUploadIntent> find(UUID id);
 
-    Optional<MediaUploadIntent> findOwned(UUID ownerId, UUID id);
+    Optional<MediaUploadIntent> findOwned(UUID ownerId, MediaScope scope, UUID id);
 
     boolean claimForCompletion(
-            UUID id, UUID ownerId, UUID leaseToken, Instant now, Instant leaseUntil, Duration maxLockWait);
+            UUID id,
+            UUID ownerId,
+            MediaScope scope,
+            UUID leaseToken,
+            Instant now,
+            Instant leaseUntil,
+            Duration maxLockWait);
 
     List<MediaUploadIntent> claimDue(Instant now, UUID leaseToken, Instant leaseUntil, int limit);
 
@@ -47,6 +54,8 @@ public interface MediaUploadIntentRepository {
 
     boolean completeAndCreateAsset(
             UUID intentId,
+            UUID ownerId,
+            MediaScope scope,
             UUID leaseToken,
             MediaAsset readyAsset,
             TrustedProviderInspection inspection,
@@ -74,7 +83,13 @@ public interface MediaUploadIntentRepository {
     boolean scheduleInspection(String publicId, Instant now);
 
     boolean saveDiscoveryProgress(
-            UUID intentId, UUID leaseToken, String resourceType, String cursor, Instant nextDueAt, Instant now);
+            UUID intentId,
+            UUID leaseToken,
+            String resourceType,
+            String deliveryType,
+            String cursor,
+            Instant nextDueAt,
+            Instant now);
 
     void saveDiscoveredTargets(UUID intentId, List<DirectTarget> targets, Instant now);
 

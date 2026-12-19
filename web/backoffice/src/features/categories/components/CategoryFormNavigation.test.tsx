@@ -132,6 +132,7 @@ describe('unsaved Category navigation', () => {
             slug: 'audio',
             description: null,
             imageAssetId: null,
+            image: null,
             status: 'INACTIVE',
             visibility: 'PRIVATE',
             displayOrder: 0,

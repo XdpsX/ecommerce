@@ -6,7 +6,10 @@
  * OpenAPI spec version: 1.0.0
  */
 
-export interface DownloadLink {
-  url: string
-  expiresAt: string
-}
+export type MediaAssetScope =
+  (typeof MediaAssetScope)[keyof typeof MediaAssetScope]
+
+export const MediaAssetScope = {
+  PLATFORM: 'PLATFORM',
+  SHOP: 'SHOP',
+} as const

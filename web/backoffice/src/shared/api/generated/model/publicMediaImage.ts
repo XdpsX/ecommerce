@@ -6,10 +6,12 @@
  * OpenAPI spec version: 1.0.0
  */
 
-export type CreateMediaDownloadLinkVariant =
-  (typeof CreateMediaDownloadLinkVariant)[keyof typeof CreateMediaDownloadLinkVariant]
-
-export const CreateMediaDownloadLinkVariant = {
-  CATEGORY_THUMBNAIL: 'CATEGORY_THUMBNAIL',
-  CATEGORY_PREVIEW: 'CATEGORY_PREVIEW',
-} as const
+export interface PublicMediaImage {
+  id: string
+  /** @pattern ^https:// */
+  url: string
+  /** @pattern ^https:// */
+  thumbnailUrl: string
+  /** @pattern ^https:// */
+  previewUrl: string
+}
