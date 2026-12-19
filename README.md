@@ -55,6 +55,7 @@ Start PostgreSQL first. A fresh Compose volume creates the Identity database own
 Flyway seeds the role/permission catalog, not administrator credentials. With PostgreSQL running, check that `IDENTITY_DB_URL` points to the separate `identity` database. Build Identity from the repository root:
 
 ```powershell
+& .\tooling\scripts\codegen-identity.ps1
 .\services\identity\mvnw.cmd -f services\identity\pom.xml -DskipTests package
 ```
 

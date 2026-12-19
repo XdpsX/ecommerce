@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-04
 - **Scope:** P2.5 — Multi-vendor Foundation within M1 — Multi-vendor Backoffice Foundation
-- **Implementation:** [#47](https://github.com/XdpsX/ecommerce/issues/47) delivered Shop provisioning/registry and server-side ownership checks. Owner Workspace/Profile [#48](https://github.com/XdpsX/ecommerce/issues/48) and Shop Media integration [#49](https://github.com/XdpsX/ecommerce/issues/49) remain deferred. This ADR records approved direction, not full P2.5 completion or deployment readiness.
+- **Implementation:** [#47](https://github.com/XdpsX/ecommerce/issues/47) delivered Shop provisioning/registry and server-side ownership checks. [#49](https://github.com/XdpsX/ecommerce/issues/49) adds immutable scoped Media management. Owner Workspace/Profile [#48](https://github.com/XdpsX/ecommerce/issues/48) remains deferred. This ADR records approved direction, not full P2.5 completion or deployment readiness.
 - **Supersession:** only ADR-0002's assumption that ownership/context checks can wait beyond M1 is superseded. Its RBAC/permission foundations remain accepted.
 
 ## Context

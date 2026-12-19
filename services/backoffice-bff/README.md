@@ -20,7 +20,7 @@ The BFF refreshes inside a 30-second proactive window. It considers an access to
 
 Logout is a top-level, CSRF-protected form POST. With OIDC context, the BFF invalidates its session and redirects to Identity, which ends the current browser SSO session and returns through a short-lived, one-time state correlation at `/bff/logout/callback`. The callback accepts no arbitrary redirect and sends the browser to the public login page with a completion status. If the BFF session has expired or has no OIDC client context, it still invalidates the local session and redirects to the trusted public origin at `/login?logout=unconfirmed`; this does not claim that Identity SSO ended. A missing, expired or replayed callback state is also reported as unconfirmed. This flow does not revoke already-issued downstream JWTs, which remain valid until expiry under resource-server policy. Missing/invalid CSRF is 403 `CSRF_INVALID`; permission denial is 403 `FORBIDDEN`; infrastructure failure is unavailable, not a successful logout. Never automatically replay unsafe requests. Configure and audit the exact Identity post-logout URI as described in the [Identity setup guide](../identity/README.md#signing-key-and-confidential-client).
 
-`/api/ecommerce/**` routes to Ecommerce `/api/**`. The narrowly allowlisted `/api/media/admin/media/**` browser paths expose only POST upload-intents, complete, status and `{id}/download-link`, routed to Media `/api/admin/media/**`; generic Media paths, multipart upload, lookup, delete and webhook routes remain unavailable through the BFF. Client Authorization and identity/forwarded headers are stripped; TokenRelay supplies the server token. Browser cookies/CSRF headers are not forwarded and downstream Set-Cookie is removed. Resource servers still enforce their own authentication/permissions.
+`/api/ecommerce/**` routes to Ecommerce `/api/**`. The narrowly allowlisted `/api/media/admin/media/**` browser paths expose Platform upload-intents, complete, status, compatibility multipart upload, protected metadata and delete, routed to Media `/api/admin/media/**`. Shop scoped upload-intent, complete/status, metadata and delete routes are allowlisted under `/api/media/shops/{shopId}/media/**`; Shop multipart is not exposed. Generic Media paths and webhook routes remain unavailable through the BFF. Client Authorization and identity/forwarded headers are stripped; TokenRelay supplies the server token. Browser cookies/CSRF headers are not forwarded and downstream Set-Cookie is removed. Resource servers still enforce their own authentication/permissions. Catalog image snapshots use stable public CDN URLs; there is no download-link route.
 
 ## Local setup
 
@@ -41,6 +41,7 @@ The local profile imports root `.env` with this working directory. Vite on port 
 From repository root, with Java 25, Docker and process-local UTC for JDBC fixtures:
 
 ```powershell
+& .\tooling\scripts\codegen-identity.ps1
 & .\services\identity\mvnw.cmd -f services/identity/pom.xml -B --no-transfer-progress -DskipTests package
 & .\services\backoffice-bff\mvnw.cmd -f services/backoffice-bff/pom.xml -B --no-transfer-progress verify
 ```
