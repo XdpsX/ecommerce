@@ -113,20 +113,12 @@ export function VariantOptionListPage() {
     const dialog = createDialogRef.current
     if (!dialog) return
     if (!dialog.open) dialog.showModal()
+    createNameRef.current?.focus()
 
     return () => {
       if (dialog.open) dialog.close()
     }
   }, [creating])
-
-  useEffect(() => {
-    if (!creating) return
-    const frame = window.requestAnimationFrame(() =>
-      createNameRef.current?.focus(),
-    )
-
-    return () => window.cancelAnimationFrame(frame)
-  }, [createDirty, creating, saving])
 
   useEffect(() => {
     if (!creating || (!createDirty && !saving)) return

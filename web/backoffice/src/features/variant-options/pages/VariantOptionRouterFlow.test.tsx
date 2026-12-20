@@ -108,15 +108,27 @@ describe('Variant Option flows with the application router', () => {
   //   })
 
   it('keeps create status options inside the native dialog', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: 40 })
     render(<AppProvider initialPath="/variant-options" />)
 
     await user.click(
       await screen.findByRole('button', { name: 'Create option' }),
     )
     const dialog = await screen.findByRole('dialog')
+    const name = within(dialog).getByRole('textbox', { name: 'Name' })
+    await waitFor(() => expect(name).toHaveFocus())
+    const code = within(dialog).getByRole('textbox', { name: 'Code' })
+    await user.type(code, 'manual-code')
+    expect(code).toHaveValue('manual-code')
+    expect(code).toHaveFocus()
+    expect(name).toHaveValue('')
     await user.click(within(dialog).getByRole('combobox', { name: 'Status' }))
-    expect(within(dialog).getByRole('option', { name: 'Active' })).toBeTruthy()
+    await user.click(
+      await within(dialog).findByRole('option', { name: 'Active' }),
+    )
+    expect(
+      within(dialog).getByRole('combobox', { name: 'Status' }),
+    ).toHaveTextContent('Active')
   })
 
   it('shows a value-name conflict as editable validation instead of version recovery', async () => {

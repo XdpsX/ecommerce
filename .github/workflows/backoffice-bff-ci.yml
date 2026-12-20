@@ -41,10 +41,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            services/backoffice-bff/pom.xml
-            services/identity/pom.xml
+      - name: Cache Maven downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper/dists
+          key: maven-v1-${{ runner.os }}-${{ runner.arch }}-backoffice-bff-${{ hashFiles('services/backoffice-bff/pom.xml', 'services/identity/pom.xml', 'tooling/jooq-codegen/pom.xml') }}
+          restore-keys: |
+            maven-v1-${{ runner.os }}-${{ runner.arch }}-backoffice-bff-
       - name: Build Identity producer
         working-directory: .
         run: |

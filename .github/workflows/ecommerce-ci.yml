@@ -54,11 +54,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            services/ecommerce/pom.xml
-            services/identity/pom.xml
-            tooling/jooq-codegen/pom.xml
+      - name: Cache Maven downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper/dists
+          key: maven-v1-${{ runner.os }}-${{ runner.arch }}-ecommerce-${{ hashFiles('services/ecommerce/pom.xml', 'services/identity/pom.xml', 'tooling/jooq-codegen/pom.xml') }}
+          restore-keys: |
+            maven-v1-${{ runner.os }}-${{ runner.arch }}-ecommerce-
       - name: Verify Maven Wrapper
         run: chmod +x services/ecommerce/mvnw services/identity/mvnw
       - name: Clean Identity output

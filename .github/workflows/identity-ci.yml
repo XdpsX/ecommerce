@@ -50,10 +50,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            services/identity/pom.xml
-            tooling/jooq-codegen/pom.xml
+      - name: Cache Maven downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper/dists
+          key: maven-v1-${{ runner.os }}-${{ runner.arch }}-identity-${{ hashFiles('services/identity/pom.xml', 'tooling/jooq-codegen/pom.xml') }}
+          restore-keys: |
+            maven-v1-${{ runner.os }}-${{ runner.arch }}-identity-
       - name: Verify Maven Wrapper
         run: chmod +x ./mvnw
       - name: Clean and generate Identity jOOQ sources

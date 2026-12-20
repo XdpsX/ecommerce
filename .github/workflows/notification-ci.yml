@@ -42,8 +42,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-dependency-path: services/notification/pom.xml
+      - name: Cache Maven downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper/dists
+          key: maven-v1-${{ runner.os }}-${{ runner.arch }}-notification-${{ hashFiles('services/notification/pom.xml') }}
+          restore-keys: |
+            maven-v1-${{ runner.os }}-${{ runner.arch }}-notification-
       - name: Verify Maven Wrapper
         run: chmod +x ./mvnw
       - name: Build and test (includes Spotless check)
