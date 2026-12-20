@@ -33,6 +33,14 @@ concurrency:
   group: ecommerce-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Retry artifact HTTP requests only; compilation and tests still run once.
+env:
+  MAVEN_OPTS: >-
+    -Daether.transport.http.retryHandler.count=3
+    -Daether.transport.http.retryHandler.interval=15000
+    -Daether.transport.http.retryHandler.intervalMax=30000
+    -Daether.transport.http.retryHandler.serviceUnavailable=429,502,503,504
+
 jobs:
   verify:
     runs-on: ubuntu-latest
