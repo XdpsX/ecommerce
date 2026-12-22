@@ -5,7 +5,7 @@ description: Read-only documentation consistency audit for the Ecommerce monorep
 
 # Documentation audit
 
-Audit documentation without changing files. Read `AGENTS.md`, `docs/06-development/workflow.md`, `AGENTS.md`, and `docs/06-development/conventions.md` first.
+Audit documentation without changing files. Follow `AGENTS.md` and the documentation rules in `docs/06-development/conventions.md`; read other guides only as relevant.
 
 ## When to use
 
@@ -22,4 +22,4 @@ Use when requested to audit docs, before a documentation migration, or when a CR
 
 ## Output
 
-Findings-first Markdown in the response. For a substantial audit, write a local report to `.agent-work/reviews/<scope>-docs-audit.md` if local filesystem access is available; never commit it. Audit is read-only: no edits, formatting, branch operations, commits, or PRs. Use `$docs-update` only after explicit approval of changes.
+Findings-first Markdown in the response. Audit is read-only: no edits, formatting, branch operations, commits, or PRs. Use `$docs-update` only after explicit approval of changes.

@@ -38,4 +38,8 @@ public record MediaUploadIntent(
         String discoveryResourceType,
         UUID leaseToken,
         Instant leaseUntil,
-        long version) {}
+        long version,
+        MediaScope scope,
+        String expectedResourceType,
+        String expectedDeliveryType,
+        String discoveryDeliveryType) {}

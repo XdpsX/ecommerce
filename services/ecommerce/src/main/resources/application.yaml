@@ -15,11 +15,14 @@ identity:
   issuer: ${IDENTITY_ISSUER:http://localhost:9000}
   jwk-set-uri: ${IDENTITY_JWK_SET_URI:http://localhost:9000/oauth2/jwks}
   audience: ${IDENTITY_AUDIENCE:ecommerce-api}
+  management-uri: ${IDENTITY_MANAGEMENT_URI:http://localhost:9000}
 category:
   max-depth: ${CATEGORY_MAX_DEPTH:3}
+media:
+  uri: ${ECOMMERCE_MEDIA_URI:http://localhost:9001}
 
 # MVC DEBUG/TRACE diagnostics can contain rejected values or request bodies.
 logging:
   level:
-    org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver: INFO
-    org.springframework.web.servlet.mvc.method.annotation.RequestResponseBodyMethodProcessor: INFO
+    "[org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver]": INFO
+    "[org.springframework.web.servlet.mvc.method.annotation.RequestResponseBodyMethodProcessor]": INFO

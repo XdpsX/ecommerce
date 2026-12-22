@@ -1,5 +1,6 @@
 package com.ecommerce.identity.authorization.adapter.oauth2;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -14,11 +15,19 @@ final class LoginPageController {
     String login(
             @RequestParam(name = "error", required = false) String error,
             @Value("${identity.backoffice-url}") String backofficeUrl,
+            HttpServletRequest request,
             HttpServletResponse response,
             Model model) {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Pragma", "no-cache");
-        if (error != null) model.addAttribute("loginError", true);
+        model.addAttribute("loginError", error != null);
+        var session = request.getSession(false);
+        Object themeHint =
+                session == null ? null : session.getAttribute(LoginLocaleFilter.THEME_HINT_SESSION_ATTRIBUTE);
+        if (session != null) session.removeAttribute(LoginLocaleFilter.THEME_HINT_SESSION_ATTRIBUTE);
+        String theme = LoginLocaleFilter.supportedTheme(themeHint instanceof String value ? value : null);
+        model.addAttribute("loginThemeHint", theme == null ? "" : theme);
+        model.addAttribute("loginTheme", theme == null ? "light" : theme);
         model.addAttribute("backofficeUrl", backofficeUrl);
         return "login";
     }

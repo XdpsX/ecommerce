@@ -5,6 +5,10 @@ on:
     paths:
       - 'services/media/**'
       - 'services/identity/**'
+      - 'services/ecommerce/**'
+      - 'tooling/jooq-codegen/**'
+      - 'tooling/scripts/codegen-media.ps1'
+      - 'contracts/openapi/ecommerce.yaml'
       - 'contracts/openapi/common/**'
       - 'contracts/openapi/media.yaml'
       - '!services/media/**/*.md'
@@ -14,6 +18,10 @@ on:
     paths:
       - 'services/media/**'
       - 'services/identity/**'
+      - 'services/ecommerce/**'
+      - 'tooling/jooq-codegen/**'
+      - 'tooling/scripts/codegen-media.ps1'
+      - 'contracts/openapi/ecommerce.yaml'
       - 'contracts/openapi/common/**'
       - 'contracts/openapi/media.yaml'
       - '!services/media/**/*.md'
@@ -26,6 +34,14 @@ permissions:
 concurrency:
   group: media-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+# Retry artifact HTTP requests only; compilation and tests still run once.
+env:
+  MAVEN_OPTS: >-
+    -Daether.transport.http.retryHandler.count=3
+    -Daether.transport.http.retryHandler.interval=15000
+    -Daether.transport.http.retryHandler.intervalMax=30000
+    -Daether.transport.http.retryHandler.serviceUnavailable=429,502,503,504
 
 jobs:
   verify:
@@ -40,15 +56,56 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-dependency-path: services/media/pom.xml
-      - name: Verify Maven Wrapper
-        run: chmod +x ./mvnw
-      - name: Build Identity producer
+      - name: Cache Maven Wrapper distribution
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/wrapper/dists
+          key: setup-java-${{ runner.os }}-x64-maven-wrapper-${{ hashFiles('**/.mvn/wrapper/maven-wrapper.properties') }}
+      - name: Cache Maven downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-v1-${{ runner.os }}-${{ runner.arch }}-media-${{ hashFiles('services/media/pom.xml', 'services/identity/pom.xml', 'services/ecommerce/pom.xml', 'tooling/jooq-codegen/pom.xml') }}
+          restore-keys: |
+            maven-v1-${{ runner.os }}-${{ runner.arch }}-media-
+      - name: Bootstrap Maven Wrapper
+        env:
+          MVNW_VERBOSE: 'true'
         working-directory: services/identity
         run: |
           chmod +x ./mvnw
-          ./mvnw -B --no-transfer-progress -DskipTests package
+          for attempt in 1 2 3; do
+            if ./mvnw --version; then exit 0; fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Maven Wrapper bootstrap failed; retrying in $((attempt * 15)) seconds"
+              sleep "$((attempt * 15))"
+            fi
+          done
+          exit 1
+      - name: Verify Maven Wrappers
+        working-directory: .
+        run: chmod +x services/media/mvnw services/identity/mvnw services/ecommerce/mvnw
+      - name: Clean Identity output
+        working-directory: .
+        run: services/identity/mvnw -B --no-transfer-progress -f services/identity/pom.xml clean
+      - name: Generate Identity jOOQ sources
+        working-directory: .
+        run: services/identity/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Dit.test=IdentityJooqCodegenIT -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/identity/target/generated-sources/jooq
+      - name: Build Identity producer
+        working-directory: .
+        run: services/identity/mvnw -B --no-transfer-progress -f services/identity/pom.xml -DskipTests package
+      - name: Generate and verify Ecommerce fixture
+        working-directory: .
+        run: |
+          services/ecommerce/mvnw -B -f services/ecommerce/pom.xml clean
+          services/ecommerce/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Dit.test=EcommerceJooqCodegenIT -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/ecommerce/target/generated-sources/jooq
+          services/ecommerce/mvnw -B --no-transfer-progress -f services/ecommerce/pom.xml verify
+          services/ecommerce/mvnw -B --no-transfer-progress -f services/ecommerce/pom.xml -DskipTests package
+      - name: Generate Media jOOQ sources
+        working-directory: .
+        run: |
+          services/media/mvnw -B -f services/media/pom.xml clean
+          services/media/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Dit.test=MediaJooqCodegenIT -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/media/target/generated-sources/jooq
       - name: Build and test (includes Spotless check)
         run: ./mvnw -B --no-transfer-progress verify
       - name: Upload test reports

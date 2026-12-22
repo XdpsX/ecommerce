@@ -1,3 +1,4 @@
+import { clearPendingAuthorizationAttempt } from './authorization'
 import { SessionContext, type SessionStatus } from './session'
 import {
   advanceSessionGeneration,
@@ -60,6 +61,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const cache = useQueryClient()
   const [logoutPending, setLogoutPending] = useState(false)
   const [logoutFailed, setLogoutFailed] = useState(false)
+  const [sessionExpired, setSessionExpired] = useState(false)
   const unauthorizedReconciliation = useRef(false)
   const logoutAttempt = useRef(false)
   const clearSensitive = useCallback(async () => {
@@ -79,6 +81,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const hasPreviousSession = previousSession !== undefined
 
       const nextSession = await loadSession(context)
+
+      if (previousSession?.subject && !nextSession) setSessionExpired(true)
+      else if (nextSession) setSessionExpired(false)
 
       if (
         !hasPreviousSession ||
@@ -107,6 +112,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     session.data.displayName.trim()
       ? session.data.displayName
       : undefined
+  useEffect(() => {
+    if (subject) clearPendingAuthorizationAttempt()
+  }, [subject])
   useEffect(() => {
     onUnauthorized(() => {
       if (!unauthorizedReconciliation.current) {
@@ -174,6 +182,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       value={{
         status,
         hasSessionSnapshot: Boolean(session.data?.subject),
+        sessionExpired,
         subject,
         displayName,
         username,

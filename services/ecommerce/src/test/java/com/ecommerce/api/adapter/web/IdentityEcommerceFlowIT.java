@@ -2,6 +2,7 @@ package com.ecommerce.api.adapter.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.net.CookieManager;
@@ -31,6 +32,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
@@ -73,9 +75,13 @@ class IdentityEcommerceFlowIT {
     private static String dbPassword;
     private static UUID testPermissionId;
     private static UUID superAdminRoleId;
+    private static UUID shopOwnerId;
 
     @Autowired
     MockMvc mvc;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -86,6 +92,7 @@ class IdentityEcommerceFlowIT {
         registry.add("identity.issuer", () -> issuer);
         registry.add("identity.jwk-set-uri", () -> issuer + "/oauth2/jwks");
         registry.add("identity.audience", () -> "ecommerce-api");
+        registry.add("identity.management-uri", () -> issuer);
     }
 
     @AfterAll
@@ -141,7 +148,61 @@ class IdentityEcommerceFlowIT {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void verifiesOwnerThroughIdentityBeforeShopProvisioningAndActivation() throws Exception {
+        String missingDelegation = authorizeAndExchange();
+        mvc.perform(post("/api/admin/shops")
+                        .header("Authorization", "Bearer " + missingDelegation)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(shopRequest(UUID.randomUUID(), "forbidden-shop", "Forbidden Shop")))
+                .andExpect(status().isForbidden());
+
+        String delegated = authorizeAndExchange("openid ecommerce.api identity.admin");
+        var created = mvc.perform(post("/api/admin/shops")
+                        .header("Authorization", "Bearer " + delegated)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(shopRequest(shopOwnerId, "verified-shop", "Verified Shop")))
+                .andExpect(status().isCreated())
+                .andReturn();
+        assertThat(created.getResponse().getContentAsString())
+                .contains(
+                        "\"ownerId\":\"" + shopOwnerId + "\"", "\"status\":\"PENDING\"", "\"visibility\":\"PRIVATE\"");
+
+        Matcher id = Pattern.compile("\"id\":\"([^\"]+)\"")
+                .matcher(created.getResponse().getContentAsString());
+        assertThat(id.find()).isTrue();
+        UUID shopId = UUID.fromString(id.group(1));
+        mvc.perform(post("/api/admin/shops/" + shopId + "/activate")
+                        .header("Authorization", "Bearer " + delegated)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"expectedVersion\":0}"))
+                .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT status FROM shops WHERE id = ?", String.class, shopId))
+                .isEqualTo("ACTIVE");
+        assertThat(jdbc.queryForObject("SELECT version FROM shops WHERE id = ?", Long.class, shopId))
+                .isEqualTo(1L);
+
+        UUID missingOwner = UUID.randomUUID();
+        mvc.perform(post("/api/admin/shops")
+                        .header("Authorization", "Bearer " + delegated)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(shopRequest(missingOwner, "unverified-shop", "Unverified Shop")))
+                .andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM shops WHERE slug = 'unverified-shop'", Long.class))
+                .isZero();
+
+        mvc.perform(post("/api/admin/shops/" + shopId + "/activate")
+                        .header("Authorization", "Bearer " + delegated)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"expectedVersion\":1}"))
+                .andExpect(status().isConflict());
+    }
+
     private String authorizeAndExchange() throws Exception {
+        return authorizeAndExchange("openid ecommerce.api");
+    }
+
+    private String authorizeAndExchange(String requestedScopes) throws Exception {
         CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
         HttpClient client = HttpClient.newBuilder()
                 .cookieHandler(cookies)
@@ -155,7 +216,7 @@ class IdentityEcommerceFlowIT {
         String authorizeUrl = issuer + "/oauth2/authorize?response_type=code"
                 + "&client_id=" + encode(CLIENT_ID)
                 + "&redirect_uri=" + encode(REDIRECT_URI)
-                + "&scope=" + encode("openid ecommerce.api")
+                + "&scope=" + encode(requestedScopes)
                 + "&state=" + encode(UUID.randomUUID().toString())
                 + "&code_challenge=" + encode(challenge)
                 + "&code_challenge_method=S256";
@@ -207,6 +268,11 @@ class IdentityEcommerceFlowIT {
 
     private static String encode(String value) {
         return URLEncoder.encode(value, StandardCharsets.UTF_8);
+    }
+
+    private static String shopRequest(UUID ownerId, String slug, String name) {
+        return "{\"ownerId\":\"" + ownerId + "\",\"name\":\"" + name + "\",\"slug\":\"" + slug
+                + "\",\"currency\":\"VND\"}";
     }
 
     private static synchronized void startFixture() {
@@ -313,6 +379,12 @@ class IdentityEcommerceFlowIT {
                             "INSERT INTO administrators(id, username, display_name, password_hash, enabled) VALUES (?, ?, ?, ?, TRUE)");
                     PreparedStatement findRole =
                             connection.prepareStatement("SELECT id FROM roles WHERE code = 'SUPER_ADMIN'");
+                    PreparedStatement owner = connection.prepareStatement(
+                            "INSERT INTO administrators(id, username, display_name, password_hash, enabled) VALUES (?, ?, ?, ?, TRUE)");
+                    PreparedStatement findOwnerRole =
+                            connection.prepareStatement("SELECT id FROM roles WHERE code = 'SHOP_OWNER'");
+                    PreparedStatement ownerRole = connection.prepareStatement(
+                            "INSERT INTO administrator_roles(administrator_id, role_id) VALUES (?, ?)");
                     PreparedStatement permission = connection.prepareStatement(
                             "INSERT INTO permissions(id, code, audience) VALUES (?, 'test-probe:read', 'ecommerce-api')");
                     PreparedStatement roleAssignment = connection.prepareStatement(
@@ -342,6 +414,24 @@ class IdentityEcommerceFlowIT {
                 rolePermission.setObject(1, roleId);
                 rolePermission.setObject(2, testPermissionId);
                 rolePermission.executeUpdate();
+                shopOwnerId = UUID.randomUUID();
+                owner.setObject(1, shopOwnerId);
+                owner.setString(2, "cross-service.shop-owner");
+                owner.setString(3, "Shop Owner");
+                owner.setString(
+                        4,
+                        PasswordEncoderFactories.createDelegatingPasswordEncoder()
+                                .encode(PASSWORD));
+                owner.executeUpdate();
+                UUID shopOwnerRoleId;
+                try (var result = findOwnerRole.executeQuery()) {
+                    if (!result.next())
+                        throw new IllegalStateException("The Identity migration did not seed SHOP_OWNER.");
+                    shopOwnerRoleId = result.getObject(1, UUID.class);
+                }
+                ownerRole.setObject(1, shopOwnerId);
+                ownerRole.setObject(2, shopOwnerRoleId);
+                ownerRole.executeUpdate();
                 connection.commit();
             } catch (Exception exception) {
                 connection.rollback();
@@ -363,6 +453,7 @@ class IdentityEcommerceFlowIT {
                 .redirectUri(REDIRECT_URI)
                 .scope("openid")
                 .scope("ecommerce.api")
+                .scope("identity.admin")
                 .clientSettings(ClientSettings.builder()
                         .requireProofKey(true)
                         .requireAuthorizationConsent(false)

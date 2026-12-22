@@ -11,7 +11,7 @@
 **/target
 **/node_modules
 **/dist
-.agent-work
+.worktrees
 .logs
 .cache
 .tool-cache

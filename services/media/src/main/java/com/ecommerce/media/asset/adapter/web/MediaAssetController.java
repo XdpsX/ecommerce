@@ -15,15 +15,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import com.ecommerce.media.asset.application.model.DownloadLink;
 import com.ecommerce.media.asset.application.model.MediaAssetView;
-import com.ecommerce.media.asset.application.port.MediaStorage.ImageVariant;
 import com.ecommerce.media.asset.application.service.MediaAssetService;
+import com.ecommerce.media.asset.domain.MediaScope;
 
 @RestController
 @RequestMapping("/api/admin/media")
@@ -40,7 +38,7 @@ public class MediaAssetController {
         UUID uploader = UUID.fromString(jwt.getSubject());
         MediaAssetView view;
         try (InputStream input = file.getInputStream()) {
-            view = service.upload(uploader, input);
+            view = service.upload(uploader, MediaScope.platform(), input);
         }
         return ResponseEntity.created(URI.create("/api/admin/media/" + view.id()))
                 .cacheControl(CacheControl.noStore())
@@ -49,18 +47,12 @@ public class MediaAssetController {
 
     @GetMapping("/{id}")
     public ResponseEntity<MediaAssetView> get(@PathVariable UUID id) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.get(id));
-    }
-
-    @PostMapping("/{id}/download-link")
-    public ResponseEntity<DownloadLink> downloadLink(
-            @PathVariable UUID id, @RequestParam(required = false) ImageVariant variant) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.downloadLink(id, variant));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.get(id, MediaScope.platform()));
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable UUID id) {
-        service.requestDelete(id);
+        service.requestDelete(id, MediaScope.platform());
         return ResponseEntity.accepted()
                 .location(URI.create("/api/admin/media/" + id))
                 .cacheControl(CacheControl.noStore())

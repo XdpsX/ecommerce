@@ -95,6 +95,11 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
+    ServiceUnavailable:
+      description: A required dependency is unavailable; the caller may reconcile before explicitly retrying an unsafe write.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
     InternalError:
       description: Unexpected server failure (INTERNAL_ERROR); diagnostic details are not exposed.
       content:

@@ -6,6 +6,7 @@ import {
   type BrandSearch,
   validateBrandSearch,
 } from '../model/brandSearch'
+import { useSession } from '@/features/auth'
 import { MediaImageThumbnail } from '@/features/media'
 import { ApiError } from '@/shared/api/client'
 import type { Brand } from '@/shared/api/generated/model'
@@ -18,6 +19,7 @@ import {
 import { Button } from '@/shared/components/ui/button'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
+import { Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -41,6 +43,7 @@ function filtersFrom(search: BrandSearch): Filters {
 
 export function BrandListPage() {
   const { t, i18n } = useTranslation('brands')
+  const { subject, displayName } = useSession()
   const navigate = useNavigate({ from: '/brands' })
   const search = useSearch({ from: '/brands' })
   const queryClient = useQueryClient()
@@ -152,7 +155,7 @@ export function BrandListPage() {
         <>
           <MediaImageThumbnail
             fit="contain"
-            assetId={brand.logoAssetId}
+            image={brand.logo}
             label={t('logo.thumbnail')}
             alt={t('logo.thumbnailAlt')}
             unavailable={t('logo.unavailable')}
@@ -193,11 +196,16 @@ export function BrandListPage() {
       sortable: true,
       sortDescFirst: false,
       cell: (brand) => (
-        <>
+        <div className="grid gap-1">
+          <span className="text-xs text-muted-foreground">
+            {brand.updatedBy === subject && displayName
+              ? displayName
+              : brand.updatedBy || t('values.unknown')}
+          </span>
           <time dateTime={brand.updatedAt}>
             {new Date(brand.updatedAt).toLocaleString(i18n.language)}
           </time>
-        </>
+        </div>
       ),
     },
     {
@@ -206,17 +214,24 @@ export function BrandListPage() {
       cell: (brand) => (
         <>
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => void openEdit(brand.id)}>
-              {t('actions.edit')}
+            <Button
+              variant="ghost"
+              size="icon-lg"
+              aria-label={t('actions.editBrand', { name: brand.name })}
+              onClick={() => void openEdit(brand.id)}
+            >
+              <Pencil aria-hidden="true" />
             </Button>
             <Button
-              variant="outline"
+              variant="ghost"
+              size="icon-lg"
+              aria-label={t('actions.deleteBrand', { name: brand.name })}
               onClick={() => {
                 detailGeneration.current++
                 setDeleteTarget(brand)
               }}
             >
-              {t('actions.delete')}
+              <Trash2 aria-hidden="true" />
             </Button>
           </div>
         </>
@@ -230,7 +245,7 @@ export function BrandListPage() {
         <div>
           <h1
             id="brand-list-title"
-            className="m-0 text-2xl font-semibold tracking-tight"
+            className="m-0 text-[1.75rem] leading-tight font-[650] tracking-tight max-[47.5rem]:text-[1.5625rem]"
           >
             {t('list.title')}
           </h1>
@@ -254,8 +269,8 @@ export function BrandListPage() {
         className="grid gap-3 border-y border-border py-4"
         aria-label={t('list.filters')}
       >
-        <div className="grid grid-cols-[minmax(12rem,1fr)_repeat(2,minmax(9rem,0.45fr))_auto_auto] items-end gap-3 max-[48rem]:grid-cols-2 max-[32rem]:grid-cols-1">
-          <label className="grid gap-1.5 text-[0.8125rem] font-medium">
+        <div className="grid grid-cols-[minmax(12rem,1fr)_repeat(2,minmax(9rem,0.45fr))_auto_auto] items-end gap-3 max-[68.75rem]:grid-cols-2 max-[32rem]:grid-cols-1">
+          <label className="grid gap-1.5 text-[0.8125rem] font-medium max-[68.75rem]:col-span-2 max-[32rem]:col-span-1">
             {t('list.search')}
             <SearchInput
               value={filters.q}
@@ -310,8 +325,15 @@ export function BrandListPage() {
               }
             />
           </label>
-          <Button onClick={apply}>{t('list.searchAction')}</Button>
-          <Button variant="outline" onClick={clear} disabled={!hasFilters}>
+          <Button className="max-[68.75rem]:justify-self-start" onClick={apply}>
+            {t('list.searchAction')}
+          </Button>
+          <Button
+            variant="outline"
+            className="max-[68.75rem]:justify-self-start"
+            onClick={clear}
+            disabled={!hasFilters}
+          >
             {t('list.clearFilters')}
           </Button>
         </div>

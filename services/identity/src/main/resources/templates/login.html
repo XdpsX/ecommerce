@@ -1,44 +1,64 @@
 <!doctype html>
-<html lang="en" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<html lang="en" th:lang="${#locale.language}" th:attr="data-theme=${loginTheme},data-incoming-theme=${loginThemeHint}" xmlns:th="http://www.thymeleaf.org">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
     <title th:text="#{login.title}">Sign in to Commerce</title>
+    <script src="/login-assets/preferences.js"></script>
     <link rel="stylesheet" href="/login-assets/identity.css" />
   </head>
   <body>
-    <main class="login-page">
-      <a class="brand" th:href="${backofficeUrl}" th:aria-label="#{login.backToBackoffice}">
-        <span class="brand-mark" aria-hidden="true">C</span>
-        <span class="brand-name">Commerce</span>
-        <span class="brand-divider" aria-hidden="true"></span>
-        <span class="brand-product">Identity</span>
-      </a>
+    <div class="login-shell">
+      <header class="login-top">
+        <a class="brand" th:href="${backofficeUrl}" th:aria-label="#{login.backToBackoffice}">
+          <span class="brand-mark" aria-hidden="true">C</span>
+          <span class="brand-name">Commerce</span>
+          <span class="brand-divider" aria-hidden="true"></span>
+          <span class="brand-product">Identity</span>
+        </a>
+        <nav class="preferences" th:aria-label="#{login.preferences}">
+          <a data-locale-control="en" href="/login?lang=en" th:href="@{/login(lang='en',error=${loginError ? '1' : null})}" th:aria-current="${#locale.language == 'en' ? 'page' : null}">EN</a>
+          <a data-locale-control="vi" href="/login?lang=vi" th:href="@{/login(lang='vi',error=${loginError ? '1' : null})}" th:aria-current="${#locale.language == 'vi' ? 'page' : null}">VI</a>
+          <button class="theme-toggle" type="button" th:attr="data-label-light=#{login.themeUseDark},data-label-dark=#{login.themeUseLight}" th:aria-label="${loginTheme == 'dark' ? #messages.msg('login.themeUseLight') : #messages.msg('login.themeUseDark')}">
+            <span data-theme-icon aria-hidden="true" th:text="${loginTheme == 'dark' ? '☀' : '☾'}">☾</span>
+          </button>
+        </nav>
+      </header>
 
-      <section class="login-panel" aria-labelledby="login-title">
-        <h1 id="login-title" th:text="#{login.title}">Sign in to Commerce</h1>
-        <p class="description" th:text="#{login.description}">
-          Use your administrator account to continue to the Backoffice.
-        </p>
+      <main class="login-layout">
+        <aside class="login-workspace" aria-hidden="true">
+          <div class="workspace-caption"><span class="workspace-mark">C</span><span>Commerce Backoffice</span></div>
+          <div class="workspace-preview">
+            <img class="workspace-light" src="/login-assets/backoffice-light.png" alt="" width="1440" height="1000" />
+            <img class="workspace-dark" src="/login-assets/backoffice-dark.png" alt="" width="1440" height="1000" />
+          </div>
+        </aside>
 
-        <p class="login-error" role="alert" th:if="${loginError}" th:text="#{login.failure}">
-          We could not sign you in. Please try again.
-        </p>
+        <section class="login-main" aria-labelledby="login-title">
+          <div class="login-heading">
+            <h1 id="login-title" th:text="#{login.title}">Sign in to Commerce</h1>
+            <p th:text="#{login.description}">Use your administrator account to continue to the Backoffice.</p>
+          </div>
 
-        <form action="/login" method="post">
-          <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
-          <label for="username" th:text="#{login.username}">Username</label>
-          <input id="username" name="username" type="text" autocomplete="username" required />
+          <p class="login-error" role="alert" th:if="${loginError}" th:text="#{login.failure}">
+            We could not sign you in. Please try again.
+          </p>
 
-          <label for="password" th:text="#{login.password}">Password</label>
-          <input id="password" name="password" type="password" autocomplete="current-password" required />
+          <form action="/login" method="post">
+            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+            <label for="username"><span th:text="#{login.username}">Username</span><span class="required" aria-hidden="true">*</span></label>
+            <input id="username" name="username" type="text" autocomplete="username" required />
 
-          <button type="submit" th:text="#{login.submit}">Sign in</button>
-        </form>
-      </section>
+            <label for="password"><span th:text="#{login.password}">Password</span><span class="required" aria-hidden="true">*</span></label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required />
 
-      <footer class="page-footer">Commerce Identity</footer>
-    </main>
+            <button class="submit" type="submit" th:text="#{login.submit}">Sign in</button>
+          </form>
+        </section>
+      </main>
+
+      <footer class="login-footer">Commerce Identity</footer>
+    </div>
   </body>
 </html>

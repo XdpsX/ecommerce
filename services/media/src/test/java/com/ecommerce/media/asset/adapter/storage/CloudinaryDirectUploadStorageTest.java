@@ -17,6 +17,7 @@ class CloudinaryDirectUploadStorageTest {
                 intentId,
                 "ecommerce-media/direct/" + intentId,
                 "direct-a1-v1",
+                "upload",
                 5_242_880,
                 10_000,
                 20_000_000,
@@ -46,6 +47,7 @@ class CloudinaryDirectUploadStorageTest {
                 intentId,
                 "ecommerce-media/direct/" + intentId,
                 "direct-a1-v1",
+                "upload",
                 1_000_000,
                 10_000,
                 20_000_000,
@@ -70,7 +72,7 @@ class CloudinaryDirectUploadStorageTest {
             assertThat(signed.uploadUrl()).isEqualTo("https://api.cloudinary.com/v1_1/fixture-cloud/image/upload");
             assertThat(signed.fields())
                     .containsEntry("public_id", policy.publicId())
-                    .containsEntry("type", "authenticated")
+                    .containsEntry("type", "upload")
                     .containsEntry("overwrite", "false")
                     .containsEntry("notification_url", policy.notificationUrl())
                     .containsEntry("eval", CloudinaryDirectUploadStorage.evaluation(policy))

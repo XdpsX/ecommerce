@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -86,6 +87,12 @@ class RefreshAwareAuthorizedClientManagerTest {
                 .verifyComplete();
 
         verify(clients).releaseAfterSafeFailure(eq(sessionId), eq(7L), anyString());
+        verify(refreshManager).authorize(argThat(refreshRequest -> {
+            var supplied = refreshRequest.getAuthorizedClient();
+            return supplied != null
+                    && supplied.getRefreshToken().equals(client.getRefreshToken())
+                    && supplied.getAccessToken().getExpiresAt().equals(AuthorizedClientExpiry.effectiveExpiry(client));
+        }));
         verify(clients, never()).invalidateGeneration(anyString(), anyLong(), any());
     }
 

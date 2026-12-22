@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.awt.image.BufferedImage;
@@ -43,6 +42,7 @@ import com.ecommerce.media.asset.application.port.MediaAssetRepository;
 import com.ecommerce.media.asset.application.port.MediaStorage;
 import com.ecommerce.media.asset.domain.AssetStatus;
 import com.ecommerce.media.asset.domain.MediaAsset;
+import com.ecommerce.media.asset.domain.MediaScope;
 
 @Testcontainers
 @AutoConfigureMockMvc
@@ -92,14 +92,16 @@ class MediaAssetLifecycleIT {
     }
 
     @Test
-    void persistsReadyMetadataAndReturnsAnExpiringLinkWithoutProviderIdentifiers() throws Exception {
-        MediaAssetView uploaded = service.upload(UUID.randomUUID(), new ByteArrayInputStream(png()));
+    void persistsReadyMetadataAndReturnsPublicImageMetadataWithoutProviderIdentifiers() throws Exception {
+        MediaAssetView uploaded =
+                service.upload(UUID.randomUUID(), MediaScope.platform(), new ByteArrayInputStream(png()));
 
         assertThat(uploaded.status()).isEqualTo(AssetStatus.READY.name());
         assertThat(uploaded.mediaType()).isEqualTo("image/png");
         assertThat(uploaded.width()).isEqualTo(4);
         assertThat(uploaded.byteSize()).isPositive();
-        assertThat(service.downloadLink(uploaded.id()).url()).startsWith("https://fixture.invalid/");
+        assertThat(uploaded.image()).isNotNull();
+        assertThat(uploaded.image().url()).startsWith("https://res.cloudinary.com/");
         assertThat(jdbc.queryForObject(
                         "SELECT provider_asset_id FROM media_assets WHERE id = ?", String.class, uploaded.id()))
                 .isEqualTo("provider-asset");
@@ -107,10 +109,11 @@ class MediaAssetLifecycleIT {
 
     @Test
     void deletionIsDurableIdempotentAndCompletedByTheCleanupWorker() throws Exception {
-        MediaAssetView uploaded = service.upload(UUID.randomUUID(), new ByteArrayInputStream(png()));
-        service.requestDelete(uploaded.id());
-        service.requestDelete(uploaded.id());
-        assertThatThrownBy(() -> service.get(uploaded.id()))
+        MediaAssetView uploaded =
+                service.upload(UUID.randomUUID(), MediaScope.platform(), new ByteArrayInputStream(png()));
+        service.requestDelete(uploaded.id(), MediaScope.platform());
+        service.requestDelete(uploaded.id(), MediaScope.platform());
+        assertThatThrownBy(() -> service.get(uploaded.id(), MediaScope.platform()))
                 .isInstanceOf(MediaException.class)
                 .extracting(exception -> ((MediaException) exception).code())
                 .isEqualTo("MEDIA_NOT_FOUND");
@@ -118,7 +121,7 @@ class MediaAssetLifecycleIT {
         assertThat(service.runCleanupBatch().deleted()).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT status FROM media_assets WHERE id = ?", String.class, uploaded.id()))
                 .isEqualTo(AssetStatus.DELETED.name());
-        assertThatThrownBy(() -> service.get(uploaded.id()))
+        assertThatThrownBy(() -> service.get(uploaded.id(), MediaScope.platform()))
                 .isInstanceOf(MediaException.class)
                 .extracting(exception -> ((MediaException) exception).code())
                 .isEqualTo("MEDIA_NOT_FOUND");
@@ -128,7 +131,8 @@ class MediaAssetLifecycleIT {
     void uncertainUploadRemainsARecoverableTombstoneAfterNotFoundAndDeleteResponses() throws Exception {
         storage.failUpload.set(true);
 
-        assertThatThrownBy(() -> service.upload(UUID.randomUUID(), new ByteArrayInputStream(png())))
+        assertThatThrownBy(
+                        () -> service.upload(UUID.randomUUID(), MediaScope.platform(), new ByteArrayInputStream(png())))
                 .isInstanceOf(MediaException.class)
                 .extracting(exception -> ((MediaException) exception).code())
                 .isEqualTo("MEDIA_PROVIDER_UNAVAILABLE");
@@ -160,8 +164,9 @@ class MediaAssetLifecycleIT {
 
     @Test
     void expiredDeleteLeaseIsReclaimedAndStaleWorkerCannotCompleteIt() throws Exception {
-        MediaAssetView uploaded = service.upload(UUID.randomUUID(), new ByteArrayInputStream(png()));
-        service.requestDelete(uploaded.id());
+        MediaAssetView uploaded =
+                service.upload(UUID.randomUUID(), MediaScope.platform(), new ByteArrayInputStream(png()));
+        service.requestDelete(uploaded.id(), MediaScope.platform());
         Instant started = clock.instant();
         MediaAsset first = claim(started, started.minusSeconds(600), started.plusSeconds(120));
 
@@ -182,8 +187,9 @@ class MediaAssetLifecycleIT {
 
     @Test
     void cleanupClaimCanBeTakenByOnlyOneConcurrentWorker() throws Exception {
-        MediaAssetView uploaded = service.upload(UUID.randomUUID(), new ByteArrayInputStream(png()));
-        service.requestDelete(uploaded.id());
+        MediaAssetView uploaded =
+                service.upload(UUID.randomUUID(), MediaScope.platform(), new ByteArrayInputStream(png()));
+        service.requestDelete(uploaded.id(), MediaScope.platform());
         Instant now = clock.instant();
 
         var first = CompletableFuture.supplyAsync(
@@ -217,14 +223,18 @@ class MediaAssetLifecycleIT {
                 null,
                 null,
                 null,
-                0));
+                0,
+                MediaScope.platform(),
+                "image",
+                "authenticated"));
 
         MediaAsset first = claim(created.plusSeconds(660), created.plusSeconds(60), created.plusSeconds(780));
         assertThat(first.status()).isEqualTo(AssetStatus.AMBIGUOUS_UPLOAD);
         MediaAsset second = claim(created.plusSeconds(781), created.plusSeconds(181), created.plusSeconds(901));
         assertThat(second.leaseId()).isNotEqualTo(first.leaseId());
 
-        repository.markAmbiguousUpload(id, "STALE_UPLOAD_RESULT", created.plusSeconds(900), created.plusSeconds(800));
+        repository.markAmbiguousUpload(
+                id, MediaScope.platform(), "STALE_UPLOAD_RESULT", created.plusSeconds(900), created.plusSeconds(800));
         repository.cleanupAmbiguousPending(
                 id, first.leaseId(), "STALE_WORKER_RESULT", created.plusSeconds(900), created.plusSeconds(800));
         assertThat(repository.find(id).orElseThrow().leaseId()).isEqualTo(second.leaseId());
@@ -240,8 +250,9 @@ class MediaAssetLifecycleIT {
 
     @Test
     void retriesDeleteAfterProviderSuccessAndLostDatabaseCompletion() throws Exception {
-        MediaAssetView uploaded = service.upload(UUID.randomUUID(), new ByteArrayInputStream(png()));
-        service.requestDelete(uploaded.id());
+        MediaAssetView uploaded =
+                service.upload(UUID.randomUUID(), MediaScope.platform(), new ByteArrayInputStream(png()));
+        service.requestDelete(uploaded.id(), MediaScope.platform());
         Instant now = clock.instant();
         MediaAsset lostWorker = claim(now, now.minusSeconds(600), now.plusSeconds(120));
         assertThat(lostWorker.status()).isEqualTo(AssetStatus.DELETE_PENDING);
@@ -267,8 +278,9 @@ class MediaAssetLifecycleIT {
         mvc.perform(get("/api/admin/media/{id}", id).with(token("media.api", java.util.List.of("media:read"))))
                 .andExpect(status().isNotFound());
 
-        MediaAssetView uploaded = service.upload(UUID.randomUUID(), new ByteArrayInputStream(png()));
-        mvc.perform(post("/api/admin/media/{id}/download-link", uploaded.id())
+        MediaAssetView uploaded =
+                service.upload(UUID.randomUUID(), MediaScope.platform(), new ByteArrayInputStream(png()));
+        mvc.perform(get("/api/admin/media/{id}", uploaded.id())
                         .with(token("media.api", java.util.List.of("media:read"))))
                 .andExpect(status().isOk());
     }
@@ -339,23 +351,18 @@ class MediaAssetLifecycleIT {
         }
 
         @Override
-        public StoredAsset upload(String publicId, CanonicalImage image) {
+        public StoredAsset upload(String publicId, CanonicalImage image, String deliveryType) {
             if (failUpload.get()) throw new IllegalStateException("simulated timeout");
-            return new StoredAsset("provider-asset", publicId, "image", "authenticated", image.format());
+            return new StoredAsset("provider-asset", publicId, "image", deliveryType, image.format());
         }
 
         @Override
-        public StoredAsset inspect(String publicId) {
-            return new StoredAsset("provider-asset", publicId, "image", "authenticated", "png");
+        public StoredAsset inspect(String publicId, String resourceType, String deliveryType) {
+            return new StoredAsset("provider-asset", publicId, resourceType, deliveryType, "png");
         }
 
         @Override
-        public String downloadLink(String publicId, String format, Instant expiresAt) {
-            return "https://fixture.invalid/" + UUID.randomUUID();
-        }
-
-        @Override
-        public DeleteResult delete(String publicId) {
+        public DeleteResult delete(String publicId, String resourceType, String deliveryType) {
             return deleteResult.get();
         }
     }

@@ -20,6 +20,8 @@ import com.ecommerce.media.asset.application.model.DirectUploadInstruction;
 import com.ecommerce.media.asset.application.model.DirectUploadPolicy;
 import com.ecommerce.media.asset.application.model.DirectUploadSettings;
 import com.ecommerce.media.asset.application.model.ImagePolicy;
+import com.ecommerce.media.asset.application.model.PublicMediaDeliverySettings;
+import com.ecommerce.media.asset.application.model.PublicMediaImage;
 import com.ecommerce.media.asset.application.model.TrustedProviderInspection;
 import com.ecommerce.media.asset.application.model.UploadIntentBatchResult;
 import com.ecommerce.media.asset.application.model.UploadIntentDeclaration;
@@ -32,6 +34,7 @@ import com.ecommerce.media.asset.application.port.MediaUploadIntentRepository;
 import com.ecommerce.media.asset.application.port.MediaUploadIntentRepository.QuotaLimits;
 import com.ecommerce.media.asset.domain.AssetStatus;
 import com.ecommerce.media.asset.domain.MediaAsset;
+import com.ecommerce.media.asset.domain.MediaScope;
 import com.ecommerce.media.asset.domain.MediaUploadIntent;
 import com.ecommerce.media.asset.domain.UploadIntentState;
 
@@ -48,6 +51,7 @@ public class MediaUploadIntentService {
     private final DirectUploadSettings settings;
     private final ImagePolicy imagePolicy;
     private final Clock clock;
+    private final String cloudName;
 
     public MediaUploadIntentService(
             MediaUploadIntentRepository repository,
@@ -55,16 +59,18 @@ public class MediaUploadIntentService {
             DirectUploadStorage storage,
             DirectUploadSettings settings,
             ImagePolicy imagePolicy,
+            PublicMediaDeliverySettings deliverySettings,
             Clock mediaClock) {
         this.repository = repository;
         this.assets = assets;
         this.storage = storage;
         this.settings = settings;
         this.imagePolicy = imagePolicy;
+        cloudName = deliverySettings.cloudName();
         this.clock = mediaClock;
     }
 
-    public DirectUploadBatch createBatch(UUID ownerId, List<UploadIntentDeclaration> declarations) {
+    public DirectUploadBatch createBatch(UUID ownerId, MediaScope scope, List<UploadIntentDeclaration> declarations) {
         requireFeatureEnabled(settings);
         requireIssuanceEnabled(settings);
         validateDeclarations(declarations, settings);
@@ -116,7 +122,11 @@ public class MediaUploadIntentService {
                     "image",
                     null,
                     null,
-                    0));
+                    0,
+                    scope,
+                    "image",
+                    "upload",
+                    "upload"));
         }
         repository.createBatch(
                 intents,
@@ -138,6 +148,7 @@ public class MediaUploadIntentService {
                         intent.id(),
                         intent.providerPublicId(),
                         intent.policyVersion(),
+                        intent.expectedDeliveryType(),
                         Math.min(intent.declaredSizeBytes(), Math.min(settings.maxFileBytes(), MAX_POLICY_INPUT_BYTES)),
                         effectiveMaxSide(),
                         effectiveMaxPixels(),
@@ -159,7 +170,7 @@ public class MediaUploadIntentService {
         return new DirectUploadBatch(List.copyOf(instructions));
     }
 
-    public UploadIntentBatchResult completeBatch(UUID ownerId, List<UUID> intentIds) {
+    public UploadIntentBatchResult completeBatch(UUID ownerId, MediaScope scope, List<UUID> intentIds) {
         validateIds(intentIds);
         requireFeatureEnabled(settings);
         long deadlineNanos = System.nanoTime() + settings.batchDeadline().toNanos();
@@ -170,17 +181,17 @@ public class MediaUploadIntentService {
                 outcomes.add(outcome(id, Status.PENDING, null, ErrorCode.RETRYABLE));
                 continue;
             }
-            outcomes.add(completeOne(ownerId, id, settings, deadlineNanos));
+            outcomes.add(completeOne(ownerId, scope, id, settings, deadlineNanos));
         }
         return new UploadIntentBatchResult(List.copyOf(outcomes));
     }
 
-    public UploadIntentBatchResult getStatuses(UUID ownerId, List<UUID> intentIds) {
+    public UploadIntentBatchResult getStatuses(UUID ownerId, MediaScope scope, List<UUID> intentIds) {
         validateIds(intentIds);
         requireFeatureEnabled(settings);
         List<UploadIntentOutcome> outcomes = intentIds.stream()
                 .map(id -> repository
-                        .findOwned(ownerId, id)
+                        .findOwned(ownerId, scope, id)
                         .map(this::currentOutcome)
                         .orElseGet(() -> outcome(id, Status.NOT_FOUND, null, null)))
                 .toList();
@@ -191,8 +202,9 @@ public class MediaUploadIntentService {
         return repository.scheduleInspection(providerPublicId, clock.instant());
     }
 
-    private UploadIntentOutcome completeOne(UUID ownerId, UUID id, DirectUploadSettings settings, long deadlineNanos) {
-        var existing = repository.findOwned(ownerId, id);
+    private UploadIntentOutcome completeOne(
+            UUID ownerId, MediaScope scope, UUID id, DirectUploadSettings settings, long deadlineNanos) {
+        var existing = repository.findOwned(ownerId, scope, id);
         if (existing.isEmpty()) return outcome(id, Status.NOT_FOUND, null, null);
         MediaUploadIntent intent = existing.get();
         if (intent.state() != UploadIntentState.PENDING) return currentOutcome(intent);
@@ -204,13 +216,13 @@ public class MediaUploadIntentService {
         boolean claimed;
         try {
             claimed = repository.claimForCompletion(
-                    id, ownerId, lease, now, now.plus(settings.leaseDuration()), maxLockWait);
+                    id, ownerId, scope, lease, now, now.plus(settings.leaseDuration()), maxLockWait);
         } catch (MediaPersistenceLockTimeoutException exception) {
             return outcome(id, Status.PENDING, null, ErrorCode.RETRYABLE);
         }
         if (!claimed) {
             return repository
-                    .findOwned(ownerId, id)
+                    .findOwned(ownerId, scope, id)
                     .map(this::currentOutcome)
                     .orElseGet(() -> outcome(id, Status.NOT_FOUND, null, null));
         }
@@ -268,7 +280,11 @@ public class MediaUploadIntentService {
                         id, lease, deadlineNanos, "BATCH_DEADLINE", retryAt(intent, clock.instant(), settings));
                 return outcome(id, Status.PENDING, null, ErrorCode.RETRYABLE);
             }
-            TrustedProviderInspection inspection = storage.inspect(intent.providerPublicId(), inspectionTimeout);
+            TrustedProviderInspection inspection = storage.inspect(
+                    intent.providerPublicId(),
+                    intent.expectedResourceType(),
+                    intent.expectedDeliveryType(),
+                    inspectionTimeout);
             ErrorCode rejection = validateInspection(intent, inspection, settings);
             if (rejection != null) {
                 boolean rejected = rejectWithinDeadline(id, lease, deadlineNanos, rejection.name());
@@ -300,7 +316,10 @@ public class MediaUploadIntentService {
                     null,
                     null,
                     null,
-                    1);
+                    1,
+                    intent.scope(),
+                    intent.expectedResourceType(),
+                    intent.expectedDeliveryType());
             Duration finalizationLockWait = inspectionBudgetRemaining(deadlineNanos);
             if (finalizationLockWait.isZero()) {
                 return outcome(id, Status.PENDING, null, ErrorCode.RETRYABLE);
@@ -308,7 +327,14 @@ public class MediaUploadIntentService {
             boolean finalized;
             try {
                 finalized = repository.completeAndCreateAsset(
-                        id, lease, ready, inspection, clock.instant(), finalizationLockWait);
+                        id,
+                        intent.ownerId(),
+                        intent.scope(),
+                        lease,
+                        ready,
+                        inspection,
+                        clock.instant(),
+                        finalizationLockWait);
             } catch (MediaPersistenceLockTimeoutException exception) {
                 return outcome(id, Status.PENDING, null, ErrorCode.RETRYABLE);
             }
@@ -317,7 +343,10 @@ public class MediaUploadIntentService {
                         id, lease, deadlineNanos, "FINALIZATION_RACE", retryAt(intent, clock.instant(), settings));
                 return outcome(id, Status.PENDING, null, ErrorCode.RETRYABLE);
             }
-            return outcome(id, Status.READY, mediaId, null);
+            return assets.find(mediaId)
+                    .map(asset ->
+                            outcome(id, Status.READY, mediaId, null, PublicMediaImage.fromReady(asset, cloudName)))
+                    .orElseGet(() -> outcome(id, Status.READY, mediaId, null));
         } catch (MediaPersistenceLockTimeoutException exception) {
             retryWithinDeadline(
                     id, lease, deadlineNanos, "DATABASE_LOCK_TIMEOUT", retryAt(intent, clock.instant(), settings));
@@ -359,8 +388,8 @@ public class MediaUploadIntentService {
         if (inspection == null
                 || !intent.providerPublicId().equals(inspection.publicId())
                 || inspection.assetId() == null
-                || !"image".equals(inspection.resourceType())
-                || !"authenticated".equals(inspection.deliveryType())) {
+                || !intent.expectedResourceType().equals(inspection.resourceType())
+                || !intent.expectedDeliveryType().equals(inspection.deliveryType())) {
             return ErrorCode.PROVIDER_IDENTITY_MISMATCH;
         }
         if (!POLICY_VERSION.equals(inspection.policyVersion())
@@ -421,7 +450,13 @@ public class MediaUploadIntentService {
         if (intent.mediaId() == null) return outcome(intent.id(), Status.NOT_FOUND, null, null);
         return assets.find(intent.mediaId())
                 .map(asset -> switch (asset.status()) {
-                    case READY -> outcome(intent.id(), Status.READY, asset.id(), null);
+                    case READY ->
+                        outcome(
+                                intent.id(),
+                                Status.READY,
+                                asset.id(),
+                                null,
+                                PublicMediaImage.fromReady(asset, cloudName));
                     case DELETED -> outcome(intent.id(), Status.DELETED, null, null);
                     default -> outcome(intent.id(), Status.UNAVAILABLE, null, null);
                 })
@@ -522,6 +557,11 @@ public class MediaUploadIntentService {
     }
 
     private static UploadIntentOutcome outcome(UUID id, Status status, UUID mediaId, ErrorCode errorCode) {
-        return new UploadIntentOutcome(id, status, mediaId, errorCode);
+        return new UploadIntentOutcome(id, status, mediaId, errorCode, null);
+    }
+
+    private static UploadIntentOutcome outcome(
+            UUID id, Status status, UUID mediaId, ErrorCode errorCode, PublicMediaImage image) {
+        return new UploadIntentOutcome(id, status, mediaId, errorCode, image);
     }
 }

@@ -8,7 +8,7 @@ import java.util.Arrays;
 import java.util.Set;
 import java.util.UUID;
 
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.jooq.DSLContext;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
@@ -31,19 +31,19 @@ public class ClientRegistrationService implements ClientRegistration {
     private final RegisteredClientRepository clients;
     private final PasswordEncoder passwordEncoder;
     private final IdentityProperties properties;
-    private final JdbcTemplate jdbc;
+    private final DSLContext dsl;
     private final AdministratorDirectory administrators;
 
     public ClientRegistrationService(
             RegisteredClientRepository clients,
             PasswordEncoder passwordEncoder,
             IdentityProperties properties,
-            JdbcTemplate jdbc,
+            DSLContext dsl,
             AdministratorDirectory administrators) {
         this.clients = clients;
         this.passwordEncoder = passwordEncoder;
         this.properties = properties;
-        this.jdbc = jdbc;
+        this.dsl = dsl;
         this.administrators = administrators;
     }
 
@@ -60,7 +60,7 @@ public class ClientRegistrationService implements ClientRegistration {
                 }
                 if (properties.getClient().isRefreshTokenGrantEnabled()
                         && matches(existing, rawSecret, Set.of(AuthorizationGrantType.AUTHORIZATION_CODE))) {
-                    jdbc.update(
+                    dsl.execute(
                             "UPDATE oauth2_registered_client SET authorization_grant_types = ? WHERE id = ?",
                             "authorization_code,refresh_token",
                             existing.getId());
@@ -100,10 +100,8 @@ public class ClientRegistrationService implements ClientRegistration {
 
     @Transactional
     public boolean addMediaScope(String clientId) {
-        String registeredClientId = jdbc.query(
-                "SELECT id FROM oauth2_registered_client WHERE client_id = ? FOR UPDATE",
-                result -> result.next() ? result.getString("id") : null,
-                clientId);
+        String registeredClientId = String.class.cast(
+                dsl.fetchValue("SELECT id FROM oauth2_registered_client WHERE client_id = ? FOR UPDATE", clientId));
         if (registeredClientId == null) {
             throw new IllegalArgumentException("The named OAuth client does not exist.");
         }
@@ -119,7 +117,7 @@ public class ClientRegistrationService implements ClientRegistration {
         }
         Set<String> updatedScopes = new java.util.TreeSet<>(client.getScopes());
         updatedScopes.add("media.api");
-        jdbc.update(
+        dsl.execute(
                 "UPDATE oauth2_registered_client SET scopes = ? WHERE id = ?",
                 String.join(",", updatedScopes),
                 registeredClientId);
@@ -128,11 +126,34 @@ public class ClientRegistrationService implements ClientRegistration {
     }
 
     @Transactional
+    public boolean addIdentityAdminScope(String clientId) {
+        String registeredClientId = String.class.cast(
+                dsl.fetchValue("SELECT id FROM oauth2_registered_client WHERE client_id = ? FOR UPDATE", clientId));
+        if (registeredClientId == null) {
+            throw new IllegalArgumentException("The named OAuth client does not exist.");
+        }
+        RegisteredClient client = clients.findByClientId(clientId);
+        if (client == null
+                || !client.getClientAuthenticationMethods().contains(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+                || !client.getAuthorizationGrantTypes().contains(AuthorizationGrantType.AUTHORIZATION_CODE)) {
+            throw new IllegalArgumentException(
+                    "The named client must be an existing confidential authorization-code client.");
+        }
+        if (client.getScopes().contains("identity.admin")) return false;
+        Set<String> updatedScopes = new java.util.TreeSet<>(client.getScopes());
+        updatedScopes.add("identity.admin");
+        dsl.execute(
+                "UPDATE oauth2_registered_client SET scopes = ? WHERE id = ?",
+                String.join(",", updatedScopes),
+                registeredClientId);
+        administrators.auditIdentityAdminScopeChange(clientId);
+        return true;
+    }
+
+    @Transactional
     public boolean addBffPostLogoutUri(String clientId) {
-        String registeredClientId = jdbc.query(
-                "SELECT id FROM oauth2_registered_client WHERE client_id = ? FOR UPDATE",
-                result -> result.next() ? result.getString("id") : null,
-                clientId);
+        String registeredClientId = String.class.cast(
+                dsl.fetchValue("SELECT id FROM oauth2_registered_client WHERE client_id = ? FOR UPDATE", clientId));
         if (registeredClientId == null) {
             throw new IllegalArgumentException("The named OAuth client does not exist.");
         }
@@ -145,7 +166,7 @@ public class ClientRegistrationService implements ClientRegistration {
         }
         String callback = configuredBffLogoutCallback();
         if (client.getPostLogoutRedirectUris().contains(callback)) return false;
-        jdbc.update(
+        dsl.execute(
                 "UPDATE oauth2_registered_client SET post_logout_redirect_uris = ? WHERE id = ?",
                 appendCsv(client.getPostLogoutRedirectUris(), callback),
                 registeredClientId);

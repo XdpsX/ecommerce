@@ -1,20 +1,25 @@
+import { authorizationUrl, beginAuthorization } from '../authorization'
 import { Alert, AlertDescription } from '@/shared/components/ui/alert'
 import { buttonVariants } from '@/shared/components/ui/button'
 import { getSafeReturnPath } from '@/shared/lib/returnPath'
 import { useSearch } from '@tanstack/react-router'
 import { LockKeyhole } from 'lucide-react'
+import { useTheme } from 'next-themes'
 import { useTranslation } from 'react-i18next'
 
 export function LoginPage() {
   const { t, i18n } = useTranslation('auth')
-  const { returnTo, error, logout } = useSearch({ from: '/login' })
+  const { returnTo, error, logout, retry } = useSearch({ from: '/login' })
+  const { theme } = useTheme()
   const locale = i18n.resolvedLanguage?.toLowerCase().startsWith('vi')
     ? 'vi'
     : 'en'
   const safeReturnTo = getSafeReturnPath(returnTo)
-  const authorizationParameters = new URLSearchParams({ ui_locales: locale })
-  if (safeReturnTo !== '/')
-    authorizationParameters.set('returnTo', safeReturnTo)
+  const signInUrl = authorizationUrl(
+    safeReturnTo,
+    locale,
+    theme === 'dark' ? 'dark' : 'light',
+  )
 
   return (
     <section
@@ -33,9 +38,19 @@ export function LoginPage() {
       <p className="mb-6 max-w-[26.25rem] text-sm leading-[1.7] text-muted-foreground">
         {t('login.description')}
       </p>
-      {error && (
+      {error === 'authentication' && (
         <Alert variant="destructive" className="mb-5">
           <AlertDescription>{t('login.failed')}</AlertDescription>
+        </Alert>
+      )}
+      {error === 'expired' && (
+        <Alert variant="destructive" className="mb-5">
+          <AlertDescription>{t('login.expired')}</AlertDescription>
+        </Alert>
+      )}
+      {retry && !error && (
+        <Alert className="mb-5">
+          <AlertDescription>{t('login.interrupted')}</AlertDescription>
         </Alert>
       )}
       {logout === 'unconfirmed' && (
@@ -51,7 +66,19 @@ export function LoginPage() {
       <a
         aria-label={t('login.action')}
         className={buttonVariants()}
-        href={`/oauth2/authorization/identity?${authorizationParameters.toString()}`}
+        href={signInUrl}
+        onClick={(event) => {
+          if (
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey
+          )
+            return
+          event.preventDefault()
+          beginAuthorization(signInUrl, true)
+        }}
       >
         {t('login.action')}
       </a>

@@ -2,7 +2,8 @@ package com.ecommerce.media.asset.application.model;
 
 import java.util.UUID;
 
-public record UploadIntentOutcome(UUID intentId, Status status, UUID mediaId, ErrorCode errorCode) {
+public record UploadIntentOutcome(
+        UUID intentId, Status status, UUID mediaId, ErrorCode errorCode, PublicMediaImage image) {
     public enum Status {
         PENDING,
         READY,

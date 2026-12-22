@@ -95,8 +95,11 @@ export function DataTable<T extends { id: string }>({
 
   return (
     <>
-      <div className="overflow-x-auto border-y border-border" aria-busy={busy}>
-        <table className="w-full border-collapse bg-card text-left text-sm [&_tbody_th]:min-w-40 [&_tbody_th]:font-semibold [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:last-child_th]:border-b-0 [&_td]:border-b [&_td]:border-border [&_td]:p-3 [&_td]:align-middle [&_th]:border-b [&_th]:border-border [&_th]:p-3 [&_th]:align-middle [&_thead_th]:bg-muted [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:whitespace-nowrap [&_thead_th]:text-muted-foreground">
+      <div
+        className="relative overflow-x-auto border-y border-border"
+        aria-busy={busy}
+      >
+        <table className="w-full min-w-[50rem] border-collapse bg-card text-left text-sm [&_tbody_td]:h-[4.5rem] [&_tbody_th]:h-[4.5rem] [&_tbody_th]:min-w-40 [&_tbody_th]:font-semibold [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:last-child_th]:border-b-0 [&_td]:border-b [&_td]:border-border [&_td]:p-3 [&_td]:px-5 [&_td]:align-middle [&_th]:border-b [&_th]:border-border [&_th]:p-3 [&_th]:px-5 [&_th]:align-middle [&_thead_th]:h-11 [&_thead_th]:bg-muted [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:whitespace-nowrap [&_thead_th]:text-muted-foreground">
           <caption className="sr-only">{caption}</caption>
           <thead>
             {table.getHeaderGroups().map((group) => (
@@ -120,7 +123,7 @@ export function DataTable<T extends { id: string }>({
                         <button
                           type="button"
                           onClick={header.column.getToggleSortingHandler()}
-                          className="inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left font-semibold text-inherit focus-visible:rounded-sm focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-ring/30 [&_svg]:size-3.5 [&_svg]:shrink-0"
+                          className="inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left font-semibold text-inherit focus-visible:rounded-sm focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-ring [&_svg]:size-3.5 [&_svg]:shrink-0"
                         >
                           <table.FlexRender header={header} />
                           {direction === 'asc' ? (

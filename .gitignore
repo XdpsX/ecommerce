@@ -15,8 +15,6 @@
 **/node_modules/
 **/dist/
 **/coverage/
-**/playwright-report/
-**/test-results/
 
 # IDE / OS
 .idea/
@@ -30,8 +28,18 @@ Thumbs.db
 .cache/
 # Local build logs
 .logs/
-# Serena
-.serena/
+# Serena: share only project configuration and explicitly reviewed navigation notes
+.serena/*
+!.serena/project.yml
+!.serena/memories/
+.serena/memories/*
+!.serena/memories/shared/
+.serena/memories/shared/**
+!.serena/memories/shared/**/*.md
 
-# Local AI agent artifacts
-.agent-work/
+# Superpowers manual worktrees
+.worktrees/
+
+# Local SonarQube scanner output
+.scannerwork/
+.sonar/

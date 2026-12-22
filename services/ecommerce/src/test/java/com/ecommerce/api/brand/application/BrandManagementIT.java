@@ -2,6 +2,14 @@ package com.ecommerce.api.brand.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
 import java.util.List;
@@ -15,14 +23,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -30,6 +34,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -37,19 +43,24 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.ecommerce.api.brand.adapter.http.BrandMediaClient;
+import com.ecommerce.api.brand.adapter.persistence.BrandJpaRepository;
 import com.ecommerce.api.brand.adapter.web.BrandController;
-import com.ecommerce.api.brand.application.exception.BrandException;
-import com.ecommerce.api.brand.application.model.BrandData;
-import com.ecommerce.api.brand.application.model.BrandFilter;
-import com.ecommerce.api.brand.application.model.BrandPageData;
+import com.ecommerce.api.brand.application.model.BrandCreateRequest;
+import com.ecommerce.api.brand.application.model.BrandListQuery;
+import com.ecommerce.api.brand.application.model.BrandLogoAction;
+import com.ecommerce.api.brand.application.model.BrandNameQuery;
+import com.ecommerce.api.brand.application.model.BrandUpdateRequest;
 import com.ecommerce.api.brand.application.model.BrandView;
-import com.ecommerce.api.brand.application.port.BrandPersistence;
 import com.ecommerce.api.brand.application.service.BrandService;
 import com.ecommerce.api.brand.domain.service.BrandSlugPolicy;
+import com.ecommerce.api.shared.error.BusinessException;
 import com.ecommerce.api.shared.error.GlobalExceptionHandler;
+import com.ecommerce.api.shared.model.PublicMediaImage;
+import com.ecommerce.api.shared.model.Status;
+import com.ecommerce.api.shared.model.Visibility;
 
 @SpringBootTest
-@Import(BrandManagementIT.BarrierConfiguration.class)
 @Testcontainers
 class BrandManagementIT {
     @Container
@@ -61,8 +72,40 @@ class BrandManagementIT {
     @Autowired
     BrandService service;
 
-    @Autowired
-    BarrierBrandPersistence persistence;
+    @MockitoSpyBean
+    BrandJpaRepository jpaRepository;
+
+    @MockitoBean
+    BrandMediaClient mediaClient;
+
+    private final MutationBarrier barrier = new MutationBarrier();
+
+    @BeforeEach
+    void installMutationBarriers() {
+        org.mockito.Mockito.when(mediaClient.requirePlatformReadyImage(
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.<String>nullable(String.class)))
+                .thenAnswer(invocation -> {
+                    UUID id = invocation.getArgument(0);
+                    return new PublicMediaImage(
+                            id,
+                            "https://res.cloudinary.com/test/image/upload/brands/" + id + ".png",
+                            "https://res.cloudinary.com/test/image/upload/c_limit,h_96,w_96/brands/" + id + ".png",
+                            "https://res.cloudinary.com/test/image/upload/c_limit,h_480,w_480/brands/" + id + ".png");
+                });
+        doAnswer(invocation -> {
+                    barrier.beforeSave();
+                    return invocation.callRealMethod();
+                })
+                .when(jpaRepository)
+                .save(any());
+        doAnswer(invocation -> {
+                    barrier.beforeMutation();
+                    return invocation.callRealMethod();
+                })
+                .when(jpaRepository)
+                .delete(any());
+    }
 
     @DynamicPropertySource
     static void datasourceProperties(DynamicPropertyRegistry registry) {
@@ -74,6 +117,98 @@ class BrandManagementIT {
     @AfterEach
     void clearBrands() {
         jdbc.update("DELETE FROM brands");
+    }
+
+    @Test
+    void httpInputsPreserveUnicodeAndRejectInvalidFieldsWithoutWriting() throws Exception {
+        var mvc = brandMvc();
+        var now = Instant.now();
+        var auth = new JwtAuthenticationToken(new Jwt(
+                "brand-test",
+                now,
+                now.plusSeconds(60),
+                Map.of("alg", "RS256"),
+                Map.of("sub", UUID.randomUUID().toString())));
+        String name = "😀".repeat(100);
+        mvc.perform(post("/api/admin/brands")
+                        .principal(auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"  " + name + "  \",\"slug\":\"unicode-http\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.name").value(name))
+                .andExpect(jsonPath("$.status").value("INACTIVE"));
+        for (String body : List.of(
+                "{\"name\":\"   \"}",
+                "{\"name\":\"Invalid\",\"status\":\"UNKNOWN\"}",
+                "{\"name\":\"Invalid\",\"status\":0}",
+                "{\"name\":\"Invalid\",\"status\":\"active\"}",
+                "{\"name\":\"Invalid\",\"visibility\":false}",
+                "{\"name\":\"" + name + "😀\",\"slug\":\"too-long\"}",
+                "{\"name\":\"Too Long Slug\",\"slug\":\"" + "s".repeat(101) + "\"}",
+                "{\"name\":\"Description\",\"description\":\"" + "x".repeat(4001) + "\"}")) {
+            mvc.perform(post("/api/admin/brands")
+                            .principal(auth)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM brands", Integer.class))
+                .isEqualTo(1);
+        mvc.perform(get("/api/admin/brands"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/admin/brands").param("page", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].location").value("query"))
+                .andExpect(jsonPath("$.errors[0].name").value("page"));
+        mvc.perform(get("/api/admin/brands").param("q", "x".repeat(201))).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/admin/brands").param("size", "101")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/admin/brands/slug-suggestion").param("name", " ")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/admin/brands/slug-suggestion").param("name", "😀".repeat(101)))
+                .andExpect(status().isBadRequest());
+        var id = jdbc.queryForObject("SELECT id FROM brands WHERE slug = 'unicode-http'", UUID.class);
+        for (String action : List.of("\"UNKNOWN\"", "0")) {
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                                    "/api/admin/brands/" + id)
+                            .principal(auth)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(
+                                    "{\"name\":\"Invalid action\",\"slug\":\"unicode-http\",\"status\":\"ACTIVE\",\"visibility\":\"PUBLIC\",\"logoAction\":"
+                                            + action + ",\"expectedVersion\":0}"))
+                    .andExpect(status().isBadRequest());
+        }
+        for (String acceptedStatus : List.of("", " ACTIVE ")) {
+            mvc.perform(get("/api/admin/brands").param("status", acceptedStatus))
+                    .andExpect(status().isOk());
+        }
+        mvc.perform(get("/api/admin/brands").param("status", "active")).andExpect(status().isBadRequest());
+        for (String version : List.of("", ",\"expectedVersion\":null", ",\"expectedVersion\":-1")) {
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                                    "/api/admin/brands/" + id)
+                            .principal(auth)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(
+                                    "{\"name\":\"Invalid version\",\"slug\":\"unicode-http\",\"status\":\"ACTIVE\",\"visibility\":\"PUBLIC\""
+                                            + version + "}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        }
+        mvc.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                                        "/api/admin/brands/" + id)
+                                .principal(auth)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"name\":\"" + name
+                                                + "\",\"slug\":\"unicode-http\",\"status\":\"INACTIVE\",\"visibility\":\"PRIVATE\",\"expectedVersion\":0}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(0));
+        mvc.perform(delete("/api/admin/brands/" + id).param("expectedVersion", "0"))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Cache-Control", "no-store"));
     }
 
     @Test
@@ -138,14 +273,14 @@ class BrandManagementIT {
     void suggestsFirstAvailableSuffixAndFailsAfterBoundedCandidatesAreOccupied() {
         create("Acme", null, null, "acme", null, UUID.randomUUID());
         create("Acme One", null, null, "acme-1", null, UUID.randomUUID());
-        assertThat(service.suggest("Acme")).isEqualTo("acme-2");
+        assertThat(service.suggest(new BrandNameQuery("Acme"))).isEqualTo("acme-2");
 
         for (String candidate : BrandSlugPolicy.candidates("exhaust")) {
             create("Occupied " + UUID.randomUUID(), null, null, candidate, null, UUID.randomUUID());
         }
-        assertThatThrownBy(() -> service.suggest("Exhaust"))
+        assertThatThrownBy(() -> service.suggest(new BrandNameQuery("Exhaust")))
                 .isInstanceOfSatisfying(
-                        BrandException.class,
+                        BusinessException.class,
                         exception -> assertThat(exception.code()).isEqualTo("BRAND_SLUG_SUGGESTION_UNAVAILABLE"));
     }
 
@@ -168,8 +303,34 @@ class BrandManagementIT {
                 .containsExactly("alpha", "Beta");
         assertThat(service.list(query(Integer.MAX_VALUE, 100, null, null, null, "createdAt", "desc")))
                 .isEmpty();
-        assertThatThrownBy(() -> service.list(query(0, 101, null, null, null, "name", "asc")))
-                .isInstanceOf(BrandException.class);
+    }
+
+    @Test
+    void pageKeepsIdTieBreakAndRejectsUnknownSortFields() throws Exception {
+        BrandView first = create("Tie First", null, null, "tie-first", null, UUID.randomUUID());
+        BrandView second = create("Tie Second", null, null, "tie-second", null, UUID.randomUUID());
+        var timestamp = java.sql.Timestamp.from(Instant.parse("2026-01-01T00:00:00Z"));
+        jdbc.update("UPDATE brands SET created_at = ? WHERE id IN (?, ?)", timestamp, first.id(), second.id());
+        var expectedIds = List.of(first.id(), second.id()).stream()
+                .sorted(java.util.Comparator.comparing(UUID::toString))
+                .toList();
+
+        assertThat(service.list(query(0, 20, null, null, null, "createdAt", "asc"))
+                        .getContent())
+                .extracting(BrandView::id)
+                .containsExactlyElementsOf(expectedIds);
+        for (String field : List.of("name", "createdAt", "updatedAt")) {
+            for (String direction : List.of("asc", "desc")) {
+                brandMvc()
+                        .perform(get("/api/admin/brands").param("sortBy", field).param("sortDirection", direction))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.totalElements").value(2));
+            }
+        }
+        brandMvc().perform(get("/api/admin/brands").param("sortBy", "unknown")).andExpect(status().isBadRequest());
+        brandMvc()
+                .perform(get("/api/admin/brands").param("sortDirection", "sideways"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -193,14 +354,11 @@ class BrandManagementIT {
                         update(renamed, "Renamed", "original-name", null, "KEEP", UUID.randomUUID()),
                         actor))
                 .isInstanceOfSatisfying(
-                        BrandException.class,
+                        BusinessException.class,
                         exception -> assertThat(exception.code()).isEqualTo("BAD_REQUEST"));
         assertThatThrownBy(() -> service.update(
                         renamed.id(), update(renamed, "Renamed", "original-name", null, "SET", null), actor))
-                .isInstanceOf(BrandException.class);
-        assertThatThrownBy(() -> service.update(
-                        renamed.id(), update(renamed, "Renamed", "original-name", null, "UNKNOWN", null), actor))
-                .isInstanceOf(BrandException.class);
+                .isInstanceOf(BusinessException.class);
 
         UUID replacement = UUID.randomUUID();
         BrandView setLogo = service.update(
@@ -212,10 +370,10 @@ class BrandManagementIT {
         assertThatThrownBy(() ->
                         service.update(removed.id(), update(created, "Stale", "stale", null, "KEEP", null), actor))
                 .isInstanceOfSatisfying(
-                        BrandException.class,
+                        BusinessException.class,
                         exception -> assertThat(exception.code()).isEqualTo("BRAND_VERSION_CONFLICT"));
         assertThatThrownBy(() -> service.delete(removed.id(), created.version()))
-                .isInstanceOf(BrandException.class);
+                .isInstanceOf(BusinessException.class);
         service.delete(removed.id(), removed.version());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM brands WHERE id = ?", Integer.class, removed.id()))
                 .isZero();
@@ -235,19 +393,14 @@ class BrandManagementIT {
     }
 
     @Test
-    void codePointLimitsAcceptSupplementaryCharactersAndRejectOverlongInput() {
+    void canonicalNamesPreserveSupplementaryCharacters() {
+        assertThat(create("e\u0301".repeat(100), null, null, "nfc-boundary", null, UUID.randomUUID())
+                        .name())
+                .hasSize(100);
         String hundred = "😀".repeat(100);
         assertThat(create(hundred, null, null, "emoji-brand", null, UUID.randomUUID())
                         .name())
                 .hasSize(200);
-        assertThatThrownBy(() -> create("😀".repeat(101), null, null, null, null, UUID.randomUUID()))
-                .isInstanceOf(BrandException.class);
-        assertThatThrownBy(() -> create("Too Long", null, null, "s".repeat(101), null, UUID.randomUUID()))
-                .isInstanceOf(BrandException.class);
-        assertThatThrownBy(() -> service.create(
-                        new BrandService.Create("Description", "description", "x".repeat(4001), null, null, null),
-                        UUID.randomUUID()))
-                .isInstanceOf(BrandException.class);
     }
 
     @Test
@@ -323,7 +476,7 @@ class BrandManagementIT {
         UUID firstActor = UUID.randomUUID();
         UUID secondActor = UUID.randomUUID();
         BrandView created = create("One Row Concurrent Update", null, null, "one-row-update", null, originalActor);
-        persistence.barrierNextTwoMutations();
+        barrier.barrierNextTwoMutations();
         CyclicBarrier start = new CyclicBarrier(2);
         String firstName = "One Row Update A";
         String secondName = "One Row Update B";
@@ -350,7 +503,7 @@ class BrandManagementIT {
     void concurrentUpdateAndDeleteOfOneBrandUseTheExpectedVersionPredicate() throws Exception {
         UUID actor = UUID.randomUUID();
         BrandView created = create("One Row Update Delete", null, null, "one-row-update-delete", null, actor);
-        persistence.barrierNextTwoMutations();
+        barrier.barrierNextTwoMutations();
         CyclicBarrier start = new CyclicBarrier(2);
         try (var executor = Executors.newFixedThreadPool(2)) {
             var updateAttempt = executor.submit(() -> concurrentMutation(
@@ -395,14 +548,14 @@ class BrandManagementIT {
         UUID actor = UUID.randomUUID();
         BrandView created = create("Optimistic Race", "ACTIVE", "PUBLIC", "optimistic-race", null, actor);
         MockMvc mvc = brandMvc();
-        persistence.pauseNextSave();
+        barrier.pauseNextSave();
         try (var executor = Executors.newSingleThreadExecutor()) {
             var noOp = executor.submit(() -> noOpUpdate(mvc, created, actor));
-            assertThat(persistence.awaitPaused()).isTrue();
+            assertThat(barrier.awaitPaused()).isTrue();
             BrandView committed = service.update(
                     created.id(), update(created, "Committed Update", created.slug(), null, "KEEP", null), actor);
             assertThat(committed.version()).isEqualTo(created.version() + 1);
-            persistence.releasePausedSave();
+            barrier.releasePausedSave();
             MvcResult result;
             try {
                 result = noOp.get(10, TimeUnit.SECONDS);
@@ -413,7 +566,7 @@ class BrandManagementIT {
             assertThat(result.getResponse().getContentAsString()).contains("BRAND_VERSION_CONFLICT");
             assertThat(result.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
         } finally {
-            persistence.releasePausedSave();
+            barrier.releasePausedSave();
         }
         BrandView stored = service.get(created.id());
         assertThat(stored.name()).isEqualTo("Committed Update");
@@ -425,22 +578,22 @@ class BrandManagementIT {
         UUID actor = UUID.randomUUID();
         UUID laterActor = UUID.randomUUID();
         BrandView created = create("Noop Before Update", "ACTIVE", "PUBLIC", "noop-before-update", null, actor);
-        persistence.pauseNextSave();
+        barrier.pauseNextSave();
         try (var executor = Executors.newSingleThreadExecutor()) {
             var realUpdate = executor.submit(() -> service.update(
                     created.id(),
                     update(created, "Updated After Noop", created.slug(), null, "KEEP", null),
                     laterActor));
-            assertThat(persistence.awaitPaused()).isTrue();
+            assertThat(barrier.awaitPaused()).isTrue();
             MvcResult noOp = noOpUpdate(brandMvc(), created, actor);
             assertThat(noOp.getResponse().getStatus()).isEqualTo(200);
             assertThat(noOp.getResponse().getContentAsString())
                     .contains("\"version\":" + created.version())
                     .contains(created.updatedBy().toString());
-            persistence.releasePausedSave();
+            barrier.releasePausedSave();
             assertThat(realUpdate.get(10, TimeUnit.SECONDS).version()).isEqualTo(created.version() + 1);
         } finally {
-            persistence.releasePausedSave();
+            barrier.releasePausedSave();
         }
         BrandView stored = service.get(created.id());
         assertThat(stored.name()).isEqualTo("Updated After Noop");
@@ -478,7 +631,7 @@ class BrandManagementIT {
         assertThat((first.committed() ? 1 : 0) + (second.committed() ? 1 : 0)).isEqualTo(1);
         RuntimeException loser = first.committed() ? second.failure() : first.failure();
         Throwable conflict = rootCause(loser);
-        if (conflict instanceof BrandException brandException) {
+        if (conflict instanceof BusinessException brandException) {
             assertThat(brandException.code()).isEqualTo("BRAND_VERSION_CONFLICT");
         } else {
             assertThat(conflict.getClass().getSimpleName()).containsAnyOf("Optimistic", "Stale");
@@ -486,7 +639,9 @@ class BrandManagementIT {
     }
 
     private MockMvc brandMvc() {
+        var web = new com.ecommerce.api.config.ApiWebConfiguration();
         return MockMvcBuilders.standaloneSetup(new BrandController(service))
+                .addInterceptors(web.apiCacheControl())
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
@@ -524,18 +679,40 @@ class BrandManagementIT {
     }
 
     private BrandView create(String name, String status, String visibility, String slug, UUID logo, UUID actor) {
-        return service.create(new BrandService.Create(name, slug, null, logo, status, visibility), actor);
+        return service.create(
+                new BrandCreateRequest(
+                        name,
+                        slug,
+                        null,
+                        logo,
+                        status == null ? null : Status.valueOf(status),
+                        visibility == null ? null : Visibility.valueOf(visibility)),
+                actor);
     }
 
-    private static BrandService.Update update(
+    private static BrandUpdateRequest update(
             BrandView brand, String name, String slug, String description, String action, UUID logo) {
-        return new BrandService.Update(
-                name, slug, description, action, logo, brand.status(), brand.visibility(), brand.version());
+        return new BrandUpdateRequest(
+                name,
+                slug,
+                description,
+                action == null ? null : BrandLogoAction.valueOf(action),
+                logo,
+                Status.valueOf(brand.status()),
+                Visibility.valueOf(brand.visibility()),
+                brand.version());
     }
 
-    private static BrandService.Query query(
+    private static BrandListQuery query(
             int page, int size, String q, String status, String visibility, String sort, String direction) {
-        return new BrandService.Query(page, size, q, status, visibility, sort, direction);
+        return new BrandListQuery(
+                page,
+                size,
+                q,
+                status == null ? null : Status.valueOf(status),
+                visibility == null ? null : Visibility.valueOf(visibility),
+                sort,
+                direction);
     }
 
     private static Throwable rootCause(Throwable failure) {
@@ -544,23 +721,9 @@ class BrandManagementIT {
         return current;
     }
 
-    @TestConfiguration
-    static class BarrierConfiguration {
-        @Bean
-        @Primary
-        BarrierBrandPersistence barrierBrandPersistence(@Qualifier("jpaBrandPersistence") BrandPersistence delegate) {
-            return new BarrierBrandPersistence(delegate);
-        }
-    }
-
-    static class BarrierBrandPersistence implements BrandPersistence {
-        private final BrandPersistence delegate;
+    static class MutationBarrier {
         private final AtomicReference<SavePause> pause = new AtomicReference<>();
         private final AtomicReference<CyclicBarrier> mutationBarrier = new AtomicReference<>();
-
-        BarrierBrandPersistence(BrandPersistence delegate) {
-            this.delegate = delegate;
-        }
 
         void pauseNextSave() {
             pause.set(new SavePause());
@@ -580,7 +743,7 @@ class BrandManagementIT {
             mutationBarrier.set(new CyclicBarrier(2));
         }
 
-        private void awaitMutationBarrier() {
+        void beforeMutation() {
             CyclicBarrier current = mutationBarrier.get();
             if (current == null) return;
             try {
@@ -591,19 +754,8 @@ class BrandManagementIT {
             }
         }
 
-        @Override
-        public BrandPageData findPage(BrandFilter filter, int page, int size) {
-            return delegate.findPage(filter, page, size);
-        }
-
-        @Override
-        public java.util.Optional<BrandData> findById(UUID id) {
-            return delegate.findById(id);
-        }
-
-        @Override
-        public BrandData save(BrandData brand) {
-            awaitMutationBarrier();
+        void beforeSave() {
+            beforeMutation();
             SavePause current = pause.get();
             if (current != null && current.started.compareAndSet(false, true)) {
                 current.entered.countDown();
@@ -617,18 +769,6 @@ class BrandManagementIT {
                 }
                 pause.compareAndSet(current, null);
             }
-            return delegate.save(brand);
-        }
-
-        @Override
-        public void delete(BrandData brand) {
-            awaitMutationBarrier();
-            delegate.delete(brand);
-        }
-
-        @Override
-        public java.util.Set<String> findExistingSlugs(List<String> slugs) {
-            return delegate.findExistingSlugs(slugs);
         }
 
         private static final class SavePause {

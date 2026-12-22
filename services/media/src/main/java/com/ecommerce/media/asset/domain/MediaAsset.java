@@ -22,4 +22,7 @@ public record MediaAsset(
         UUID leaseId,
         Instant leaseUntil,
         String lastErrorCategory,
-        long version) {}
+        long version,
+        MediaScope scope,
+        String expectedResourceType,
+        String expectedDeliveryType) {}

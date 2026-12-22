@@ -124,10 +124,10 @@
     "visible": "Visible",
     "hidden": "Hidden",
     "root": "Root",
-    "parentUnavailable": "Parent unavailable",
-    "unknownUser": "Unknown"
+    "parentUnavailable": "Parent unavailable"
   },
   "form": {
+    "descriptionCount": "{{count}} / {{max}} characters",
     "createTitle": "Create category",
     "editTitle": "Edit category",
     "showHelp": "Show help for {{field}}",
@@ -164,6 +164,9 @@
     "placeholder": "Image preview unavailable",
     "noPreview": "No image selected",
     "unavailable": "Image preview unavailable",
+    "direct": "Direct upload",
+    "compatibility": "Compatibility upload",
+    "compatibilityUnavailable": "Direct upload is unavailable. Select compatibility upload to use the existing media endpoint.",
     "retryPreview": "Refresh preview",
     "loadingPreview": "Refreshing…",
     "chooseFile": "Choose a JPEG or PNG image",

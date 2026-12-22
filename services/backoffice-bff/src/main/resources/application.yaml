@@ -10,8 +10,9 @@ spring:
       timeout: 2s
   session:
     timeout: 30m
-    redis:
-      namespace: backoffice:sessions
+    data:
+      redis:
+        namespace: backoffice:sessions
   security:
     oauth2:
       client:
@@ -23,7 +24,7 @@ spring:
             authorization-grant-type: authorization_code
             client-authentication-method: client_secret_basic
             redirect-uri: "${BFF_PUBLIC_ORIGIN:https://localhost}/login/oauth2/code/identity"
-            scope: openid,profile,ecommerce.api,media.api
+            scope: openid,profile,ecommerce.api,identity.admin,media.api
         provider:
           identity:
             issuer-uri: ${IDENTITY_ISSUER:http://localhost:9000}
@@ -34,7 +35,8 @@ bff:
   public-origin: ${BFF_PUBLIC_ORIGIN:https://localhost}
   ecommerce-uri: ${BFF_ECOMMERCE_URI:http://localhost:8080}
   media-uri: ${BFF_MEDIA_URI:http://localhost:9001}
+  identity-uri: ${BFF_IDENTITY_URI:http://localhost:9000}
   secure-cookie: true
 logging:
   level:
-    org.springframework.security: INFO
+    "[org.springframework.security]": INFO

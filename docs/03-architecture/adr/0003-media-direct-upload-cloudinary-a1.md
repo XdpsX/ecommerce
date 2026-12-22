@@ -4,6 +4,7 @@
 - **Date:** 2026-11-06
 - **Scope:** Browser-direct image upload alongside the existing Media multipart workflow
 - **Implementation:** Backend implementation approved (2026-11-06); production enablement requires release verification. Feasibility closed with negative findings preserved
+- **Ownership cross-reference (2026-12-04):** [ADR-0004](0004-multi-vendor-ownership-foundation.md) and the [Media ownership direction](../media-service.md#approved-media-ownership-direction) extend resource isolation. They do not supersede this provider decision, historical findings, accepted exceptions or release gates.
 
 ## Context
 
@@ -45,3 +46,7 @@ Upload readiness remains separate from consumer image references. Valid unrefere
 - [Direct-upload security and operations](../media-direct-upload-security-operations.md)
 
 These durable documents preserve decisions and negative findings independently of disposable spike artifacts and temporary plans.
+
+## Subsequent decision: Issue #49 public catalog delivery (2026-12-16)
+
+Issue #49 revises the **delivery** decision for new catalog images: newly accepted images use Cloudinary `image/upload`, and Media returns stable HTTPS public CDN snapshots to Category/Brand after protected READY verification. The old signed `download-link` endpoint and frontend fallback are retired. This later change does not alter A1 intent signing, source evidence, APNG exclusion, retained-metadata exception, replay/raw fanout findings, recovery controls or direct-upload release gates. New direct issuance remains disabled until those gates pass. Existing `authenticated` rows remain recoverable and require an explicitly reviewed provider transition before they can receive public delivery. Actual account behavior and data cutover remain separate rollout evidence.

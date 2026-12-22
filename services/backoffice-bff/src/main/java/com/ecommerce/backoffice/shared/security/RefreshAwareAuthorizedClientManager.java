@@ -54,12 +54,11 @@ public final class RefreshAwareAuthorizedClientManager implements ReactiveOAuth2
         if (principal == null || !principal.isAuthenticated())
             return Mono.error(new ReauthenticationRequiredException());
         return exchange.getSession()
-                .flatMap(
-                        session -> clients.<OAuth2AuthorizedClient>loadAuthorizedClient("identity", principal, exchange)
-                                .switchIfEmpty(Mono.error(new ReauthenticationRequiredException()))
-                                .then(clients.loadState(session.getId(), "identity", principal))
-                                .switchIfEmpty(Mono.error(new ReauthenticationRequiredException()))
-                                .flatMap(state -> authorizeState(principal, exchange, session.getId(), state)))
+                .flatMap(session -> clients.loadAuthorizedClient("identity", principal, exchange)
+                        .switchIfEmpty(Mono.error(new ReauthenticationRequiredException()))
+                        .then(clients.loadState(session.getId(), "identity", principal))
+                        .switchIfEmpty(Mono.error(new ReauthenticationRequiredException()))
+                        .flatMap(state -> authorizeState(principal, exchange, session.getId(), state)))
                 .onErrorMap(
                         SessionAuthorizedClientRepository.RevokedSessionException.class,
                         error -> new ReauthenticationRequiredException())
@@ -118,7 +117,8 @@ public final class RefreshAwareAuthorizedClientManager implements ReactiveOAuth2
         exchange.getAttributes().put(SessionAuthorizedClientRepository.REFRESH_OWNER_ATTRIBUTE, owner);
         exchange.getAttributes()
                 .put(SessionAuthorizedClientRepository.REFRESH_GENERATION_ATTRIBUTE, state.generation());
-        OAuth2AuthorizeRequest refreshRequest = OAuth2AuthorizeRequest.withClientRegistrationId("identity")
+        OAuth2AuthorizeRequest refreshRequest = OAuth2AuthorizeRequest.withAuthorizedClient(
+                        AuthorizedClientExpiry.withEffectiveExpiry(state.client()))
                 .principal(principal)
                 .attribute(ServerWebExchange.class.getName(), exchange)
                 .build();
@@ -288,7 +288,7 @@ public final class RefreshAwareAuthorizedClientManager implements ReactiveOAuth2
     }
 
     private Instant usableUntil(OAuth2AuthorizedClient client) {
-        return JwtExpiryBoundAuthorizedClientRepository.effectiveExpiry(client);
+        return AuthorizedClientExpiry.effectiveExpiry(client);
     }
 
     public static final class ReauthenticationRequiredException extends RuntimeException {

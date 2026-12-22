@@ -1,17 +1,21 @@
 package com.ecommerce.api.category.application.service;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -20,135 +24,138 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.ecommerce.api.category.application.exception.CategoryException;
+import com.ecommerce.api.category.adapter.http.CategoryMediaClient;
+import com.ecommerce.api.category.adapter.persistence.CategoryJpaRepository;
+import com.ecommerce.api.category.adapter.persistence.CategoryQueryRepository;
+import com.ecommerce.api.category.application.exception.CategoryError;
+import com.ecommerce.api.category.application.model.CategoryCreateRequest;
 import com.ecommerce.api.category.application.model.CategoryData;
-import com.ecommerce.api.category.application.model.CategoryFilter;
+import com.ecommerce.api.category.application.model.CategoryDeleteRequest;
 import com.ecommerce.api.category.application.model.CategoryLimits;
-import com.ecommerce.api.category.application.model.CategoryPageData;
+import com.ecommerce.api.category.application.model.CategoryListQuery;
+import com.ecommerce.api.category.application.model.CategoryMoveRequest;
+import com.ecommerce.api.category.application.model.CategoryNameQuery;
+import com.ecommerce.api.category.application.model.CategoryParentCandidate;
+import com.ecommerce.api.category.application.model.CategoryParentCandidateQuery;
+import com.ecommerce.api.category.application.model.CategoryReorderRequest;
+import com.ecommerce.api.category.application.model.CategorySnapshot;
+import com.ecommerce.api.category.application.model.CategoryStructureBatchRequest;
+import com.ecommerce.api.category.application.model.CategoryStructureResult;
+import com.ecommerce.api.category.application.model.CategoryTreeNode;
+import com.ecommerce.api.category.application.model.CategoryUpdateRequest;
 import com.ecommerce.api.category.application.model.CategoryView;
-import com.ecommerce.api.category.application.port.CategoryPersistence;
 import com.ecommerce.api.category.domain.service.CategorySlugPolicy;
+import com.ecommerce.api.shared.error.BusinessException;
+import com.ecommerce.api.shared.error.CommonError;
+import com.ecommerce.api.shared.model.PublicMediaImage;
+
+import lombok.RequiredArgsConstructor;
 
 @Service
+@RequiredArgsConstructor
 public class CategoryService {
-    private final CategoryPersistence categories;
+    private final CategoryJpaRepository categories;
+    private final CategoryQueryRepository queries;
     private final CategoryLimits limits;
     private final PlatformTransactionManager transactionManager;
+    private final CategoryMediaClient mediaClient;
 
-    public CategoryService(
-            CategoryPersistence categories, CategoryLimits limits, PlatformTransactionManager transactionManager) {
-        this.categories = categories;
-        this.limits = limits;
-        this.transactionManager = transactionManager;
+    public CategoryView create(CategoryCreateRequest input, UUID actor) {
+        return create(input, actor, null);
     }
 
-    public CategoryView create(Create input, UUID actor) {
+    public CategoryView create(CategoryCreateRequest input, UUID actor, String bearerToken) {
+        String requestedSlug = input.slug() == null ? CategorySlugPolicy.suggest(input.name()) : input.slug();
+        if (!CategorySlugPolicy.valid(requestedSlug)) throw invalid("slug");
         UUID id = UUID.randomUUID();
+        PublicMediaImage image = input.imageAssetId() == null
+                ? null
+                : mediaClient.requirePlatformReadyImage(input.imageAssetId(), bearerToken);
         for (int attempt = 0; attempt < 3; attempt++) {
             try {
                 TransactionTemplate transaction = new TransactionTemplate(transactionManager);
                 transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-                return transaction.execute(status -> createAttempt(input, actor, id));
-            } catch (CategoryException exception) {
-                if (!exception.code().equals("CATEGORY_STRUCTURE_CONFLICT") || attempt == 2) throw exception;
+                return transaction.execute(status -> createAttempt(input, actor, id, image));
+            } catch (BusinessException exception) {
+                if (exception.error() != CategoryError.CATEGORY_STRUCTURE_CONFLICT || attempt == 2) throw exception;
             }
         }
         throw structureConflict();
     }
 
-    private CategoryView createAttempt(Create input, UUID actor, UUID id) {
-        String name = cleanName(input.name());
-        String slug = normalizeSlug(input.slug(), name);
-        long revision = currentRevision();
-        List<CategoryData> tree = categories.findAll();
+    private CategoryView createAttempt(CategoryCreateRequest input, UUID actor, UUID id, PublicMediaImage image) {
+        String name = input.name();
+        String slug = input.slug() == null ? CategorySlugPolicy.suggest(name) : input.slug();
+        if (!CategorySlugPolicy.valid(slug)) throw invalid("slug");
+        long revision = queries.currentStructureRevision();
+        List<CategoryData> tree = categories.findAllData();
         validateConfiguredDepth(tree);
         int parentDepth = input.parentId() == null ? 0 : depthOf(tree, require(tree, input.parentId()));
         ensureDepth(parentDepth + 1);
         UUID parent = input.parentId();
         int order = siblings(tree, parent).size();
-        if (!advanceRevision(revision)) throw structureConflict();
+        if (!queries.compareAndAdvanceStructureRevision(revision)) throw structureConflict();
         Instant now = now();
-        CategoryData saved = categories.saveAndFlush(CategoryData.create(
-                id,
-                parent,
-                name,
-                slug,
-                cleanDescription(input.description()),
-                input.imageAssetId(),
-                status(input.status(), "INACTIVE"),
-                visibility(input.visibility(), "PRIVATE"),
-                order,
-                now,
-                actor));
-        return view(saved, revision + 1, effectiveVisibility(saved.id()));
+        CategoryData saved = categories.saveCategoryAndFlush(CategoryData.create(
+                        id,
+                        parent,
+                        name,
+                        slug,
+                        input.description(),
+                        input.imageAssetId(),
+                        input.status().name(),
+                        input.visibility().name(),
+                        order,
+                        now,
+                        actor)
+                .withImage(image));
+        return CategoryView.from(
+                saved, revision + 1, effectiveVisibility(saved.id()), breadcrumb(saved, categories.findAllData()));
     }
 
     @Transactional(readOnly = true)
-    public Page<CategoryView> list(Query query) {
-        validatePage(query.page(), query.size());
-        if (query.status() != null && !Set.of("ACTIVE", "INACTIVE").contains(query.status())) throw invalid("status");
-        if (query.visibility() != null && !Set.of("PUBLIC", "PRIVATE").contains(query.visibility()))
-            throw invalid("visibility");
-        String sortBy = query.sortBy() == null ? "createdAt" : query.sortBy();
-        String sortDirection = query.sortDirection() == null ? "desc" : query.sortDirection();
-        if (!Set.of("createdAt", "updatedAt", "name").contains(sortBy)) throw invalid("sortBy");
-        if (!Set.of("asc", "desc").contains(sortDirection)) throw invalid("sortDirection");
+    public Page<CategoryView> list(CategoryListQuery query) {
         if ((query.rootId() != null && (query.parentId() != null || query.rootsOnly()))
                 || (query.parentId() != null && query.rootsOnly())) throw invalid("rootId/parentId");
-        String term = query.q() == null ? null : query.q().trim().toLowerCase(java.util.Locale.ROOT);
-        long revision = currentRevision();
+        long revision = queries.currentStructureRevision();
         verifyConfiguredDepth();
-        CategoryPageData result = categories.findPage(
-                new CategoryFilter(
-                        term,
-                        query.status(),
-                        query.visibility(),
-                        query.parentId(),
-                        query.rootsOnly(),
-                        query.rootId(),
-                        sortBy,
-                        sortDirection),
-                query.page(),
-                query.size());
-        List<CategoryData> hierarchy = categories.findAll();
-        Map<UUID, Boolean> effectiveVisibility = categories.effectiveVisibilityFor(
-                result.content().stream().map(CategoryData::id).toList());
-        List<CategoryView> content = result.content().stream()
-                .map(c -> view(c, revision, effectiveVisibility.getOrDefault(c.id(), false), breadcrumb(c, hierarchy)))
+        Page<CategoryData> result = queries.findPage(query);
+        List<CategoryData> hierarchy = categories.findAllData();
+        Map<UUID, Boolean> effectiveVisibility = queries.effectiveVisibilityFor(
+                result.getContent().stream().map(CategoryData::id).toList());
+        List<CategoryView> content = result.getContent().stream()
+                .map(c -> CategoryView.from(
+                        c, revision, effectiveVisibility.getOrDefault(c.id(), false), breadcrumb(c, hierarchy)))
                 .toList();
-        return new org.springframework.data.domain.PageImpl<>(
-                content, PageRequest.of(result.page(), result.size()), result.totalElements());
+        return new PageImpl<>(content, result.getPageable(), result.getTotalElements());
     }
 
     @Transactional(readOnly = true)
     public CategoryView get(UUID id) {
         CategoryData category = find(id);
-        return view(
+        return CategoryView.from(
                 category,
-                currentRevision(),
+                queries.currentStructureRevision(),
                 effectiveVisibility(category.id()),
-                breadcrumb(category, categories.findAll()));
+                breadcrumb(category, categories.findAllData()));
     }
 
     @Transactional(readOnly = true)
-    public String suggest(String name) {
-        if (name == null || name.isBlank()) throw invalid("name");
-        return CategorySlugPolicy.suggest(name.trim());
+    public String suggest(CategoryNameQuery query) {
+        return CategorySlugPolicy.suggest(query.name());
     }
 
     @Transactional(readOnly = true)
-    public ParentCandidatePage parentCandidates(UUID excludeCategoryId, String query, int page, int size) {
-        validatePage(page, size);
-        if (query != null && query.codePointCount(0, query.length()) > 200) throw invalid("q");
-        List<CategoryData> all = categories.findAll();
+    public Page<CategoryParentCandidate> parentCandidates(CategoryParentCandidateQuery query) {
+        List<CategoryData> all = categories.findAllData();
         validateConfiguredDepth(all);
-        Set<UUID> excluded = excludeCategoryId == null ? Set.of() : descendants(all, excludeCategoryId);
-        int subtreeHeight = excludeCategoryId == null ? 1 : subtreeHeight(all, excludeCategoryId);
-        String term = query == null ? "" : query.trim().toLowerCase(java.util.Locale.ROOT);
-        List<ParentCandidate> eligible = all.stream()
+        Set<UUID> excluded = query.excludeCategoryId() == null ? Set.of() : descendants(all, query.excludeCategoryId());
+        int subtreeHeight = query.excludeCategoryId() == null ? 1 : subtreeHeight(all, query.excludeCategoryId());
+        String term = query.q() == null ? "" : query.q().toLowerCase(Locale.ROOT);
+        List<CategoryParentCandidate> eligible = all.stream()
                 .filter(category -> !excluded.contains(category.id()))
                 .filter(category -> depthOf(all, category) + subtreeHeight <= limits.maxDepth())
-                .map(category -> new ParentCandidate(
+                .map(category -> new CategoryParentCandidate(
                         category.id(),
                         category.name(),
                         breadcrumb(category, all),
@@ -156,85 +163,120 @@ public class CategoryService {
                         category.version()))
                 .filter(candidate -> term.isEmpty()
                         || String.join(" / ", candidate.breadcrumb())
-                                .toLowerCase(java.util.Locale.ROOT)
+                                .toLowerCase(Locale.ROOT)
                                 .contains(term))
                 .sorted(Comparator.comparing(
-                                (ParentCandidate candidate) -> String.join(" / ", candidate.breadcrumb()),
+                                (CategoryParentCandidate candidate) -> String.join(" / ", candidate.breadcrumb()),
                                 String.CASE_INSENSITIVE_ORDER)
-                        .thenComparing(ParentCandidate::id))
+                        .thenComparing(CategoryParentCandidate::id))
                 .toList();
-        int from = (int) Math.min((long) page * size, eligible.size());
-        int to = Math.min(from + size, eligible.size());
-        return new ParentCandidatePage(
-                eligible.subList(from, to), eligible.size(), (eligible.size() + size - 1) / size, page, size);
+        int from = (int) Math.min((long) query.page() * query.size(), eligible.size());
+        int to = Math.min(from + query.size(), eligible.size());
+        return new PageImpl<>(eligible.subList(from, to), PageRequest.of(query.page(), query.size()), eligible.size());
     }
 
-    @Transactional
-    public CategoryView update(UUID id, Update input, UUID actor) {
+    public CategoryView update(UUID id, CategoryUpdateRequest input, UUID actor, String bearerToken) {
         CategoryData current = find(id);
         checkVersion(current, input.expectedVersion());
-        String name = cleanName(input.name());
-        String slug = normalizeSlug(input.slug(), name);
-        UUID imageId = switch (input.imageAction() == null ? "KEEP" : input.imageAction()) {
-            case "KEEP" -> {
+        String name = input.name();
+        String slug = input.slug();
+        UUID imageId = switch (input.imageAction()) {
+            case KEEP -> {
                 if (input.imageAssetId() != null) throw invalid("imageAssetId");
                 yield current.imageAssetId();
             }
-            case "SET" -> {
+            case SET -> {
                 if (input.imageAssetId() == null) throw invalid("imageAssetId");
                 yield input.imageAssetId();
             }
-            case "REMOVE" -> {
+            case REMOVE -> {
                 if (input.imageAssetId() != null) throw invalid("imageAssetId");
                 yield null;
             }
-            default -> throw invalid("imageAction");
         };
-        current = current.update(
-                name,
-                slug,
-                cleanDescription(input.description()),
-                imageId,
-                status(input.status(), null),
-                visibility(input.visibility(), null),
-                now(),
-                actor);
-        current = categories.saveAndFlush(current);
-        return view(current, currentRevision());
+        PublicMediaImage image =
+                input.imageAction() == com.ecommerce.api.category.application.model.CategoryImageAction.SET
+                                && !Objects.equals(imageId, current.imageAssetId())
+                        ? mediaClient.requirePlatformReadyImage(imageId, bearerToken)
+                        : null;
+        String imageUrl = image != null ? image.url() : current.imageUrl();
+        String thumbnailUrl = image != null ? image.thumbnailUrl() : current.imageThumbnailUrl();
+        String previewUrl = image != null ? image.previewUrl() : current.imagePreviewUrl();
+        if (input.imageAction() == com.ecommerce.api.category.application.model.CategoryImageAction.REMOVE) {
+            imageUrl = null;
+            thumbnailUrl = null;
+            previewUrl = null;
+        }
+        final String canonicalUrl = imageUrl;
+        final String canonicalThumbnail = thumbnailUrl;
+        final String canonicalPreview = previewUrl;
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        return transaction.execute(status -> {
+            CategoryData latest = find(id);
+            checkVersion(latest, input.expectedVersion());
+            CategoryData changed = latest.update(
+                    name,
+                    slug,
+                    input.description(),
+                    imageId,
+                    canonicalUrl,
+                    canonicalThumbnail,
+                    canonicalPreview,
+                    input.status().name(),
+                    input.visibility().name(),
+                    now(),
+                    actor);
+            changed = categories.saveCategoryAndFlush(changed);
+            return CategoryView.from(
+                    changed,
+                    queries.currentStructureRevision(),
+                    effectiveVisibility(changed.id()),
+                    breadcrumb(changed, categories.findAllData()));
+        });
+    }
+
+    public CategoryView update(UUID id, CategoryUpdateRequest input, UUID actor) {
+        return update(id, input, actor, null);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Snapshot snapshot() {
-        List<CategoryData> all = categories.findAll().stream()
+    public CategorySnapshot snapshot() {
+        List<CategoryData> all = categories.findAllData().stream()
                 .sorted(Comparator.comparing(CategoryData::parentId, Comparator.nullsFirst(Comparator.naturalOrder()))
                         .thenComparingInt(CategoryData::displayOrder))
                 .toList();
         validateConfiguredDepth(all);
-        long revision = currentRevision();
-        List<TreeNode> nodes = new ArrayList<>();
+        long revision = queries.currentStructureRevision();
+        List<CategoryTreeNode> nodes = new ArrayList<>();
         appendTree(all, null, nodes, revision);
-        return new Snapshot(revision, nodes, limits.maxDepth());
+        return new CategorySnapshot(revision, nodes, limits.maxDepth());
     }
 
     @Transactional
-    public StructureResult move(UUID id, Move input, UUID actor) {
-        long revision = currentRevision();
+    public CategoryStructureResult move(UUID id, CategoryMoveRequest input, UUID actor) {
+        long revision = queries.currentStructureRevision();
         checkRevision(input.expectedStructureRevision(), revision);
-        List<CategoryData> tree = categories.findAll();
+        List<CategoryData> tree = categories.findAllData();
         validateConfiguredDepth(tree);
         CategoryData target = require(tree, id);
         checkVersion(target, input.expectedVersion());
         if (Objects.equals(target.parentId(), input.parentId()))
-            return new StructureResult(revision, view(target, revision));
+            return new CategoryStructureResult(
+                    revision,
+                    CategoryView.from(
+                            target,
+                            revision,
+                            effectiveVisibility(target.id()),
+                            breadcrumb(target, categories.findAllData())));
         CategoryData parent = input.parentId() == null ? null : require(tree, input.parentId());
         Set<UUID> descendants = descendants(tree, id);
         if (Objects.equals(id, input.parentId()) || descendants.contains(input.parentId()))
-            throw new CategoryException(
-                    CategoryException.Kind.INVALID_CATEGORY_HIERARCHY, "The requested parent creates a cycle.");
+            throw new BusinessException(
+                    CategoryError.INVALID_CATEGORY_HIERARCHY, "The requested parent creates a cycle.");
         int newParentDepth = parent == null ? 0 : depthOf(tree, parent);
         int subtreeHeight = subtreeHeight(tree, id);
         ensureDepth(newParentDepth + subtreeHeight);
-        if (!advanceRevision(revision)) throw structureConflict();
+        if (!queries.compareAndAdvanceStructureRevision(revision)) throw structureConflict();
         List<CategoryData> source = siblings(tree, target.parentId());
         List<CategoryData> destination = siblings(tree, input.parentId());
         source.remove(target);
@@ -242,20 +284,26 @@ public class CategoryService {
         for (int index = 0; index < source.size(); index++) {
             CategoryData category = source.get(index);
             if (category.displayOrder() != index) {
-                categories.saveAndFlush(compact(category, index, actor, now));
+                categories.saveCategoryAndFlush(compact(category, index, actor, now));
             }
         }
         int next = destination.size();
-        target = categories.saveAndFlush(target.move(input.parentId(), next, now, actor));
-        categories.flush();
-        return new StructureResult(revision + 1, view(target, revision + 1));
+        target = categories.saveCategoryAndFlush(target.move(input.parentId(), next, now, actor));
+        categories.flushCategories();
+        return new CategoryStructureResult(
+                revision + 1,
+                CategoryView.from(
+                        target,
+                        revision + 1,
+                        effectiveVisibility(target.id()),
+                        breadcrumb(target, categories.findAllData())));
     }
 
     @Transactional
-    public StructureResult reorder(Reorder input, UUID actor) {
-        long revision = currentRevision();
+    public CategoryStructureResult reorder(CategoryReorderRequest input, UUID actor) {
+        long revision = queries.currentStructureRevision();
         checkRevision(input.expectedStructureRevision(), revision);
-        List<CategoryData> tree = categories.findAll();
+        List<CategoryData> tree = categories.findAllData();
         validateConfiguredDepth(tree);
         if (input.parentId() != null) require(tree, input.parentId());
         List<CategoryData> siblings = siblings(tree, input.parentId());
@@ -265,24 +313,22 @@ public class CategoryService {
                 || new HashSet<>(input.orderedIds()).size()
                         != input.orderedIds().size()
                 || !new HashSet<>(currentIds).equals(new HashSet<>(input.orderedIds()))) throw invalid("orderedIds");
-        if (currentIds.equals(input.orderedIds())) return new StructureResult(revision, null);
-        if (!advanceRevision(revision)) throw structureConflict();
+        if (currentIds.equals(input.orderedIds())) return new CategoryStructureResult(revision, null);
+        if (!queries.compareAndAdvanceStructureRevision(revision)) throw structureConflict();
         Map<UUID, CategoryData> byId = new HashMap<>();
         siblings.forEach(c -> byId.put(c.id(), c));
         Instant now = now();
         for (int index = 0; index < input.orderedIds().size(); index++)
-            categories.saveAndFlush(compact(byId.get(input.orderedIds().get(index)), index, actor, now));
-        categories.flush();
-        return new StructureResult(revision + 1, null);
+            categories.saveCategoryAndFlush(compact(byId.get(input.orderedIds().get(index)), index, actor, now));
+        categories.flushCategories();
+        return new CategoryStructureResult(revision + 1, null);
     }
 
     @Transactional
-    public Snapshot saveStructure(StructureBatch input, UUID actor) {
-        long revision = currentRevision();
+    public CategorySnapshot saveStructure(CategoryStructureBatchRequest input, UUID actor) {
+        long revision = queries.currentStructureRevision();
         checkRevision(input.expectedStructureRevision(), revision);
-        if (!Set.of("ALL", "EFFECTIVELY_VISIBLE").contains(input.projection())) throw invalid("projection");
-
-        List<CategoryData> tree = categories.findAll();
+        List<CategoryData> tree = categories.findAllData();
         validateConfiguredDepth(tree);
         Map<UUID, CategoryData> byId = new HashMap<>();
         Map<UUID, UUID> parents = new HashMap<>();
@@ -294,25 +340,20 @@ public class CategoryService {
         });
 
         Set<UUID> checkedVersions = new HashSet<>();
-        for (CategoryVersion expected : input.expectedVersions()) {
-            if (expected == null
-                    || expected.categoryId() == null
-                    || expected.version() == null
-                    || !checkedVersions.add(expected.categoryId())) throw invalid("expectedVersions");
+        for (CategoryStructureBatchRequest.CategoryVersion expected : input.expectedVersions()) {
+            if (!checkedVersions.add(expected.categoryId())) throw invalid("expectedVersions");
             checkVersion(require(tree, expected.categoryId()), expected.version());
         }
 
         Set<UUID> moved = new HashSet<>();
         Map<UUID, UUID> finalParents = new HashMap<>();
-        for (StructureMove move : input.moves()) {
-            if (move == null
-                    || move.categoryId() == null
-                    || !moved.add(move.categoryId())
-                    || (move.beforeId() != null && move.afterId() != null)) throw invalid("moves");
+        for (CategoryStructureBatchRequest.CategoryStructureMove move : input.moves()) {
+            if (!moved.add(move.categoryId()) || (move.beforeId() != null && move.afterId() != null))
+                throw invalid("moves");
             finalParents.put(move.categoryId(), move.parentId());
         }
 
-        for (StructureMove move : input.moves()) {
+        for (CategoryStructureBatchRequest.CategoryStructureMove move : input.moves()) {
             CategoryData category = require(tree, move.categoryId());
             requireEditableInProjection(input.projection(), category.id(), parents, byId);
             if (move.parentId() != null) {
@@ -339,9 +380,8 @@ public class CategoryService {
         }
 
         Set<UUID> orderedParents = new HashSet<>();
-        for (StructureOrder order : input.orders()) {
-            if (order == null || order.orderedIds() == null || !orderedParents.add(order.parentId()))
-                throw invalid("orders");
+        for (CategoryStructureBatchRequest.CategoryStructureOrder order : input.orders()) {
+            if (!orderedParents.add(order.parentId())) throw invalid("orders");
             if (order.parentId() != null) require(tree, order.parentId());
             List<UUID> allSiblings = orderedSiblings(parents, orders, order.parentId());
             List<UUID> projected = "ALL".equals(input.projection())
@@ -370,7 +410,7 @@ public class CategoryService {
         }
 
         Set<UUID> requiredVersions = new HashSet<>();
-        for (StructureMove move : input.moves()) {
+        for (CategoryStructureBatchRequest.CategoryStructureMove move : input.moves()) {
             requiredVersions.add(move.categoryId());
             if (move.parentId() != null) requiredVersions.add(move.parentId());
             if (move.beforeId() != null) requiredVersions.add(move.beforeId());
@@ -384,56 +424,48 @@ public class CategoryService {
                 .anyMatch(category -> !Objects.equals(category.parentId(), parents.get(category.id()))
                         || category.displayOrder() != orders.get(category.id()));
         if (!changed) return snapshot();
-        if (!advanceRevision(revision)) throw structureConflict();
+        if (!queries.compareAndAdvanceStructureRevision(revision)) throw structureConflict();
         Instant now = now();
         for (CategoryData category : tree) {
             UUID parentId = parents.get(category.id());
             int displayOrder = orders.get(category.id());
             if (!Objects.equals(category.parentId(), parentId) || category.displayOrder() != displayOrder) {
-                categories.saveAndFlush(category.move(parentId, displayOrder, now, actor));
+                categories.saveCategoryAndFlush(category.move(parentId, displayOrder, now, actor));
             }
         }
-        categories.flush();
+        categories.flushCategories();
         return snapshot();
     }
 
     @Transactional
-    public void delete(UUID id, long expectedVersion, long expectedRevision, UUID actor) {
-        long revision = currentRevision();
-        checkRevision(expectedRevision, revision);
-        List<CategoryData> tree = categories.findAll();
+    public void delete(UUID id, CategoryDeleteRequest input, UUID actor) {
+        long revision = queries.currentStructureRevision();
+        checkRevision(input.expectedStructureRevision(), revision);
+        List<CategoryData> tree = categories.findAllData();
         validateConfiguredDepth(tree);
         CategoryData target = require(tree, id);
-        checkVersion(target, expectedVersion);
+        checkVersion(target, input.expectedVersion());
         if (tree.stream().anyMatch(c -> Objects.equals(c.parentId(), id)))
-            throw new CategoryException(CategoryException.Kind.CATEGORY_IN_USE, "Category has child categories.");
-        if (!advanceRevision(revision)) throw structureConflict();
-        categories.delete(target);
+            throw new BusinessException(CategoryError.CATEGORY_IN_USE, "Category has child categories.");
+        if (!queries.compareAndAdvanceStructureRevision(revision)) throw structureConflict();
+        categories.deleteCategory(target);
         Instant now = now();
         for (CategoryData sibling : siblings(tree, target.parentId()))
             if (sibling.displayOrder() > target.displayOrder())
-                categories.saveAndFlush(compact(sibling, sibling.displayOrder() - 1, actor, now));
-        categories.flush();
+                categories.saveCategoryAndFlush(compact(sibling, sibling.displayOrder() - 1, actor, now));
+        categories.flushCategories();
     }
 
     private CategoryData compact(CategoryData entity, int order, UUID actor, Instant now) {
         return entity.move(entity.parentId(), order, now, actor);
     }
 
-    private long currentRevision() {
-        return categories.currentStructureRevision();
-    }
-
     private Instant now() {
-        return Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
-    }
-
-    private boolean advanceRevision(long revision) {
-        return categories.compareAndAdvanceStructureRevision(revision);
+        return Instant.now().truncatedTo(ChronoUnit.MICROS);
     }
 
     private CategoryData find(UUID id) {
-        return categories.findById(id).orElseThrow(() -> notFound());
+        return categories.findDataById(id).orElseThrow(() -> notFound());
     }
 
     private CategoryData require(List<CategoryData> all, UUID id) {
@@ -468,7 +500,7 @@ public class CategoryService {
                 .filter(entry -> Objects.equals(entry.getValue(), parentId))
                 .map(Map.Entry::getKey)
                 .sorted(Comparator.comparingInt(orders::get))
-                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 
     private void reindex(List<UUID> siblings, Map<UUID, Integer> orders) {
@@ -527,9 +559,8 @@ public class CategoryService {
         }
     }
 
-    private CategoryException invalidHierarchy() {
-        return new CategoryException(
-                CategoryException.Kind.INVALID_CATEGORY_HIERARCHY, "The requested parent creates a cycle.");
+    private BusinessException invalidHierarchy() {
+        return new BusinessException(CategoryError.INVALID_CATEGORY_HIERARCHY, "The requested parent creates a cycle.");
     }
 
     private int depthOf(List<CategoryData> all, CategoryData c) {
@@ -552,7 +583,7 @@ public class CategoryService {
     }
 
     private void verifyConfiguredDepth() {
-        if (!categories.hierarchyWithinDepth(limits.maxDepth())) {
+        if (!queries.hierarchyWithinDepth(limits.maxDepth())) {
             throw new IllegalStateException("Configured maximum depth is below the current category tree depth.");
         }
     }
@@ -572,7 +603,7 @@ public class CategoryService {
                 .toList());
     }
 
-    private TreeNode treeNode(CategoryData c, List<CategoryData> all, long revision) {
+    private CategoryTreeNode treeNode(CategoryData c, List<CategoryData> all, long revision) {
         int depth = depthOf(all, c);
         boolean effective = c.status().equals("ACTIVE") && c.visibility().equals("PUBLIC");
         CategoryData parent = c.parentId() == null ? null : require(all, c.parentId());
@@ -580,43 +611,14 @@ public class CategoryService {
             effective &= parent.status().equals("ACTIVE") && parent.visibility().equals("PUBLIC");
             parent = parent.parentId() == null ? null : require(all, parent.parentId());
         }
-        return new TreeNode(view(c, revision, effective, breadcrumb(c, all)), depth, effective);
+        return new CategoryTreeNode(CategoryView.from(c, revision, effective, breadcrumb(c, all)), depth, effective);
     }
 
-    private void appendTree(List<CategoryData> all, UUID parent, List<TreeNode> result, long revision) {
+    private void appendTree(List<CategoryData> all, UUID parent, List<CategoryTreeNode> result, long revision) {
         for (CategoryData category : siblings(all, parent)) {
             result.add(treeNode(category, all, revision));
             appendTree(all, category.id(), result, revision);
         }
-    }
-
-    private CategoryView view(CategoryData c, long revision) {
-        return view(c, revision, effectiveVisibility(c.id()));
-    }
-
-    private CategoryView view(CategoryData c, long revision, boolean effectivelyVisible) {
-        return view(c, revision, effectivelyVisible, breadcrumb(c, categories.findAll()));
-    }
-
-    private CategoryView view(CategoryData c, long revision, boolean effectivelyVisible, List<String> breadcrumb) {
-        return new CategoryView(
-                c.id(),
-                c.parentId(),
-                c.name(),
-                c.slug(),
-                c.description(),
-                c.imageAssetId(),
-                c.status(),
-                c.visibility(),
-                c.displayOrder(),
-                c.version() == null ? 0 : c.version(),
-                c.createdAt(),
-                c.createdBy(),
-                c.updatedAt(),
-                c.updatedBy(),
-                revision,
-                effectivelyVisible,
-                breadcrumb);
     }
 
     private List<String> breadcrumb(CategoryData category, List<CategoryData> all) {
@@ -636,132 +638,35 @@ public class CategoryService {
     }
 
     private boolean effectiveVisibility(UUID id) {
-        return categories.effectiveVisibilityFor(List.of(id)).getOrDefault(id, false);
-    }
-
-    private String cleanName(String name) {
-        if (name == null
-                || name.trim().isEmpty()
-                || name.trim().codePointCount(0, name.trim().length()) > 200) throw invalid("name");
-        return name.trim();
-    }
-
-    private String cleanDescription(String value) {
-        if (value == null || value.isBlank()) return null;
-        String text = value.trim();
-        if (text.codePointCount(0, text.length()) > 4000) throw invalid("description");
-        return text;
-    }
-
-    private String normalizeSlug(String slug, String name) {
-        String result = slug == null || slug.isBlank() ? CategorySlugPolicy.suggest(name) : slug.trim();
-        if (!CategorySlugPolicy.valid(result)) throw invalid("slug");
-        return result;
-    }
-
-    private String status(String value, String fallback) {
-        String result = value == null ? fallback : value;
-        if (!Set.of("ACTIVE", "INACTIVE").contains(result)) throw invalid("status");
-        return result;
-    }
-
-    private String visibility(String value, String fallback) {
-        String result = value == null ? fallback : value;
-        if (!Set.of("PUBLIC", "PRIVATE").contains(result)) throw invalid("visibility");
-        return result;
-    }
-
-    private void validatePage(int page, int size) {
-        if (page < 0 || size < 1 || size > 100) throw invalid("page/size");
+        return queries.effectiveVisibilityFor(List.of(id)).getOrDefault(id, false);
     }
 
     private void ensureDepth(int depth) {
         if (depth > limits.maxDepth())
-            throw new CategoryException(
-                    CategoryException.Kind.CATEGORY_DEPTH_EXCEEDED,
-                    "The category exceeds the configured maximum depth.");
+            throw new BusinessException(
+                    CategoryError.CATEGORY_DEPTH_EXCEEDED, "The category exceeds the configured maximum depth.");
     }
 
     private void checkVersion(CategoryData entity, long expected) {
         if (entity.version() != null && entity.version() != expected)
-            throw new CategoryException(CategoryException.Kind.CATEGORY_VERSION_CONFLICT, "The category has changed.");
+            throw new BusinessException(CategoryError.CATEGORY_VERSION_CONFLICT, "The category has changed.");
     }
 
     private void checkRevision(long expected, long current) {
         if (expected != current) throw structureConflict();
     }
 
-    private CategoryException notFound() {
-        return new CategoryException(CategoryException.Kind.CATEGORY_NOT_FOUND, "Category was not found.");
+    private BusinessException notFound() {
+        return new BusinessException(CategoryError.CATEGORY_NOT_FOUND, "Category was not found.");
     }
 
-    private CategoryException structureConflict() {
-        return new CategoryException(
-                CategoryException.Kind.CATEGORY_STRUCTURE_CONFLICT,
-                "The category structure has changed; refetch it and retry.");
+    private BusinessException structureConflict() {
+        return new BusinessException(
+                CategoryError.CATEGORY_STRUCTURE_CONFLICT, "The category structure has changed; refetch it and retry.");
     }
 
-    private CategoryException invalid(String field) {
-        return new CategoryException(
-                CategoryException.Kind.BAD_REQUEST, "The supplied category fields are invalid: " + field + ".");
+    private BusinessException invalid(String field) {
+        return new BusinessException(
+                CommonError.BAD_REQUEST, "The supplied category fields are invalid: " + field + ".");
     }
-
-    public record Create(
-            String name,
-            String slug,
-            String description,
-            UUID imageAssetId,
-            UUID parentId,
-            String status,
-            String visibility) {}
-
-    public record Update(
-            String name,
-            String slug,
-            String description,
-            String imageAction,
-            UUID imageAssetId,
-            String status,
-            String visibility,
-            long expectedVersion) {}
-
-    public record Move(UUID parentId, long expectedVersion, long expectedStructureRevision) {}
-
-    public record Reorder(UUID parentId, List<UUID> orderedIds, long expectedStructureRevision) {}
-
-    public record CategoryVersion(UUID categoryId, Long version) {}
-
-    public record StructureMove(UUID categoryId, UUID parentId, UUID beforeId, UUID afterId) {}
-
-    public record StructureOrder(UUID parentId, List<UUID> orderedIds) {}
-
-    public record StructureBatch(
-            long expectedStructureRevision,
-            String projection,
-            List<CategoryVersion> expectedVersions,
-            List<StructureMove> moves,
-            List<StructureOrder> orders) {}
-
-    public record Query(
-            int page,
-            int size,
-            String q,
-            String status,
-            String visibility,
-            UUID parentId,
-            boolean rootsOnly,
-            UUID rootId,
-            String sortBy,
-            String sortDirection) {}
-
-    public record Snapshot(long structureRevision, List<TreeNode> categories, int maxDepth) {}
-
-    public record ParentCandidate(UUID id, String name, List<String> breadcrumb, int depth, long version) {}
-
-    public record ParentCandidatePage(
-            List<ParentCandidate> content, long totalElements, int totalPages, int number, int size) {}
-
-    public record TreeNode(CategoryView category, int depth, boolean effectivelyVisible) {}
-
-    public record StructureResult(long structureRevision, CategoryView category) {}
 }

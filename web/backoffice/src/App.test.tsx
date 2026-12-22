@@ -1,8 +1,10 @@
 ﻿import i18n, { getPreferredLanguage, LANGUAGE_STORAGE_KEY } from './app/i18n'
 import { AppProvider } from './app/providers/AppProvider'
+import { clearPendingAuthorizationAttempt } from './features/auth/authorization'
 import { server } from './test/server'
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -40,6 +42,9 @@ beforeEach(async () => {
     }),
   })
   localStorage.clear()
+  sessionStorage.clear()
+  clearPendingAuthorizationAttempt()
+  document.documentElement.classList.remove('light', 'dark', 'system')
   authenticated = true
   logoutCalls = 0
   sessionCalls = 0
@@ -91,17 +96,15 @@ describe('Backoffice authentication foundation', () => {
       form?.querySelector<HTMLInputElement>('input[name="_csrf"]')?.value,
     ).toBe('csrf-test')
     expect(
-      screen.getByRole('heading', { name: 'Dashboard' }),
+      await screen.findByRole('heading', { name: 'Dashboard' }),
     ).toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
   it('protects the dashboard and omits the default return path', async () => {
     authenticated = false
+    sessionStorage.setItem('backoffice.oidc-attempt-pending', '1')
     renderApp()
-    const action = await screen.findByRole('heading', {
-      name: 'Sign in to your workspace',
-    })
-    expect(action).toBeInTheDocument()
+    await screen.findByRole('heading', { name: 'Sign in to your workspace' })
     expect(
       screen.queryByRole('heading', { name: 'Dashboard' }),
     ).not.toBeInTheDocument()
@@ -109,7 +112,107 @@ describe('Backoffice authentication foundation', () => {
       screen
         .getAllByRole('link', { name: 'Sign in' })
         .find((link) => link.getAttribute('href')?.startsWith('/oauth2/')),
-    ).toHaveAttribute('href', '/oauth2/authorization/identity?ui_locales=en')
+    ).toHaveAttribute(
+      'href',
+      '/oauth2/authorization/identity?ui_locales=en&ui_theme=light',
+    )
+  })
+  it('offers a working retry after Back restores an interrupted authorization page', async () => {
+    authenticated = false
+    const user = userEvent.setup()
+    const navigate = vi.fn<(target: string) => void>()
+    const authorization = await import('./features/auth/authorization')
+    const startAuthorization = authorization.beginAuthorization
+    const begin = vi
+      .spyOn(authorization, 'beginAuthorization')
+      .mockImplementation((url, explicit) =>
+        startAuthorization(url, explicit, navigate),
+      )
+    renderApp('/brands?state=active#list')
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1))
+    expect(sessionStorage.getItem('backoffice.oidc-attempt-pending')).toBe('1')
+
+    const pageShow = new Event('pageshow')
+    Object.defineProperty(pageShow, 'persisted', { value: true })
+    fireEvent(window, pageShow)
+
+    await screen.findByRole('heading', { name: 'Sign in to your workspace' })
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Sign-in did not finish. You can safely try again.',
+    )
+    await user.click(screen.getByRole('link', { name: 'Sign in' }))
+
+    expect(navigate).toHaveBeenCalledTimes(2)
+    const retryUrl = new URL(navigate.mock.lastCall![0], window.location.origin)
+    const retryDestination = new URL(
+      retryUrl.searchParams.get('returnTo')!,
+      window.location.origin,
+    )
+    expect(retryUrl.pathname).toBe('/oauth2/authorization/identity')
+    expect(retryUrl.searchParams.get('ui_locales')).toBe('en')
+    expect(retryDestination.searchParams.get('state')).toBe('active')
+    expect(retryDestination.hash).toBe('#list')
+    expect(begin).toHaveBeenCalledTimes(2)
+    expect(sessionStorage.getItem('backoffice.oidc-attempt-pending')).toBe('1')
+
+    const secondPageShow = new Event('pageshow')
+    Object.defineProperty(secondPageShow, 'persisted', { value: true })
+    fireEvent(window, secondPageShow)
+    await user.click(screen.getByRole('link', { name: 'Sign in' }))
+
+    expect(navigate).toHaveBeenCalledTimes(3)
+    expect(sessionStorage.getItem('backoffice.oidc-attempt-pending')).toBe('1')
+  })
+  it('allows Sign in after Back restores the Login page following logout', async () => {
+    authenticated = false
+    const user = userEvent.setup()
+    const navigate = vi.fn<(target: string) => void>()
+    const authorization = await import('./features/auth/authorization')
+    const startAuthorization = authorization.beginAuthorization
+    const begin = vi
+      .spyOn(authorization, 'beginAuthorization')
+      .mockImplementation((url, explicit) =>
+        startAuthorization(url, explicit, navigate),
+      )
+    renderApp('/login?logout=complete')
+
+    await screen.findByRole('heading', { name: 'Sign in to your workspace' })
+    await user.click(screen.getByRole('link', { name: 'Sign in' }))
+    expect(navigate).toHaveBeenCalledTimes(1)
+
+    const pageShow = new Event('pageshow')
+    Object.defineProperty(pageShow, 'persisted', { value: true })
+    fireEvent(window, pageShow)
+    await user.click(screen.getByRole('link', { name: 'Sign in' }))
+
+    expect(begin).toHaveBeenCalledTimes(2)
+    expect(navigate).toHaveBeenCalledTimes(2)
+    expect(sessionStorage.getItem('backoffice.oidc-attempt-pending')).toBe('1')
+  })
+  it('keeps the shell and session mounted when its presentation preference changes', async () => {
+    const user = userEvent.setup()
+    renderApp()
+
+    expect(
+      await screen.findByRole('heading', { name: 'Dashboard' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('navigation', { name: 'Breadcrumbs' }),
+    ).toHaveTextContent('Dashboard')
+    expect(
+      screen.getByRole('button', { name: 'Function search coming soon' }),
+    ).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: 'Use dark theme' }))
+
+    expect(
+      await screen.findByRole('button', { name: 'Use light theme' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Dashboard' }),
+    ).toBeInTheDocument()
+    expect(sessionCalls).toBe(1)
   })
   it('keeps the checked session across protected route navigation', async () => {
     const user = userEvent.setup()
@@ -285,7 +388,10 @@ describe('Backoffice authentication foundation', () => {
       screen
         .getAllByRole('link', { name: 'Sign in' })
         .find((link) => link.getAttribute('href')?.startsWith('/oauth2/')),
-    ).toHaveAttribute('href', '/oauth2/authorization/identity?ui_locales=en')
+    ).toHaveAttribute(
+      'href',
+      '/oauth2/authorization/identity?ui_locales=en&ui_theme=light',
+    )
   })
   it('forwards the selected locale and retains only a non-default return path', async () => {
     authenticated = false
@@ -301,6 +407,7 @@ describe('Backoffice authentication foundation', () => {
       window.location.origin,
     )
     expect(englishAuthorization.searchParams.get('ui_locales')).toBe('en')
+    expect(englishAuthorization.searchParams.get('ui_theme')).toBe('light')
     expect(englishAuthorization.searchParams.get('returnTo')).toBe(
       '/orders?state=pending#today',
     )
@@ -322,6 +429,7 @@ describe('Backoffice authentication foundation', () => {
       window.location.origin,
     )
     expect(vietnameseAuthorization.searchParams.get('ui_locales')).toBe('vi')
+    expect(vietnameseAuthorization.searchParams.get('ui_theme')).toBe('light')
     expect(vietnameseAuthorization.searchParams.get('returnTo')).toBe(
       '/orders?state=pending#today',
     )
@@ -339,9 +447,11 @@ describe('Backoffice authentication foundation', () => {
       window.location.origin,
     )
     expect(authorization.searchParams.get('ui_locales')).toBe('en')
+    expect(authorization.searchParams.get('ui_theme')).toBe('light')
     expect(authorization.searchParams.has('returnTo')).toBe(false)
   })
   it('hides private content until a pending session is resolved', async () => {
+    sessionStorage.setItem('backoffice.oidc-attempt-pending', '1')
     let release: (() => void) | undefined
     const gate = new Promise<void>((resolve) => {
       release = resolve
@@ -464,6 +574,12 @@ describe('Backoffice authentication foundation', () => {
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toBeInTheDocument()
     expect(
+      within(dialog).getByRole('button', { name: /Account menu for/ }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getAllByRole('button', { name: /Account menu for/ }),
+    ).toHaveLength(1)
+    expect(
       within(dialog).getByRole('navigation', {
         name: 'Primary navigation',
       }),
@@ -504,6 +620,20 @@ describe('Backoffice authentication foundation', () => {
     expect(
       screen.getByRole('combobox', { name: 'Ngôn ngữ' }),
     ).toHaveTextContent('Tiếng Việt')
+    expect(
+      screen.getByRole('button', { name: 'Tìm chức năng (sắp ra mắt)' }),
+    ).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Dùng giao diện tối' }),
+    ).toBeInTheDocument()
+    const breadcrumbs = screen.getByRole('navigation', { name: 'Đường dẫn' })
+    expect(
+      within(breadcrumbs).getByText('Danh mục hàng hóa'),
+    ).not.toHaveAttribute('aria-current')
+    expect(within(breadcrumbs).getByText('Danh mục')).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
     expect(document.documentElement.lang).toBe('vi')
     expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('vi')
     expect(getPreferredLanguage(localStorage)).toBe('vi')

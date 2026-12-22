@@ -42,6 +42,25 @@ Use `stop` to stop the stack while preserving containers and data. To remove con
 
 Use only **one** `-f` file for either mode. Both use Compose project name `ecommerce`, sharing infrastructure containers and named volumes. The `include` feature requires Docker Compose v2.20.0+.
 
+## Optional SonarQube
+
+The base Compose file includes an opt-in `quality` profile with SonarQube Community Build and a dedicated PostgreSQL 17 database. It does not change application databases or start with ordinary development commands. Set `SONAR_DB_PASSWORD` in root `.env` to a strong local password before first startup. The default is for local development only. The host port defaults to 9002 because Identity uses 9000.
+
+From the repository root:
+
+```powershell
+docker compose --env-file .env -f infra/compose/compose.yml --profile quality up -d sonarqube
+Invoke-RestMethod http://localhost:9002/api/system/status
+```
+
+Wait for status UP, open http://localhost:9002, sign in with the initial admin/admin credentials and change the password. Adjust the URL if SONAR_PORT differs. Stop only the quality services with:
+
+```powershell
+docker compose --env-file .env -f infra/compose/compose.yml --profile quality stop sonarqube sonar-db
+```
+
+The quality network and volumes are separate from application data, but belong to the same Compose project. Do not use down -v to stop them. Scanner configuration and first analysis are separate verification steps. Follow the [complete SonarQube setup guide](../tooling/sonarqube-setup.md) after first login.
+
 ## Connections
 
 | Service | Inside Docker network | Developer host | Credentials |
@@ -93,3 +112,7 @@ Redis should respond `PONG`. Health checks verify basic readiness, not applicati
 ## Security
 
 Use strong local passwords. Loopback binding limits exposure but does not replace authentication. Redis password authentication does not encrypt traffic. Do not expose these databases to untrusted networks. Production TLS, secret management and backups are outside this local setup.
+
+## P2.5 readiness boundary
+
+This existing Compose setup is unchanged by architecture realignment. It does not create a default Shop, grant SHOP_OWNER or establish Shop isolation. Future provisioning uses the [controlled Shop workflow](../docs/03-architecture/ecommerce-shop.md#authorization-and-provisioning), with runnable procedures supplied by its implementation CR. Disposable migration tests and actual-data rollout need separate evidence under the [Media readiness gates](../docs/03-architecture/media-service.md#migration-and-readiness-gates); container health or absent local containers does not prove deployment data provenance or provider readiness. Preserve volumes and applied migrations.

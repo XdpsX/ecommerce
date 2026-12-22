@@ -3,6 +3,11 @@ import type {
   CreateBrand,
   UpdateBrand,
 } from '@/shared/api/generated/model'
+import {
+  codePointLength,
+  DESCRIPTION_MAX_CODE_POINTS,
+  limitCodePoints,
+} from '@/shared/lib/unicode'
 
 export type BrandDraft = {
   name: string
@@ -12,6 +17,16 @@ export type BrandDraft = {
   visibility: 'PUBLIC' | 'PRIVATE'
   logoAction: 'KEEP' | 'SET' | 'REMOVE'
   logoAssetId?: string | undefined
+}
+
+export const BRAND_DESCRIPTION_MAX_LENGTH = DESCRIPTION_MAX_CODE_POINTS
+
+export function brandDescriptionLength(value: string) {
+  return codePointLength(value)
+}
+
+export function limitBrandDescription(value: string) {
+  return limitCodePoints(value, BRAND_DESCRIPTION_MAX_LENGTH)
 }
 
 export function initialBrandDraft(brand?: Brand): BrandDraft {

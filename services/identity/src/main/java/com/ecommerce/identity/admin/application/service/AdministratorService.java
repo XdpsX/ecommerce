@@ -4,6 +4,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -47,6 +48,9 @@ public class AdministratorService {
             repository.insert(administrator.id(), normalizedUsername, displayName, passwordEncoder.encode(rawPassword));
         } catch (DuplicateKeyException exception) {
             throw new DuplicateAdministratorException();
+        } catch (DataIntegrityViolationException exception) {
+            if (isUsernameConstraintViolation(exception)) throw new DuplicateAdministratorException();
+            throw exception;
         }
         repository.audit(actorId, administrator.id(), "ADMINISTRATOR_CREATED");
         return administrator;
@@ -136,5 +140,15 @@ public class AdministratorService {
             return normalizedUsername;
         }
         return normalizedUsername.substring(0, normalizedUsername.offsetByCodePoints(0, 100));
+    }
+
+    private boolean isUsernameConstraintViolation(DataIntegrityViolationException exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof org.hibernate.exception.ConstraintViolationException violation
+                    && "administrators_username_key".equals(violation.getConstraintName())) {
+                return true;
+            }
+        }
+        return false;
     }
 }

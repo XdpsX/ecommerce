@@ -1,8 +1,11 @@
-import { mediaApi } from '../api/media'
+import type { MediaScope } from '../api/media'
+import { mediaApi, platformMediaScope } from '../api/media'
+import type { ReadyMediaUpload } from '../hooks/useDirectUpload'
 import { useDirectUpload } from '../hooks/useDirectUpload'
+import { ApiError } from '@/shared/api/client'
+import type { PublicMediaImage } from '@/shared/api/generated/model'
 import { Button } from '@/shared/components/ui/button'
-import { LoaderCircle, RefreshCw } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 export type MediaImageCopy = {
   title: string
@@ -12,8 +15,6 @@ export type MediaImageCopy = {
   placeholder: string
   noPreview: string
   unavailable: string
-  retryPreview: string
-  loadingPreview: string
   chooseFile: string
   upload: string
   replace: string
@@ -21,6 +22,9 @@ export type MediaImageCopy = {
   keepCurrent: string
   cancelUpload: string
   unavailableForUpload: string
+  compatibility: string
+  direct: string
+  compatibilityUnavailable: string
   clearFailedUpload: string
   phases: { preparing: string; uploading: string; verifying: string }
   resumeVerification: string
@@ -33,9 +37,11 @@ type MediaImageFieldProps = {
   id: string
   copy: MediaImageCopy
   savedAssetId?: string | null | undefined
+  savedImage?: PublicMediaImage | null | undefined
   action: 'KEEP' | 'SET' | 'REMOVE'
   selectedAssetId?: string | undefined
   fit?: 'cover' | 'contain'
+  scope?: MediaScope
   disabled?: boolean
   onSet: (id: string) => void
   onRemove: () => void
@@ -47,9 +53,11 @@ export function MediaImageField({
   id,
   copy,
   savedAssetId,
+  savedImage,
   action,
   selectedAssetId,
   fit = 'cover',
+  scope = platformMediaScope,
   disabled = false,
   onSet,
   onRemove,
@@ -57,14 +65,14 @@ export function MediaImageField({
   onWorkflowChange,
 }: MediaImageFieldProps) {
   const input = useRef<HTMLInputElement>(null)
-  const [preview, setPreview] = useState<{
-    assetId: string
-    url?: string
-    unavailable?: boolean
-  }>()
-  const [previewRequest, setPreviewRequest] = useState(0)
-  const [previewPending, setPreviewPending] = useState(false)
-  const [previewAutoRetryAsset, setPreviewAutoRetryAsset] = useState<string>()
+  const [uploadedImage, setUploadedImage] = useState<PublicMediaImage>()
+  const [mode, setMode] = useState<'direct' | 'compatibility'>('direct')
+  const [compatibilityPending, setCompatibilityPending] = useState(false)
+  const [compatibilityError, setCompatibilityError] = useState<string>()
+  const compatibilityController = useRef<AbortController | undefined>(undefined)
+  const scopeKey = scope.kind === 'SHOP' ? `SHOP:${scope.shopId}` : 'PLATFORM'
+  const previousScopeKey = useRef(scopeKey)
+  const [failedImageId, setFailedImageId] = useState<string>()
   const [selectedFilename, setSelectedFilename] = useState('')
   const currentAssetId =
     action === 'REMOVE'
@@ -72,57 +80,96 @@ export function MediaImageField({
       : action === 'SET'
         ? selectedAssetId
         : (savedAssetId ?? undefined)
-  const upload = useDirectUpload(onSet)
+  const upload = useDirectUpload(scope, (result: ReadyMediaUpload) => {
+    setUploadedImage(result.image)
+    onSet(result.mediaId)
+  })
+  const cancelPreviousUpload = upload.cancel
+  const pending = upload.pending || compatibilityPending
+  const currentImage =
+    action === 'REMOVE'
+      ? undefined
+      : action === 'SET'
+        ? uploadedImage?.id === selectedAssetId
+          ? uploadedImage
+          : undefined
+        : (savedImage ?? undefined)
+  const previewUrl =
+    currentImage?.id === failedImageId ? undefined : currentImage?.previewUrl
+  const previewUnavailable = Boolean(currentAssetId && !previewUrl)
+  const cancelCompatibilityUpload = useCallback(() => {
+    const active = compatibilityController.current
+    if (!active) return
+    compatibilityController.current = undefined
+    active.abort()
+    setCompatibilityPending(false)
+  }, [])
+
+  useLayoutEffect(() => {
+    if (previousScopeKey.current === scopeKey) return
+    previousScopeKey.current = scopeKey
+    cancelPreviousUpload()
+    cancelCompatibilityUpload()
+    setUploadedImage(undefined)
+    setSelectedFilename('')
+  }, [scopeKey, cancelCompatibilityUpload, cancelPreviousUpload])
 
   useLayoutEffect(
-    () => onWorkflowChange?.(upload.pending, upload.recoveryAvailable),
-    [onWorkflowChange, upload.pending, upload.recoveryAvailable],
-  )
-
-  useEffect(() => {
-    if (!currentAssetId) return
-    const controller = new AbortController()
-    void mediaApi
-      .downloadLink(currentAssetId, controller.signal, 'CATEGORY_PREVIEW')
-      .then((result) => {
-        if (controller.signal.aborted) return
-        const expiresAt = Date.parse(result.expiresAt)
-        setPreview(
-          !Number.isFinite(expiresAt) || expiresAt <= Date.now()
-            ? { assetId: currentAssetId, unavailable: true }
-            : { assetId: currentAssetId, url: result.url },
-        )
-      })
-      .catch(() => {
-        if (!controller.signal.aborted)
-          setPreview({ assetId: currentAssetId, unavailable: true })
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setPreviewPending(false)
-      })
-
-    return () => controller.abort()
-  }, [currentAssetId, previewRequest])
-
-  const previewUrl =
-    currentAssetId && preview?.assetId === currentAssetId
-      ? preview.url
-      : undefined
-  const previewUnavailable = Boolean(
-    currentAssetId &&
-    preview?.assetId === currentAssetId &&
-    preview.unavailable,
-  )
-  const previewIsPending = Boolean(
-    currentAssetId && (previewPending || preview?.assetId !== currentAssetId),
+    () => onWorkflowChange?.(pending, upload.recoveryAvailable),
+    [onWorkflowChange, pending, upload.recoveryAvailable],
   )
   const fitClass = fit === 'contain' ? 'object-contain' : 'object-cover'
   const chooseFile = async (file?: File) => {
     if (!file) return
     setSelectedFilename(file.name)
+    setUploadedImage(undefined)
+    setFailedImageId(undefined)
     upload.clearError()
-    await upload.start(file)
+    setCompatibilityError(undefined)
+    if (mode === 'direct') {
+      await upload.start(file)
+    } else {
+      const active = new AbortController()
+      compatibilityController.current = active
+      setCompatibilityPending(true)
+      try {
+        const result = await mediaApi.uploadCompatibility(file, active.signal)
+        if (
+          !active.signal.aborted &&
+          compatibilityController.current === active &&
+          result.image &&
+          scope.kind === 'PLATFORM'
+        ) {
+          setUploadedImage(result.image)
+          onSet(result.id)
+        }
+      } catch (error) {
+        if (!active.signal.aborted) {
+          setCompatibilityError(
+            error instanceof ApiError && error.status === 401
+              ? 'sessionExpired'
+              : error instanceof ApiError && error.status === 403
+                ? 'forbidden'
+                : error instanceof ApiError && error.status === 503
+                  ? 'unavailable'
+                  : 'uploadFailed',
+          )
+        }
+      } finally {
+        if (compatibilityController.current === active) {
+          compatibilityController.current = undefined
+          setCompatibilityPending(false)
+        }
+      }
+    }
     if (input.current) input.current.value = ''
+  }
+
+  const cancelUpload = () => {
+    if (compatibilityPending) {
+      cancelCompatibilityUpload()
+    } else upload.cancel()
+    setSelectedFilename('')
   }
 
   return (
@@ -152,45 +199,12 @@ export function MediaImageField({
               src={previewUrl}
               alt={copy.previewAlt}
               referrerPolicy="no-referrer"
-              onError={() => {
-                if (!currentAssetId) return
-                if (previewAutoRetryAsset !== currentAssetId) {
-                  setPreviewAutoRetryAsset(currentAssetId)
-                  setPreviewPending(true)
-                  setPreview({ assetId: currentAssetId })
-                  setPreviewRequest((value) => value + 1)
-                } else
-                  setPreview({ assetId: currentAssetId, unavailable: true })
-              }}
-            />
-          ) : previewIsPending ? (
-            <LoaderCircle
-              className="size-4 animate-spin"
-              aria-label={copy.loadingPreview}
-              role="status"
+              onError={() => setFailedImageId(currentImage?.id)}
             />
           ) : (
             <span className="px-1 text-center text-[0.625rem] leading-tight">
               {previewUnavailable ? copy.unavailable : copy.noPreview}
             </span>
-          )}
-          {currentAssetId && previewUnavailable && !previewIsPending && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="icon-xs"
-              className="absolute right-0.5 bottom-0.5"
-              aria-label={copy.retryPreview}
-              disabled={disabled || previewIsPending}
-              onClick={() => {
-                setPreviewAutoRetryAsset(undefined)
-                setPreviewPending(true)
-                setPreview({ assetId: currentAssetId })
-                setPreviewRequest((value) => value + 1)
-              }}
-            >
-              <RefreshCw aria-hidden="true" />
-            </Button>
           )}
         </div>
       </div>
@@ -200,26 +214,53 @@ export function MediaImageField({
         type="file"
         accept="image/jpeg,image/png"
         aria-label={copy.chooseFile}
-        disabled={disabled || upload.unavailable || upload.pending}
+        disabled={
+          disabled || (mode === 'direct' && upload.unavailable) || pending
+        }
         onChange={(event) => void chooseFile(event.currentTarget.files?.[0])}
       />
+      {scope.kind === 'PLATFORM' && (
+        <fieldset
+          className="m-0 flex flex-wrap gap-4 border-0 p-0"
+          disabled={disabled || pending}
+        >
+          <legend className="sr-only">{copy.title}</legend>
+          <label className="flex items-center gap-2 text-xs">
+            <input
+              type="radio"
+              name={`${id}-upload-mode`}
+              checked={mode === 'direct'}
+              onChange={() => setMode('direct')}
+            />
+            {copy.direct}
+          </label>
+          <label className="flex items-center gap-2 text-xs">
+            <input
+              type="radio"
+              name={`${id}-upload-mode`}
+              checked={mode === 'compatibility'}
+              onChange={() => setMode('compatibility')}
+            />
+            {copy.compatibility}
+          </label>
+        </fieldset>
+      )}
       <div className="flex flex-wrap items-center justify-start gap-3">
         <Button
           type="button"
-          disabled={disabled || upload.unavailable || upload.pending}
+          disabled={
+            disabled || pending || (mode === 'direct' && upload.unavailable)
+          }
           onClick={() => input.current?.click()}
         >
           {action === 'SET' ? copy.replace : copy.upload}
         </Button>
-        {upload.pending && (
+        {pending && (
           <Button
             type="button"
             variant="outline"
             disabled={disabled}
-            onClick={() => {
-              upload.cancel()
-              setSelectedFilename('')
-            }}
+            onClick={cancelUpload}
           >
             {copy.cancelUpload}
           </Button>
@@ -230,6 +271,7 @@ export function MediaImageField({
             variant="outline"
             disabled={disabled}
             onClick={() => {
+              cancelCompatibilityUpload()
               upload.cancel()
               upload.clearError()
               setSelectedFilename('')
@@ -245,6 +287,7 @@ export function MediaImageField({
             variant="outline"
             disabled={disabled}
             onClick={() => {
+              cancelCompatibilityUpload()
               upload.cancel()
               setSelectedFilename('')
               onRemove()
@@ -286,19 +329,25 @@ export function MediaImageField({
           {selectedFilename}
         </p>
       )}
-      {upload.unavailable && (
+      {upload.unavailable && mode === 'direct' && scope.kind === 'PLATFORM' && (
+        <p className="text-xs font-normal text-muted-foreground">
+          {copy.compatibilityUnavailable}
+        </p>
+      )}
+      {(upload.unavailable || compatibilityError === 'unavailable') && (
         <p className="text-xs font-normal text-muted-foreground">
           {copy.unavailableForUpload}
         </p>
       )}
-      {upload.pending && (
+      {pending && (
         <p className="text-xs font-normal text-muted-foreground" role="status">
           {copy.phases[upload.phase ?? 'preparing']}
         </p>
       )}
-      {upload.error && (
+      {(upload.error || compatibilityError) && (
         <p className="text-[0.8125rem] text-destructive" role="alert">
-          {copy.errors[upload.error] ?? copy.errors.unavailable}
+          {copy.errors[compatibilityError ?? upload.error ?? ''] ??
+            copy.errors.unavailable}
         </p>
       )}
       {action === 'REMOVE' && (

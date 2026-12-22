@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Media Service API
   version: 1.0.0
-  description: Private administrator image storage. READY assets remain until explicitly deleted; there is no public catalog delivery or attachment API.
+  description: Scoped image management and verified public catalog delivery. Media management metadata remains protected.
 externalDocs:
   description: Media service ownership and lifecycle
   url: ../../docs/03-architecture/media-service.md
@@ -15,7 +15,7 @@ paths:
       summary: Upload one sanitized JPEG or PNG image
       security:
         - mediaOAuth: [media.api]
-      description: The token must include media:upload. Server validates and re-encodes the image before storing it as an authenticated provider asset. A successful response means the provider identity was inspected and metadata is READY.
+      description: The token must include media:upload. Server validates and re-encodes the image before storing it as a public image/upload provider asset. A successful response means the provider identity was inspected and metadata is READY.
       requestBody:
         required: true
         content:
@@ -89,39 +89,6 @@ paths:
         '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '406': { $ref: '#/components/responses/NotAcceptable' }
-  /media/{id}/download-link:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-    post:
-      operationId: createMediaDownloadLink
-      summary: Create a short-lived original image link
-      parameters:
-        - name: variant
-          in: query
-          required: false
-          description: Server-owned private resize profile. Omit to retain original delivery.
-          schema: { type: string, enum: [CATEGORY_THUMBNAIL, CATEGORY_PREVIEW] }
-      security:
-        - mediaOAuth: [media.api]
-      description: The token must include media:read. Omit variant for the compatible original link; named variants are bounded server-owned private transformations. The signed URL is a bearer capability. Do not persist or log it. A successful response is no-store. It expires after the configured TTL and cannot be revoked after issuance.
-      responses:
-        '200':
-          description: Expiring original or bounded private variant download link
-          headers:
-            Cache-Control: { schema: { type: string, const: no-store } }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/DownloadLink' }
-        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
-        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
-        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
-        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
-        '405': { $ref: '#/components/responses/MethodNotAllowed' }
-        '406': { $ref: '#/components/responses/NotAcceptable' }
-        '503': { $ref: '#/components/responses/StorageUnavailable' }
   /media/upload-intents:
     post:
       operationId: createMediaUploadIntents
@@ -202,6 +169,94 @@ paths:
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
         '406': { $ref: '#/components/responses/NotAcceptable' }
         '503': { $ref: '#/components/responses/DirectUploadUnavailable' }
+  /shops/{shopId}/media/upload-intents:
+    servers:
+      - url: /api
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: createShopMediaUploadIntents
+      summary: Create Shop-scoped direct-upload instructions
+      security: [{ mediaOAuth: [media.api] }]
+      description: Requires media.api, ecommerce.api and shop-media:upload. Media verifies current Shop access before signing. Bytes go directly to Cloudinary.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateUploadIntentBatch' }
+      responses:
+        '201': { description: Signed instructions created; no-store. }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/QuotaExceeded' }
+        '503': { $ref: '#/components/responses/DirectUploadUnavailable' }
+  /shops/{shopId}/media/upload-intents/complete:
+    servers:
+      - url: /api
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: completeShopMediaUploadIntents
+      security: [{ mediaOAuth: [media.api] }]
+      description: Requires current Shop access and creator-owned scoped intents; each result is isolated within the Shop.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UploadIntentIds' }
+      responses:
+        '200': { description: Ordered scoped outcomes; no-store. }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/DirectUploadUnavailable' }
+  /shops/{shopId}/media/upload-intents/status:
+    servers:
+      - url: /api
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: getShopMediaUploadIntentStatuses
+      security: [{ mediaOAuth: [media.api] }]
+      description: Requires current Shop access and creator-owned scoped intents.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UploadIntentIds' }
+      responses:
+        '200': { description: Ordered scoped outcomes; no-store. }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/DirectUploadUnavailable' }
+  /shops/{shopId}/media/{id}:
+    servers:
+      - url: /api
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getShopMediaMetadata
+      security: [{ mediaOAuth: [media.api] }]
+      description: Requires current Shop access and shop-media:read. Public image bytes are served directly by the CDN; this protected endpoint returns management metadata.
+      responses:
+        '200': { description: Scoped READY metadata; no-store. }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/StorageUnavailable' }
+    delete:
+      operationId: deleteShopMedia
+      security: [{ mediaOAuth: [media.api] }]
+      description: Requires current Shop access and shop-media:delete. Persists the scoped deletion intent.
+      responses:
+        '202': { description: Scoped deletion accepted. }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/StorageUnavailable' }
   /media/cloudinary/notifications:
     servers:
       - url: /api
@@ -242,7 +297,7 @@ components:
   schemas:
     MediaAsset:
       type: object
-      required: [id, status, mediaType, byteSize, width, height, uploadedBy, createdAt]
+      required: [id, status, mediaType, byteSize, width, height, uploadedBy, createdAt, scope, shopId, image]
       properties:
         id: { type: string, format: uuid }
         status: { type: string, const: READY }
@@ -253,13 +308,18 @@ components:
         uploadedBy: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
         uploadedAt: { type: string, format: date-time }
+        scope: { type: string, enum: [PLATFORM, SHOP] }
+        shopId: { type: [string, 'null'], format: uuid }
+        image: { anyOf: [{ $ref: '#/components/schemas/PublicMediaImage' }, { type: 'null' }] }
       additionalProperties: false
-    DownloadLink:
+    PublicMediaImage:
       type: object
-      required: [url, expiresAt]
+      required: [id, url, thumbnailUrl, previewUrl]
       properties:
-        url: { type: string, format: uri }
-        expiresAt: { type: string, format: date-time }
+        id: { type: string, format: uuid }
+        url: { type: string, format: uri, pattern: '^https://' }
+        thumbnailUrl: { type: string, format: uri, pattern: '^https://' }
+        previewUrl: { type: string, format: uri, pattern: '^https://' }
       additionalProperties: false
     CreateUploadIntentBatch:
       type: object
@@ -330,6 +390,7 @@ components:
         intentId: { type: string, format: uuid }
         status: { type: string, enum: [PENDING, READY, REJECTED, EXPIRED, DELETED, UNAVAILABLE, NOT_FOUND] }
         mediaId: { type: string, format: uuid }
+        image: { anyOf: [{ $ref: '#/components/schemas/PublicMediaImage' }, { type: 'null' }] }
         errorCode: { type: string, enum: [RETRYABLE, INPUT_POLICY_REJECTED, OUTPUT_LIMIT_EXCEEDED, PROVIDER_IDENTITY_MISMATCH, UNSUPPORTED_INPUT] }
       additionalProperties: false
   responses:

@@ -1,8 +1,6 @@
 package com.ecommerce.media.asset.adapter.storage;
 
-import java.time.Instant;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Callable;
@@ -25,16 +23,12 @@ import com.ecommerce.media.asset.application.exception.StorageFailure;
 import com.ecommerce.media.asset.application.exception.StorageFailure.Category;
 import com.ecommerce.media.asset.application.model.CanonicalImage;
 import com.ecommerce.media.asset.application.port.MediaStorage;
-import com.ecommerce.media.asset.application.port.MediaStorage.ImageVariant;
 import com.ecommerce.media.config.MediaProperties;
 
 @Component
 public class CloudinaryStorage implements MediaStorage {
     private final Cloudinary cloudinary;
     private final String folder;
-    private final String cloudName;
-    private final String apiKey;
-    private final String apiSecret;
     private final long timeoutMillis;
     private final ExecutorService providerExecutor = new ThreadPoolExecutor(
             4,
@@ -55,9 +49,6 @@ public class CloudinaryStorage implements MediaStorage {
         MediaProperties.Cloudinary cloudinaryProperties =
                 properties.getStorage().getCloudinary();
         this.folder = cloudinaryProperties.getFolder().replaceAll("^/+|/+$", "");
-        this.cloudName = cloudinaryProperties.getCloudName();
-        this.apiKey = cloudinaryProperties.getApiKey();
-        this.apiSecret = cloudinaryProperties.getApiSecret();
         timeoutMillis = properties.getProviderTimeout().toMillis();
         this.cloudinary.config.timeout = Math.toIntExact(Math.max(1, (timeoutMillis + 999) / 1000));
     }
@@ -89,13 +80,17 @@ public class CloudinaryStorage implements MediaStorage {
     }
 
     @Override
-    public StoredAsset inspect(String publicId) {
+    public StoredAsset inspect(String publicId, String expectedResourceType, String expectedDeliveryType) {
+        requireExpectedImageIdentity(expectedResourceType, expectedDeliveryType);
         try {
             Map<?, ?> response = providerCall(
                     Category.PROVIDER_INSPECTION_FAILED,
                     () -> cloudinary
                             .api()
-                            .resource(publicId, ObjectUtils.asMap("resource_type", "image", "type", "authenticated")));
+                            .resource(
+                                    publicId,
+                                    ObjectUtils.asMap(
+                                            "resource_type", expectedResourceType, "type", expectedDeliveryType)));
             return new StoredAsset(
                     String.valueOf(response.get("asset_id")),
                     String.valueOf(response.get("public_id")),
@@ -108,7 +103,8 @@ public class CloudinaryStorage implements MediaStorage {
     }
 
     @Override
-    public StoredAsset upload(String publicId, CanonicalImage image) {
+    public StoredAsset upload(String publicId, CanonicalImage image, String expectedDeliveryType) {
+        requireExpectedImageIdentity("image", expectedDeliveryType);
         try {
             Map<?, ?> response = providerCall(
                     Category.UPLOAD_OUTCOME_UNKNOWN,
@@ -122,7 +118,7 @@ public class CloudinaryStorage implements MediaStorage {
                                             "resource_type",
                                             "image",
                                             "type",
-                                            "authenticated",
+                                            expectedDeliveryType,
                                             "overwrite",
                                             false,
                                             "unique_filename",
@@ -134,16 +130,16 @@ public class CloudinaryStorage implements MediaStorage {
             String returnedId = String.valueOf(response.get("public_id"));
             String assetId = String.valueOf(response.get("asset_id"));
             String resourceType = String.valueOf(response.get("resource_type"));
-            String deliveryType = String.valueOf(response.get("type"));
+            String returnedDeliveryType = String.valueOf(response.get("type"));
             String format = String.valueOf(response.get("format"));
             if (!publicId.equals(returnedId)
                     || assetId.equals("null")
                     || !resourceType.equals("image")
-                    || !deliveryType.equals("authenticated")
+                    || !returnedDeliveryType.equals(expectedDeliveryType)
                     || !format.equals(image.format())) {
                 throw new StorageFailure(Category.PROVIDER_IDENTITY_MISMATCH);
             }
-            return new StoredAsset(assetId, returnedId, resourceType, deliveryType, format);
+            return new StoredAsset(assetId, returnedId, resourceType, returnedDeliveryType, format);
         } catch (StorageFailure exception) {
             throw exception;
         } catch (Exception exception) {
@@ -152,56 +148,8 @@ public class CloudinaryStorage implements MediaStorage {
     }
 
     @Override
-    public String downloadLink(String publicId, String format, Instant expiresAt) {
-        try {
-            long expiry = expiresAt.getEpochSecond();
-            return cloudinary.privateDownload(
-                    publicId,
-                    format,
-                    Map.<String, Object>of(
-                            "resource_type", "image", "type", "authenticated", "expires_at", expiry, "secure", true));
-        } catch (Exception exception) {
-            throw new StorageFailure(Category.DOWNLOAD_LINK_GENERATION_FAILED);
-        }
-    }
-
-    @Override
-    public String variantDownloadLink(String publicId, String format, Instant expiresAt, ImageVariant variant) {
-        try {
-            long now = Instant.now().getEpochSecond();
-            Map<String, String> signed = new TreeMap<>();
-            signed.put("expires_at", Long.toString(expiresAt.getEpochSecond()));
-            signed.put("format", format);
-            signed.put("public_id", publicId);
-            signed.put("timestamp", Long.toString(now));
-            signed.put("transformation", variant.transformation());
-            signed.put("type", "authenticated");
-            String canonical = String.join(
-                    "&",
-                    signed.entrySet().stream()
-                            .map(entry -> entry.getKey() + "=" + entry.getValue())
-                            .toList());
-            String signature = java.util.HexFormat.of()
-                    .formatHex(java.security.MessageDigest.getInstance("SHA-1")
-                            .digest((canonical + apiSecret).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-            signed.put("api_key", apiKey);
-            signed.put("signature", signature);
-            String query = signed.entrySet().stream()
-                    .map(entry -> encode(entry.getKey()) + "=" + encode(entry.getValue()))
-                    .collect(java.util.stream.Collectors.joining("&"));
-            return "https://api.cloudinary.com/v1_1/" + encode(cloudName) + "/image/download?" + query;
-        } catch (java.security.NoSuchAlgorithmException exception) {
-            throw new StorageFailure(Category.DOWNLOAD_LINK_GENERATION_FAILED);
-        }
-    }
-
-    private static String encode(String value) {
-        return java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8)
-                .replace("+", "%20");
-    }
-
-    @Override
-    public DeleteResult delete(String publicId) {
+    public DeleteResult delete(String publicId, String resourceType, String deliveryType) {
+        requireExpectedImageIdentity(resourceType, deliveryType);
         try {
             Map<?, ?> response = providerCall(
                     Category.DELETE_OUTCOME_UNKNOWN,
@@ -210,7 +158,7 @@ public class CloudinaryStorage implements MediaStorage {
                             .destroy(
                                     publicId,
                                     ObjectUtils.asMap(
-                                            "resource_type", "image", "type", "authenticated", "invalidate", true)));
+                                            "resource_type", resourceType, "type", deliveryType, "invalidate", true)));
             Object result = response.get("result");
             if ("ok".equals(result) || "deleted".equals(result)) {
                 return DeleteResult.DELETED;
@@ -228,6 +176,13 @@ public class CloudinaryStorage implements MediaStorage {
 
     private static boolean blank(String value) {
         return value == null || value.isBlank();
+    }
+
+    private void requireExpectedImageIdentity(String resourceType, String deliveryType) {
+        if (!"image".equals(resourceType)
+                || !java.util.Set.of("upload", "authenticated").contains(deliveryType)) {
+            throw new StorageFailure(Category.PROVIDER_IDENTITY_MISMATCH);
+        }
     }
 
     private <T> T providerCall(Category category, Callable<T> action) {

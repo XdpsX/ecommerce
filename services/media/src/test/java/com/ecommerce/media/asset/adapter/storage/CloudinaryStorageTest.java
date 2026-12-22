@@ -7,7 +7,6 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -48,7 +47,7 @@ class CloudinaryStorageTest {
                 String response;
                 if (requestPath.contains("/image/upload")) {
                     response = "{\"asset_id\":\"asset-123\",\"public_id\":\"" + uploadPublicId + "\","
-                            + "\"resource_type\":\"image\",\"type\":\"authenticated\",\"format\":\"png\"}";
+                            + "\"resource_type\":\"image\",\"type\":\"upload\",\"format\":\"png\"}";
                 } else if (requestPath.contains("/resources/")) {
                     response = "{\"asset_id\":\"asset-123\",\"public_id\":\"media/item-1\","
                             + "\"resource_type\":\"image\",\"type\":\"authenticated\",\"format\":\"png\"}";
@@ -91,25 +90,25 @@ class CloudinaryStorageTest {
     }
 
     @Test
-    void sdkUploadsAuthenticatedImageAtExactKeyWithoutOverwrite() {
+    void sdkUploadsPublicImageAtExactKeyWithoutOverwrite() {
         String key = storage.allocateObjectKey(java.util.UUID.fromString("7eac9be4-d532-40bf-b92e-6f864eebafc2"));
         uploadPublicId = key;
 
         MediaStorage.StoredAsset asset =
-                storage.upload(key, new CanonicalImage(new byte[] {1, 2, 3}, "image/png", "png", 1, 1));
+                storage.upload(key, new CanonicalImage(new byte[] {1, 2, 3}, "image/png", "png", 1, 1), "upload");
 
         assertThat(key).isEqualTo("media/7eac9be4-d532-40bf-b92e-6f864eebafc2");
         assertThat(requestPath).startsWith("/v1_1/test-cloud/image/upload");
         assertThat(requestBody)
                 .contains("name=\"public_id\"", key)
-                .contains("name=\"type\"", "authenticated")
+                .contains("name=\"type\"", "upload")
                 .contains("name=\"overwrite\"", "false", "name=\"api_key\"", "test-key");
-        assertThat(asset).isEqualTo(new MediaStorage.StoredAsset("asset-123", key, "image", "authenticated", "png"));
+        assertThat(asset).isEqualTo(new MediaStorage.StoredAsset("asset-123", key, "image", "upload", "png"));
     }
 
     @Test
     void sdkInspectsAndDeletesOnlyAuthenticatedImageWithProviderIdentity() {
-        MediaStorage.StoredAsset inspected = storage.inspect("media/item-1");
+        MediaStorage.StoredAsset inspected = storage.inspect("media/item-1", "image", "authenticated");
         assertThat(requestPath).contains("/v1_1/test-cloud/resources/image/authenticated/media/item-1");
         assertThat(authorization).startsWith("Basic ");
         assertThat(inspected.assetId()).isEqualTo("asset-123");
@@ -118,7 +117,7 @@ class CloudinaryStorageTest {
         assertThat(inspected.deliveryType()).isEqualTo("authenticated");
         assertThat(inspected.format()).isEqualTo("png");
 
-        DeleteResult deleted = storage.delete("media/item-1");
+        DeleteResult deleted = storage.delete("media/item-1", "image", "authenticated");
         assertThat(requestPath).startsWith("/v1_1/test-cloud/image/destroy");
         assertThat(requestBody)
                 .contains("name=\"public_id\"", "media/item-1", "name=\"type\"", "authenticated")
@@ -126,7 +125,7 @@ class CloudinaryStorageTest {
         assertThat(deleted).isEqualTo(DeleteResult.DELETED);
 
         deleteResult = "not found";
-        assertThat(storage.delete("media/item-1")).isEqualTo(DeleteResult.NOT_FOUND);
+        assertThat(storage.delete("media/item-1", "image", "authenticated")).isEqualTo(DeleteResult.NOT_FOUND);
     }
 
     @Test
@@ -134,52 +133,21 @@ class CloudinaryStorageTest {
         assertThat(properties.getDirectUpload().getProviderCallsPerHour()).isEqualTo(1);
         assertThat(properties.getDirectUpload().isEnabled()).isFalse();
 
-        assertThat(storage.inspect("media/item-1").assetId()).isEqualTo("asset-123");
-        assertThat(storage.delete("media/item-1")).isEqualTo(DeleteResult.DELETED);
-        assertThat(storage.delete("media/item-1")).isEqualTo(DeleteResult.DELETED);
+        assertThat(storage.inspect("media/item-1", "image", "authenticated").assetId())
+                .isEqualTo("asset-123");
+        assertThat(storage.delete("media/item-1", "image", "authenticated")).isEqualTo(DeleteResult.DELETED);
+        assertThat(storage.delete("media/item-1", "image", "authenticated")).isEqualTo(DeleteResult.DELETED);
     }
 
     @Test
     void rejectsUnexpectedProviderIdentityWithoutLeakingProviderDetails() {
         uploadPublicId = "media/other";
 
-        assertThatThrownBy(() ->
-                        storage.upload("media/item-1", new CanonicalImage(new byte[] {1}, "image/png", "png", 1, 1)))
+        assertThatThrownBy(() -> storage.upload(
+                        "media/item-1", new CanonicalImage(new byte[] {1}, "image/png", "png", 1, 1), "upload"))
                 .isInstanceOf(StorageFailure.class)
                 .hasMessage("PROVIDER_IDENTITY_MISMATCH")
                 .hasMessageNotContaining("test-secret");
-    }
-
-    @Test
-    void signedDownloadUsesAuthenticatedTypeAndRequestedExpiry() {
-        long expiry = Instant.now().plusSeconds(60).getEpochSecond();
-
-        String link = storage.downloadLink("media/item-1", "png", Instant.ofEpochSecond(expiry));
-
-        assertThat(link)
-                .contains("/image/download?")
-                .contains("type=authenticated")
-                .contains("public_id=media%2Fitem-1")
-                .contains("expires_at=" + expiry);
-        assertThat(link).doesNotContain("test-secret");
-    }
-
-    @Test
-    void privateVariantUsesOnlyNamedSignedTransformationAndExpiry() {
-        long expiry = Instant.now().plusSeconds(60).getEpochSecond();
-
-        String link = storage.variantDownloadLink(
-                "media/item-1", "png", Instant.ofEpochSecond(expiry), MediaStorage.ImageVariant.CATEGORY_THUMBNAIL);
-
-        assertThat(link)
-                .startsWith("https://api.cloudinary.com/v1_1/test-cloud/image/download?")
-                .contains("type=authenticated")
-                .contains("public_id=media%2Fitem-1")
-                .contains("transformation=c_limit%2Ch_96%2Cw_96")
-                .contains("expires_at=" + expiry)
-                .contains("api_key=test-key")
-                .contains("signature=");
-        assertThat(link).doesNotContain("test-secret", "c_limit,h_480,w_480");
     }
 
     @Test
@@ -205,7 +173,7 @@ class CloudinaryStorageTest {
                     .isEqualTo(1);
 
             long started = System.nanoTime();
-            assertThatThrownBy(() -> shortTimeout.inspect("media/item-1"))
+            assertThatThrownBy(() -> shortTimeout.inspect("media/item-1", "image", "authenticated"))
                     .isInstanceOf(StorageFailure.class)
                     .hasMessage("PROVIDER_INSPECTION_FAILED")
                     .hasMessageNotContaining("test-secret")

@@ -3,10 +3,16 @@ package com.ecommerce.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 
-import org.flywaydb.core.Flyway;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.OptimisticLockException;
+
+import org.jooq.DSLContext;
+import org.jooq.impl.DSL;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,9 +26,13 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-import com.ecommerce.api.category.application.exception.CategoryException;
+import com.ecommerce.api.category.adapter.persistence.CategoryEntity;
 import com.ecommerce.api.category.application.model.CategoryView;
 import com.ecommerce.api.category.application.service.CategoryService;
+import com.ecommerce.api.generated.jooq.tables.Categories;
+import com.ecommerce.api.shared.error.BusinessException;
+import com.ecommerce.api.shared.model.Status;
+import com.ecommerce.api.shared.model.Visibility;
 
 @SpringBootTest
 @Testcontainers
@@ -34,7 +44,10 @@ class PersistenceFoundationIT {
     JdbcTemplate jdbc;
 
     @Autowired
-    Flyway flyway;
+    DSLContext dsl;
+
+    @Autowired
+    EntityManager entityManager;
 
     @Autowired
     PlatformTransactionManager transactionManager;
@@ -51,65 +64,28 @@ class PersistenceFoundationIT {
 
     @AfterEach
     void removeFixture() {
-        jdbc.execute("DROP TABLE IF EXISTS ecommerce_it_transaction_fixture");
         jdbc.execute("TRUNCATE TABLE categories CASCADE");
         jdbc.update("UPDATE category_structure_state SET revision = 0 WHERE singleton_id = 1");
-    }
-
-    @Test
-    void appliesVersionOneAndUsesTheConfiguredTransactionManager() {
-        var migration = java.util.Arrays.stream(flyway.info().applied())
-                .filter(applied -> "1".equals(applied.getVersion().getVersion()))
-                .findFirst()
-                .orElseThrow();
-
-        assertThat(migration.getDescription()).isEqualTo("ecommerce foundation");
-        assertThat(migration.getChecksum()).isNotNull();
-        assertThat(jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '1' AND success = true",
-                        Integer.class))
-                .isEqualTo(1);
-        assertThat(jdbc.queryForObject(
-                        "SELECT checksum FROM flyway_schema_history WHERE version = '1' AND success = true",
-                        Integer.class))
-                .isEqualTo(migration.getChecksum());
-        assertThat(flyway.migrate().migrationsExecuted).isZero();
-
-        jdbc.execute("CREATE TABLE ecommerce_it_transaction_fixture (id INTEGER PRIMARY KEY, value TEXT NOT NULL)");
-        jdbc.update("INSERT INTO ecommerce_it_transaction_fixture (id, value) VALUES (1, 'seed')");
-
-        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
-        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
-                    jdbc.update("UPDATE ecommerce_it_transaction_fixture SET value = 'changed' WHERE id = 1");
-                    jdbc.update("INSERT INTO ecommerce_it_transaction_fixture (id, value) VALUES (2, 'rolled back')");
-                    assertThat(fixtureValue(1)).isEqualTo("changed");
-                    assertThat(fixtureCount(2)).isEqualTo(1);
-                    throw new DeliberateRollback();
-                }))
-                .isInstanceOf(DeliberateRollback.class);
-
-        assertThat(fixtureValue(1)).isEqualTo("seed");
-        assertThat(fixtureCount(2)).isZero();
-
-        transaction.executeWithoutResult(
-                status -> jdbc.update("UPDATE ecommerce_it_transaction_fixture SET value = 'committed' WHERE id = 1"));
-        assertThat(fixtureValue(1)).isEqualTo("committed");
     }
 
     @Test
     void migratesCategoryTablesAndAppliesOptimisticStructureRevision() {
         var actor = java.util.UUID.randomUUID();
         var first = categoryService.create(
-                new CategoryService.Create("Đồ uống", null, null, null, null, null, null), actor);
-        var second =
-                categoryService.create(new CategoryService.Create("Đồ ăn", null, null, null, null, null, null), actor);
+                new com.ecommerce.api.category.application.model.CategoryCreateRequest(
+                        "Đồ uống", null, null, null, null, null, null),
+                actor);
+        var second = categoryService.create(
+                new com.ecommerce.api.category.application.model.CategoryCreateRequest(
+                        "Đồ ăn", null, null, null, null, null, null),
+                actor);
         assertThat(first.slug()).isEqualTo("do-uong");
         assertThat(first.status()).isEqualTo("INACTIVE");
         assertThat(first.visibility()).isEqualTo("PRIVATE");
         assertThat(second.structureRevision()).isEqualTo(first.structureRevision() + 1);
 
         var reordered = categoryService.reorder(
-                new CategoryService.Reorder(
+                new com.ecommerce.api.category.application.model.CategoryReorderRequest(
                         null, java.util.List.of(second.id(), first.id()), second.structureRevision()),
                 actor);
         assertThat(reordered.structureRevision()).isEqualTo(second.structureRevision() + 1);
@@ -117,17 +93,168 @@ class PersistenceFoundationIT {
     }
 
     @Test
+    void jpaFlushMakesPendingCategoryVisibleToJooq() {
+        var id = java.util.UUID.randomUUID();
+        var actor = java.util.UUID.randomUUID();
+        var now = Instant.now();
+        var categories = Categories.CATEGORIES;
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            var entity = CategoryEntity.create(
+                    id, null, "Pending", "pending-jooq-flush", null, null, "INACTIVE", "PRIVATE", 0, now, actor);
+            entityManager.persist(entity);
+
+            assertThat(entityManager.contains(entity)).isTrue();
+            assertThat(dsl.fetchExists(DSL.selectOne().from(categories).where(categories.ID.eq(id))))
+                    .isFalse();
+
+            entityManager.flush();
+
+            var row = dsl.select(categories.NAME, categories.VERSION)
+                    .from(categories)
+                    .where(categories.ID.eq(id))
+                    .fetchOne();
+            assertThat(row).isNotNull();
+            assertThat(row.get(categories.NAME)).isEqualTo("Pending");
+            assertThat(row.get(categories.VERSION)).isZero();
+            assertThat(entity.version()).isZero();
+        });
+    }
+
+    @Test
+    void jooqMutationRollsBackWithJpaTransaction() {
+        var id = java.util.UUID.randomUUID();
+        var actor = java.util.UUID.randomUUID();
+        var categories = Categories.CATEGORIES;
+        var existing = categoryService.create(
+                new com.ecommerce.api.category.application.model.CategoryCreateRequest(
+                        "Rollback Before", null, null, null, null, null, null),
+                actor);
+
+        assertThatThrownBy(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                    entityManager.persist(category(id, "Rollback JPA", "rollback-jpa", actor));
+                    entityManager.flush();
+                    assertThat(dsl.update(categories)
+                                    .set(categories.NAME, "Rollback jOOQ")
+                                    .where(categories
+                                            .ID
+                                            .eq(existing.id())
+                                            .and(categories.VERSION.eq(existing.version())))
+                                    .execute())
+                            .isEqualTo(1);
+                    throw new DeliberateRollback();
+                }))
+                .isInstanceOf(DeliberateRollback.class);
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM categories WHERE id = ?", Integer.class, id))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT name FROM categories WHERE id = ?", String.class, existing.id()))
+                .isEqualTo("Rollback Before");
+        assertThat(jdbc.queryForObject("SELECT version FROM categories WHERE id = ?", Long.class, existing.id()))
+                .isEqualTo(existing.version());
+    }
+
+    @Test
+    void jooqMutationCommitsWithJpaTransaction() {
+        var id = java.util.UUID.randomUUID();
+        var actor = java.util.UUID.randomUUID();
+        var categories = Categories.CATEGORIES;
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            entityManager.persist(category(id, "Commit JPA", "commit-jpa", actor));
+            entityManager.flush();
+            dsl.update(categories)
+                    .set(categories.NAME, "Commit jOOQ")
+                    .where(categories.ID.eq(id))
+                    .execute();
+        });
+
+        assertThat(jdbc.queryForObject("SELECT name FROM categories WHERE id = ?", String.class, id))
+                .isEqualTo("Commit jOOQ");
+    }
+
+    @Test
+    void refreshAfterJooqVersionedMutationPreventsStaleJpaWrite() {
+        var actor = java.util.UUID.randomUUID();
+        var created = categoryService.create(
+                new com.ecommerce.api.category.application.model.CategoryCreateRequest(
+                        "Versioned Category", null, null, null, null, null, null),
+                actor);
+        var categories = Categories.CATEGORIES;
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            var managed = entityManager.find(CategoryEntity.class, created.id());
+            assertThat(dsl.update(categories)
+                            .set(categories.NAME, "SQL Refreshed")
+                            .set(categories.VERSION, categories.VERSION.add(1L))
+                            .where(categories.ID.eq(created.id()).and(categories.VERSION.eq(managed.version())))
+                            .execute())
+                    .isEqualTo(1);
+
+            entityManager.refresh(managed);
+
+            assertThat(managed.name()).isEqualTo("SQL Refreshed");
+            assertThat(managed.version()).isEqualTo(created.version() + 1);
+        });
+
+        var stale = new TransactionTemplate(transactionManager)
+                .execute(status -> entityManager.find(CategoryEntity.class, created.id()));
+        Integer staleSqlUpdates = new TransactionTemplate(transactionManager)
+                .execute(status -> dsl.update(categories)
+                        .set(categories.NAME, "Stale SQL")
+                        .set(categories.VERSION, categories.VERSION.add(1L))
+                        .where(categories.ID.eq(created.id()).and(categories.VERSION.eq(created.version())))
+                        .execute());
+        assertThat(staleSqlUpdates).isZero();
+        assertThat(jdbc.queryForObject("SELECT name FROM categories WHERE id = ?", String.class, created.id()))
+                .isEqualTo("SQL Refreshed");
+        assertThat(jdbc.queryForObject("SELECT version FROM categories WHERE id = ?", Long.class, created.id()))
+                .isEqualTo(stale.version());
+        stale.update(
+                "Stale JPA Write",
+                stale.slug(),
+                stale.description(),
+                stale.imageAssetId(),
+                stale.status(),
+                stale.visibility(),
+                Instant.now(),
+                actor);
+        Integer winningSqlUpdates = new TransactionTemplate(transactionManager)
+                .execute(status -> dsl.update(categories)
+                        .set(categories.NAME, "SQL Wins")
+                        .set(categories.VERSION, categories.VERSION.add(1L))
+                        .where(categories.ID.eq(created.id()).and(categories.VERSION.eq(stale.version())))
+                        .execute());
+        assertThat(winningSqlUpdates).isEqualTo(1);
+
+        assertThatThrownBy(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                    entityManager.merge(stale);
+                    entityManager.flush();
+                }))
+                .isInstanceOfAny(
+                        OptimisticLockException.class,
+                        org.springframework.orm.ObjectOptimisticLockingFailureException.class);
+
+        assertThat(jdbc.queryForObject("SELECT name FROM categories WHERE id = ?", String.class, created.id()))
+                .isEqualTo("SQL Wins");
+    }
+
+    @Test
     void preservesCategoryVersionsAndEnforcesHierarchyCommands() {
         var actor = java.util.UUID.randomUUID();
         var otherActor = java.util.UUID.randomUUID();
         var root = categoryService.create(
-                new CategoryService.Create(
-                        "Đồ uống", null, "  ", java.util.UUID.randomUUID(), null, "ACTIVE", "PUBLIC"),
+                new com.ecommerce.api.category.application.model.CategoryCreateRequest(
+                        "Đồ uống", null, "  ", null, null, Status.ACTIVE, Visibility.PUBLIC),
                 actor);
         var destination = categoryService.create(
-                new CategoryService.Create("Thực phẩm", null, null, null, null, "ACTIVE", "PUBLIC"), actor);
+                new com.ecommerce.api.category.application.model.CategoryCreateRequest(
+                        "Thực phẩm", null, null, null, null, Status.ACTIVE, Visibility.PUBLIC),
+                actor);
         var child = categoryService.create(
-                new CategoryService.Create("Cà phê", null, null, null, root.id(), "ACTIVE", "PUBLIC"), actor);
+                new com.ecommerce.api.category.application.model.CategoryCreateRequest(
+                        "Cà phê", null, null, null, root.id(), Status.ACTIVE, Visibility.PUBLIC),
+                actor);
 
         var snapshot = categoryService.snapshot();
         var childNode = snapshot.categories().stream()
@@ -139,23 +266,32 @@ class PersistenceFoundationIT {
 
         assertThatThrownBy(() -> categoryService.move(
                         root.id(),
-                        new CategoryService.Move(child.id(), root.version(), snapshot.structureRevision()),
+                        new com.ecommerce.api.category.application.model.CategoryMoveRequest(
+                                child.id(), root.version(), snapshot.structureRevision()),
                         otherActor))
                 .isInstanceOfSatisfying(
-                        CategoryException.class,
+                        BusinessException.class,
                         exception -> assertThat(exception.code()).isEqualTo("INVALID_CATEGORY_HIERARCHY"));
 
         var unchanged = categoryService.update(
                 root.id(),
-                new CategoryService.Update(
-                        root.name(), root.slug(), null, "KEEP", null, root.status(), root.visibility(), root.version()),
+                new com.ecommerce.api.category.application.model.CategoryUpdateRequest(
+                        root.name(),
+                        root.slug(),
+                        null,
+                        com.ecommerce.api.category.application.model.CategoryImageAction.KEEP,
+                        null,
+                        Status.valueOf(root.status()),
+                        Visibility.valueOf(root.visibility()),
+                        root.version()),
                 actor);
         assertThat(unchanged.version()).isEqualTo(root.version());
         assertThat(unchanged.updatedAt()).isEqualTo(root.updatedAt());
 
         var moved = categoryService.move(
                 child.id(),
-                new CategoryService.Move(destination.id(), child.version(), snapshot.structureRevision()),
+                new com.ecommerce.api.category.application.model.CategoryMoveRequest(
+                        destination.id(), child.version(), snapshot.structureRevision()),
                 otherActor);
         assertThat(moved.category().parentId()).isEqualTo(destination.id());
         assertThat(moved.category().updatedBy()).isEqualTo(otherActor);
@@ -163,15 +299,19 @@ class PersistenceFoundationIT {
 
         assertThatThrownBy(() -> categoryService.move(
                         root.id(),
-                        new CategoryService.Move(
+                        new com.ecommerce.api.category.application.model.CategoryMoveRequest(
                                 java.util.UUID.randomUUID(), root.version(), moved.structureRevision()),
                         actor))
-                .isInstanceOf(com.ecommerce.api.category.application.exception.CategoryException.class)
+                .isInstanceOf(com.ecommerce.api.shared.error.BusinessException.class)
                 .hasMessageContaining("not found");
 
-        categoryService.delete(child.id(), moved.category().version(), moved.structureRevision(), otherActor);
+        categoryService.delete(
+                child.id(),
+                new com.ecommerce.api.category.application.model.CategoryDeleteRequest(
+                        moved.category().version(), moved.structureRevision()),
+                otherActor);
         assertThatThrownBy(() -> categoryService.get(child.id()))
-                .isInstanceOf(com.ecommerce.api.category.application.exception.CategoryException.class);
+                .isInstanceOf(com.ecommerce.api.shared.error.BusinessException.class);
     }
 
     @Test
@@ -183,12 +323,16 @@ class PersistenceFoundationIT {
             var first = pool.submit(() -> {
                 start.await();
                 return categoryService.create(
-                        new CategoryService.Create("First", null, null, null, null, null, null), actor);
+                        new com.ecommerce.api.category.application.model.CategoryCreateRequest(
+                                "First", null, null, null, null, null, null),
+                        actor);
             });
             var second = pool.submit(() -> {
                 start.await();
                 return categoryService.create(
-                        new CategoryService.Create("Second", null, null, null, null, null, null), actor);
+                        new com.ecommerce.api.category.application.model.CategoryCreateRequest(
+                                "Second", null, null, null, null, null, null),
+                        actor);
             });
             start.countDown();
             var results = java.util.List.of(first.get(), second.get());
@@ -201,13 +345,8 @@ class PersistenceFoundationIT {
         }
     }
 
-    private String fixtureValue(int id) {
-        return jdbc.queryForObject("SELECT value FROM ecommerce_it_transaction_fixture WHERE id = ?", String.class, id);
-    }
-
-    private int fixtureCount(int id) {
-        return jdbc.queryForObject(
-                "SELECT COUNT(*) FROM ecommerce_it_transaction_fixture WHERE id = ?", Integer.class, id);
+    private CategoryEntity category(UUID id, String name, String slug, UUID actor) {
+        return CategoryEntity.create(id, null, name, slug, null, null, "INACTIVE", "PRIVATE", 0, Instant.now(), actor);
     }
 
     private static final class DeliberateRollback extends RuntimeException {}

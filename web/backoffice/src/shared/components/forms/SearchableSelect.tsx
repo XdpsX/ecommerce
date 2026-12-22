@@ -104,7 +104,7 @@ export function SearchableSelect({
           className="z-10 max-h-[min(20rem,var(--available-height))] w-[var(--anchor-width)]"
         >
           <Combobox.Popup
-            className="flex max-h-[min(20rem,var(--available-height))] flex-col overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-[0_0.75rem_2rem_rgb(24_34_31_/_16%)]"
+            className="flex max-h-[min(20rem,var(--available-height))] flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-[var(--shadow-overlay)]"
             initialFocus={inputRef}
           >
             <div className="mx-3 mt-2.5 mb-1.5 flex min-h-[2.875rem] min-w-0 shrink-0 items-center gap-2 rounded-md border border-input bg-background px-3 transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:shadow-[inset_0_0_0_1px_var(--ring)] [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground">

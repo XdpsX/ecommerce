@@ -15,6 +15,7 @@ paths:
     get:
       operationId: listAdministrators
       summary: List administrators
+      description: Requires identity.admin scope and administrator:read permission.
       parameters:
         - name: page
           in: query
@@ -31,14 +32,7 @@ paths:
           description: Administrator page
           content:
             application/json:
-              schema:
-                type: object
-                required: [items, page, size, total]
-                properties:
-                  items: { type: array, items: { $ref: '#/components/schemas/Administrator' } }
-                  page: { type: integer }
-                  size: { type: integer }
-                  total: { type: integer, format: int64 }
+              schema: { $ref: '#/components/schemas/AdministratorPage' }
         '401':
           $ref: 'common/problem.yaml#/components/responses/Unauthorized'
           description: Invalid or missing bearer token
@@ -82,6 +76,7 @@ paths:
   /administrators/{id}:
     get:
       operationId: getAdministrator
+      description: Requires identity.admin scope and administrator:read permission. roleCodes is complete on detail responses.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -93,7 +88,7 @@ paths:
           description: Administrator detail
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Administrator' }
+              schema: { $ref: '#/components/schemas/AdministratorDetail' }
         '401':
           $ref: 'common/problem.yaml#/components/responses/Unauthorized'
           description: Invalid or missing bearer token
@@ -193,6 +188,23 @@ paths:
           description: Missing entitlement:read permission
 components:
   schemas:
+    AdministratorPage:
+      type: object
+      required: [items, page, size, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Administrator' } }
+        page: { type: integer }
+        size: { type: integer }
+        total: { type: integer, format: int64 }
+    AdministratorDetail:
+      type: object
+      required: [id, username, displayName, enabled, roleCodes]
+      properties:
+        id: { type: string, format: uuid }
+        username: { type: string, maxLength: 190 }
+        displayName: { type: string, minLength: 1, maxLength: 100 }
+        enabled: { type: boolean }
+        roleCodes: { type: array, items: { type: string } }
     Administrator:
       type: object
       required: [id, username, displayName, enabled]

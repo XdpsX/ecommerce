@@ -5,10 +5,16 @@
     "skipContent": "Bỏ qua đến nội dung",
     "brandLabel": "Trang chủ Commerce Backoffice",
     "brandArea": "Quản trị",
-    "footerDescription": "Không gian quản trị"
+    "footerDescription": "Không gian quản trị",
+    "functionSearchUnavailable": "Tìm chức năng (sắp ra mắt)",
+    "theme": {
+      "useDark": "Dùng giao diện tối",
+      "useLight": "Dùng giao diện sáng"
+    }
   },
   "navigation": {
     "label": "Điều hướng chính",
+    "breadcrumbs": "Đường dẫn",
     "dashboard": "Dashboard",
     "catalog": "Danh mục hàng hóa",
     "categories": "Danh mục",

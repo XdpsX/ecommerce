@@ -23,7 +23,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 /** Stores the current authorized-client generation separately from stale WebSession snapshots. */
-public final class SessionAuthorizedClientRepository implements ServerOAuth2AuthorizedClientRepository {
+public final class SessionAuthorizedClientRepository {
     static final String REFRESH_OWNER_ATTRIBUTE = SessionAuthorizedClientRepository.class.getName() + ".owner";
     static final String REFRESH_GENERATION_ATTRIBUTE =
             SessionAuthorizedClientRepository.class.getName() + ".generation";
@@ -124,9 +124,7 @@ public final class SessionAuthorizedClientRepository implements ServerOAuth2Auth
         this.objectMapper = objectMapper;
     }
 
-    @Override
-    @SuppressWarnings("unchecked")
-    public <T extends OAuth2AuthorizedClient> Mono<T> loadAuthorizedClient(
+    public Mono<OAuth2AuthorizedClient> loadAuthorizedClient(
             String clientRegistrationId, Authentication principal, ServerWebExchange exchange) {
         if (!"identity".equals(clientRegistrationId))
             return webSessionRepository.loadAuthorizedClient(clientRegistrationId, principal, exchange);
@@ -136,11 +134,9 @@ public final class SessionAuthorizedClientRepository implements ServerOAuth2Auth
                         .switchIfEmpty(webSessionRepository
                                 .<OAuth2AuthorizedClient>loadAuthorizedClient(clientRegistrationId, principal, exchange)
                                 .flatMap(client ->
-                                        cacheLegacy(session.getId(), client).thenReturn(client)))
-                        .cast((Class<T>) OAuth2AuthorizedClient.class));
+                                        cacheLegacy(session.getId(), client).thenReturn(client))));
     }
 
-    @Override
     public Mono<Void> saveAuthorizedClient(
             OAuth2AuthorizedClient authorizedClient, Authentication principal, ServerWebExchange exchange) {
         if (!"identity".equals(authorizedClient.getClientRegistration().getRegistrationId()))
@@ -183,7 +179,6 @@ public final class SessionAuthorizedClientRepository implements ServerOAuth2Auth
         });
     }
 
-    @Override
     public Mono<Void> removeAuthorizedClient(
             String clientRegistrationId, Authentication principal, ServerWebExchange exchange) {
         if (!"identity".equals(clientRegistrationId))

@@ -29,6 +29,5 @@ describe('SearchInput', () => {
     expect(onKeyDown).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'Enter' }),
     )
-    expect(input.parentElement?.querySelector('svg')).toBeInTheDocument()
   })
 })

@@ -273,7 +273,13 @@ class AuthorizationCodeFlowIT {
                         "category:delete",
                         "variant-option:read",
                         "variant-option:write")
-                .doesNotContain("media:read", "media:upload", "media:delete");
+                .doesNotContain(
+                        "media:read",
+                        "media:upload",
+                        "media:delete",
+                        "shop-media:read",
+                        "shop-media:upload",
+                        "shop-media:delete");
         assertThat(accessClaims.getStringClaim("scope")).isEqualTo("ecommerce.api identity.admin openid profile");
 
         SignedJWT idToken = SignedJWT.parse(tokenBody.getString("id_token"));
@@ -363,6 +369,48 @@ class AuthorizationCodeFlowIT {
         HttpResponse<String> englishOverride = get(baseUrl + "/login");
         assertThat(englishOverride.body()).contains("lang=\"en\"", "Sign in to Commerce");
         assertThat(get(baseUrl + "/login-assets/identity.css").statusCode()).isEqualTo(200);
+        assertThat(get(baseUrl + "/login-assets/preferences.js").statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void consumesAllowlistedThemeHintsAndLetsLanguageChoiceKeepThePendingAuthorization() throws Exception {
+        HttpResponse<String> authorization =
+                get(authorizationRequestUrl("theme-dark", "openid") + "&ui_locales=vi&ui_theme=dark");
+        assertThat(authorization.statusCode()).isEqualTo(302);
+
+        HttpResponse<String> dark = get(baseUrl + "/login");
+        assertThat(dark.body()).contains("data-theme=\"dark\"", "data-incoming-theme=\"dark\"", "lang=\"vi\"");
+        assertThat(dark.body()).contains("autocomplete=\"username\"", "autocomplete=\"current-password\"");
+        HttpResponse<String> noLongerHinted = get(baseUrl + "/login");
+        assertThat(noLongerHinted.body())
+                .contains("data-theme=\"light\"")
+                .doesNotContain("data-incoming-theme=\"dark\"");
+
+        HttpResponse<String> english = get(baseUrl + "/login?lang=en");
+        assertThat(english.body()).contains("lang=\"en\"", "data-locale-control=\"en\"");
+        assertThat(get(baseUrl + "/login-assets/backoffice-dark.png").statusCode())
+                .isEqualTo(200);
+        assertThat(get(baseUrl + "/login-assets/backoffice-light.png").statusCode())
+                .isEqualTo(200);
+
+        String failed = "username=" + encode("missing.admin") + "&password=" + encode("invalid") + "&_csrf="
+                + encode(csrfToken(english.body()));
+        assertThat(postForm(baseUrl + "/login", failed).statusCode()).isEqualTo(302);
+        HttpResponse<String> failure = get(baseUrl + "/login?lang=vi&error=1");
+        assertThat(failure.body()).contains("lang=\"vi\"", "role=\"alert\"", "Không thể đăng nhập");
+        String successfulForm = "username=" + encode(USERNAME) + "&password=" + encode(PASSWORD) + "&_csrf="
+                + encode(csrfToken(failure.body()));
+        HttpResponse<String> successfulLogin = postForm(baseUrl + "/login", successfulForm);
+        assertThat(successfulLogin.statusCode()).isEqualTo(302);
+        assertThat(successfulLogin.headers().firstValue("Location").orElseThrow())
+                .contains("/oauth2/authorize?", "state=theme-dark");
+    }
+
+    @Test
+    void ignoresInvalidThemeHintsAtTheIdentityBoundary() throws Exception {
+        get(authorizationRequestUrl("theme-invalid", "openid") + "&ui_theme=dark%20%22%3E%3Cscript%3E");
+        HttpResponse<String> login = get(baseUrl + "/login");
+        assertThat(login.body()).contains("data-theme=\"light\"").doesNotContain("data-incoming-theme=\"dark\"");
     }
 
     @Test
@@ -413,6 +461,24 @@ class AuthorizationCodeFlowIT {
         HttpResponse<String> wrongAudience =
                 getWithBearer(baseUrl + "/api/admin/administrators", ecommerceOnly.getString("access_token"));
         assertThat(wrongAudience.statusCode()).isEqualTo(401);
+
+        Instant now = Instant.now();
+        SignedJWT missingDelegation = new SignedJWT(
+                new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(KEY_ID).build(),
+                new JWTClaimsSet.Builder()
+                        .issuer(ISSUER)
+                        .subject(administratorId.toString())
+                        .audience("identity-api")
+                        .issueTime(Date.from(now.minusSeconds(1)))
+                        .expirationTime(Date.from(now.plusSeconds(60)))
+                        .claim("scope", "openid")
+                        .claim("permissions", List.of("administrator:read"))
+                        .claim("roles", List.of("SUPER_ADMIN"))
+                        .build());
+        missingDelegation.sign(new RSASSASigner(SIGNING_KEY));
+        HttpResponse<String> scopeDenied =
+                getWithBearer(baseUrl + "/api/admin/administrators", missingDelegation.serialize());
+        assertThat(scopeDenied.statusCode()).isEqualTo(403);
     }
 
     @Test

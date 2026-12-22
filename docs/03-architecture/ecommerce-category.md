@@ -4,7 +4,9 @@ Issue #23 adds administrator-managed categories to the Ecommerce modular monolit
 
 ## Ownership and persistence
 
-Ecommerce owns category rows and their hierarchy. `imageAssetId` is only a UUID reference: there is no Media foreign key, remote lookup or delete call. Media may remove the referenced image at any time, so a consumer must handle missing metadata with a placeholder. Product references, attachment protection and storefront behavior are outside this capability.
+Ecommerce owns category rows and their hierarchy. `imageAssetId` is the canonical UUID reference, accompanied by a nullable Media-generated public delivery snapshot. New or changed assignments verify protected Media metadata before the local write; normal reads do not call Media. There is no Media foreign key or delete call. Media may remove the referenced image at any time, so a consumer must handle unavailable bytes with a placeholder. Product references, attachment protection and storefront behavior are outside this capability.
+
+Category is Platform master data. The approved [assignment/discovery rules](ecommerce-shop.md#master-data-assignment-and-discovery) distinguish ACTIVE ancestor-chain eligibility for new assignments from unchanged ACTIVE/PUBLIC public discovery. PRIVATE permits internal assignment; existing inactive references survive edits and publication. Product reference guards/lookup belong to #41. Issue #49 enforces PLATFORM + READY Media verification for new or changed image assignments; KEEP/REMOVE and ordinary reads remain available during Media outage.
 
 Flyway V2 creates `categories` and the singleton `category_structure_state`. Hibernate is configured to validate the schema, never create or update it. Category metadata uses JPA `@Version`; the structure revision protects sibling ordering and parent relationships. All structural commands read a revision, validate the relevant tree, conditionally advance the revision, then persist within the same database transaction. Create performs at most three fresh transaction attempts and does not ask the client for a revision. Move, reorder and delete require the revision returned by the structure snapshot.
 

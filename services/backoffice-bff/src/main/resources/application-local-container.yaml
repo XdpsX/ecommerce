@@ -2,3 +2,4 @@
 # use the private Compose network. No root .env import inside the image.
 bff:
   secure-cookie: false
+  identity-uri: ${BFF_IDENTITY_INTERNAL_URI:http://identity:9000}

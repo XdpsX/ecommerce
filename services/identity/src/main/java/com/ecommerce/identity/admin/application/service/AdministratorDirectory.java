@@ -11,13 +11,12 @@ import com.ecommerce.identity.admin.application.port.AdministratorRepository;
 import com.ecommerce.identity.admin.domain.Administrator;
 import com.ecommerce.identity.admin.domain.Entitlements;
 
+import lombok.RequiredArgsConstructor;
+
 @Service
+@RequiredArgsConstructor
 public class AdministratorDirectory {
     private final AdministratorRepository repository;
-
-    public AdministratorDirectory(AdministratorRepository repository) {
-        this.repository = repository;
-    }
 
     public Optional<Administrator> findByUsername(String username) {
         return repository.findByUsername(username);
@@ -49,6 +48,11 @@ public class AdministratorDirectory {
     @Transactional(propagation = Propagation.MANDATORY)
     public void auditClientScopeChange(String clientId) {
         repository.auditClientScopeChange(clientId);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void auditIdentityAdminScopeChange(String clientId) {
+        repository.auditIdentityAdminScopeChange(clientId);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

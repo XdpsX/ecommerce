@@ -379,7 +379,7 @@ export function CategoryStructurePage() {
   )
     return (
       <section className={categoryStateClass} role="status">
-        <h1 className="m-0 text-2xl font-semibold tracking-tight">
+        <h1 className="m-0 text-[1.75rem] leading-[1.25] font-[650] tracking-[-0.025em] max-[47.5rem]:text-[1.5625rem]">
           {t('errors.readForbiddenTitle')}
         </h1>
         <p className="mt-1.5 text-muted-foreground">{t('errors.forbidden')}</p>
@@ -388,7 +388,7 @@ export function CategoryStructurePage() {
   if (structure.isError || !structure.data)
     return (
       <section className={categoryStateClass} role="alert">
-        <h1 className="m-0 text-2xl font-semibold tracking-tight">
+        <h1 className="m-0 text-[1.75rem] leading-[1.25] font-[650] tracking-[-0.025em] max-[47.5rem]:text-[1.5625rem]">
           {t('errors.loadFailed')}
         </h1>
         <Button variant="secondary" onClick={() => void structure.refetch()}>
@@ -406,7 +406,7 @@ export function CategoryStructurePage() {
         <div>
           <h1
             id="category-structure-title"
-            className="m-0 text-2xl font-semibold tracking-tight"
+            className="m-0 text-[1.75rem] leading-[1.25] font-[650] tracking-[-0.025em] max-[47.5rem]:text-[1.5625rem]"
           >
             {t('structure.title')}
           </h1>
@@ -528,11 +528,11 @@ export function CategoryStructurePage() {
       {moving && (
         <dialog
           ref={moveDialog}
-          className="fixed inset-0 h-dvh max-h-none w-screen max-w-none place-items-center overflow-auto border-0 bg-transparent p-0 text-foreground backdrop:bg-[rgb(24_34_31/42%)] open:grid"
+          className="fixed inset-0 h-dvh max-h-none w-screen max-w-none place-items-center overflow-auto border-0 bg-transparent p-0 text-foreground backdrop:bg-[var(--modal-backdrop)] open:grid"
           aria-labelledby="move-category-title"
           onCancel={() => setMoving(undefined)}
         >
-          <div className="m-4 grid w-[min(calc(100vw-2rem),34rem)] gap-4 rounded-xl border border-border bg-card p-6 shadow-[0_1rem_2.5rem_rgb(24_34_31/18%)]">
+          <div className="m-4 grid w-[min(calc(100vw-2rem),34rem)] gap-4 rounded-xl border border-border bg-card p-6 shadow-[var(--shadow-overlay)]">
             <h2 id="move-category-title">
               {t('move.title', { name: moving.category.name })}
             </h2>
@@ -573,14 +573,14 @@ export function CategoryStructurePage() {
 
       <dialog
         ref={discardDialog}
-        className="fixed inset-0 h-dvh max-h-none w-screen max-w-none place-items-center overflow-auto border-0 bg-transparent p-0 text-foreground backdrop:bg-[rgb(24_34_31/42%)] open:grid"
+        className="fixed inset-0 h-dvh max-h-none w-screen max-w-none place-items-center overflow-auto border-0 bg-transparent p-0 text-foreground backdrop:bg-[var(--modal-backdrop)] open:grid"
         aria-labelledby="discard-structure-title"
         onCancel={(event) => {
           event.preventDefault()
           resolveDiscard(false)
         }}
       >
-        <div className="m-4 grid w-[min(calc(100vw-2rem),32rem)] gap-4 rounded-xl border border-border bg-card p-6 shadow-[0_1rem_2.5rem_rgb(24_34_31/18%)]">
+        <div className="m-4 grid w-[min(calc(100vw-2rem),32rem)] gap-4 rounded-xl border border-border bg-card p-6 shadow-[var(--shadow-overlay)]">
           <h2 id="discard-structure-title">{t('structure.discardTitle')}</h2>
           <p>{t('structure.discardDescription')}</p>
           <footer className="flex justify-end gap-3 border-t border-border pt-3.5">

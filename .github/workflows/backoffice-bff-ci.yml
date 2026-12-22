@@ -21,6 +21,14 @@ permissions:
 concurrency:
   group: backoffice-bff-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+# Retry artifact HTTP requests only; compilation and tests still run once.
+env:
+  MAVEN_OPTS: >-
+    -Daether.transport.http.retryHandler.count=3
+    -Daether.transport.http.retryHandler.interval=15000
+    -Daether.transport.http.retryHandler.intervalMax=30000
+    -Daether.transport.http.retryHandler.serviceUnavailable=429,502,503,504
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -33,15 +41,39 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
-          cache-dependency-path: |
-            services/backoffice-bff/pom.xml
-            services/identity/pom.xml
-      - name: Build Identity producer
+      - name: Cache Maven Wrapper distribution
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/wrapper/dists
+          key: setup-java-${{ runner.os }}-x64-maven-wrapper-${{ hashFiles('**/.mvn/wrapper/maven-wrapper.properties') }}
+      - name: Cache Maven downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-v1-${{ runner.os }}-${{ runner.arch }}-backoffice-bff-${{ hashFiles('services/backoffice-bff/pom.xml', 'services/identity/pom.xml', 'tooling/jooq-codegen/pom.xml') }}
+          restore-keys: |
+            maven-v1-${{ runner.os }}-${{ runner.arch }}-backoffice-bff-
+      - name: Bootstrap Maven Wrapper
+        env:
+          MVNW_VERBOSE: 'true'
         working-directory: services/identity
         run: |
-          chmod +x mvnw
-          ./mvnw -B --no-transfer-progress -DskipTests package
+          chmod +x ./mvnw
+          for attempt in 1 2 3; do
+            if ./mvnw --version; then exit 0; fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Maven Wrapper bootstrap failed; retrying in $((attempt * 15)) seconds"
+              sleep "$((attempt * 15))"
+            fi
+          done
+          exit 1
+      - name: Build Identity producer
+        working-directory: .
+        run: |
+          chmod +x services/identity/mvnw
+          services/identity/mvnw -B -f services/identity/pom.xml clean
+          services/identity/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Dit.test=IdentityJooqCodegenIT -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/identity/target/generated-sources/jooq
+          services/identity/mvnw -B --no-transfer-progress -f services/identity/pom.xml -DskipTests package
       - name: Verify BFF
         working-directory: services/backoffice-bff
         run: |

@@ -5,6 +5,7 @@ export type SessionStatus =
 export type SessionContextValue = {
   status: SessionStatus
   hasSessionSnapshot: boolean
+  sessionExpired: boolean
   subject: string | undefined
   displayName: string | undefined
   username: string | undefined

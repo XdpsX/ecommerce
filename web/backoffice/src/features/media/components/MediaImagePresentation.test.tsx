@@ -1,10 +1,18 @@
+import { mediaApi } from '../api/media'
 import { type MediaImageCopy, MediaImageField } from './MediaImageField'
 import { MediaImageThumbnail } from './MediaImageThumbnail'
+import type { MediaAsset } from '@/shared/api/generated/model'
 import { server } from '@/test/server'
-import { TestQueryProvider } from '@/test/TestQueryProvider'
-import { cleanup, render, screen } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../hooks/useDirectUpload', () => ({
   useDirectUpload: () => ({
@@ -18,7 +26,15 @@ vi.mock('../hooks/useDirectUpload', () => ({
   }),
 }))
 
-const assetId = '22222222-2222-4222-8222-222222222222'
+const image = {
+  id: '22222222-2222-4222-8222-222222222222',
+  url: 'https://res.cloudinary.com/demo/image/upload/brand.svg',
+  thumbnailUrl:
+    'https://res.cloudinary.com/demo/image/upload/c_limit,h_96,w_96/brand.svg',
+  previewUrl:
+    'https://res.cloudinary.com/demo/image/upload/c_limit,h_480,w_480/brand.svg',
+}
+
 const copy: MediaImageCopy = {
   title: 'Brand logo',
   optional: 'Optional',
@@ -27,8 +43,6 @@ const copy: MediaImageCopy = {
   placeholder: 'Logo preview unavailable',
   noPreview: 'No logo selected',
   unavailable: 'Logo unavailable',
-  retryPreview: 'Retry logo preview',
-  loadingPreview: 'Loading logo preview',
   chooseFile: 'Choose logo',
   upload: 'Upload logo',
   replace: 'Replace logo',
@@ -36,6 +50,9 @@ const copy: MediaImageCopy = {
   keepCurrent: 'Keep logo',
   cancelUpload: 'Cancel upload',
   unavailableForUpload: 'Media unavailable',
+  compatibility: 'Compatibility upload',
+  direct: 'Direct upload',
+  compatibilityUnavailable: 'Direct upload unavailable',
   clearFailedUpload: 'Clear failed upload',
   phases: {
     preparing: 'Preparing',
@@ -48,95 +65,185 @@ const copy: MediaImageCopy = {
   errors: { unavailable: 'Upload unavailable' },
 }
 
-beforeEach(() => {
-  server.use(
-    http.get('*/bff/csrf', () =>
-      HttpResponse.json({ token: 'csrf-test', headerName: 'X-CSRF-TOKEN' }),
-    ),
-  )
-})
-
 afterEach(() => {
   cleanup()
   server.resetHandlers()
+  vi.restoreAllMocks()
 })
 
 describe('Media image presentation', () => {
-  it('uses contain for logo thumbnail and preview while keeping the original profiles', async () => {
-    const variants: string[] = []
-    server.use(
-      http.post(
-        `*/api/media/admin/media/${assetId}/download-link`,
-        ({ request }) => {
-          variants.push(new URL(request.url).searchParams.get('variant') ?? '')
+  it('renders verified public image snapshots without requesting media metadata', () => {
+    const onRequest = vi.fn()
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      onRequest(input, init)
 
-          return HttpResponse.json({
-            url: `https://media.test/${variants.at(-1)}`,
-            expiresAt: '2099-01-01T00:00:00Z',
-          })
-        },
-      ),
-    )
-    const onSet = vi.fn()
+      return originalFetch(input, init)
+    })
     render(
-      <TestQueryProvider>
-        <>
-          <MediaImageThumbnail
-            fit="contain"
-            assetId={assetId}
-            label="Logo"
-            alt="Logo thumbnail"
-            unavailable="Unavailable"
-            loading="Loading"
-            empty="Empty"
-          />
-          <MediaImageField
-            id="brand-logo"
-            copy={copy}
-            fit="contain"
-            savedAssetId={assetId}
-            action="KEEP"
-            onSet={onSet}
-            onRemove={vi.fn()}
-            onKeep={vi.fn()}
-          />
-        </>
-      </TestQueryProvider>,
-    )
-    expect(
-      await screen.findByRole('img', { name: 'Logo thumbnail' }),
-    ).toHaveClass('object-contain')
-    expect(
-      await screen.findByRole('img', { name: 'Current brand logo' }),
-    ).toHaveClass('object-contain')
-    expect(variants).toContain('CATEGORY_THUMBNAIL')
-    expect(variants).toContain('CATEGORY_PREVIEW')
-  })
-
-  it('keeps Category-style cover available for non-logo callers', async () => {
-    server.use(
-      http.post(`*/api/media/admin/media/${assetId}/download-link`, () =>
-        HttpResponse.json({
-          url: 'https://media.test/category',
-          expiresAt: '2099-01-01T00:00:00Z',
-        }),
-      ),
-    )
-    render(
-      <TestQueryProvider>
+      <>
         <MediaImageThumbnail
-          assetId={assetId}
-          label="Category"
-          alt="Category image"
+          fit="contain"
+          image={image}
+          label="Logo"
+          alt="Logo thumbnail"
           unavailable="Unavailable"
           loading="Loading"
           empty="Empty"
-          fit="cover"
         />
-      </TestQueryProvider>,
+        <MediaImageField
+          id="brand-logo"
+          copy={copy}
+          fit="contain"
+          savedAssetId={image.id}
+          savedImage={image}
+          action="KEEP"
+          onSet={vi.fn()}
+          onRemove={vi.fn()}
+          onKeep={vi.fn()}
+        />
+      </>,
+    )
+    expect(screen.getByRole('img', { name: 'Logo thumbnail' })).toHaveAttribute(
+      'src',
+      image.thumbnailUrl,
     )
     expect(
-      await screen.findByRole('img', { name: 'Category image' }),
-    ).toHaveClass('object-cover')
+      screen.getByRole('img', { name: 'Current brand logo' }),
+    ).toHaveAttribute('src', image.previewUrl)
+    expect(onRequest).not.toHaveBeenCalled()
+    globalThis.fetch = originalFetch
+  })
+
+  it('shows a placeholder after the public CDN image fails and does not retry it', () => {
+    render(
+      <MediaImageThumbnail
+        image={image}
+        label="Category"
+        alt="Category image"
+        unavailable="Unavailable"
+        loading="Loading"
+        empty="Empty"
+      />,
+    )
+    const thumbnail = screen.getByRole('img', { name: 'Category image' })
+    expect(thumbnail).toHaveClass('object-cover')
+    fireEvent.error(thumbnail)
+    expect(screen.getByRole('img', { name: 'Unavailable' })).toBeInTheDocument()
+  })
+
+  it('exposes compatibility upload only for Platform and sends bytes only after explicit selection', async () => {
+    const user = userEvent.setup()
+    const onSet = vi.fn()
+    const requestReceived = vi.fn()
+    server.use(
+      http.get('*/bff/csrf', () =>
+        HttpResponse.json({ token: 'csrf-test', headerName: 'X-CSRF-TOKEN' }),
+      ),
+      http.post('*/api/media/admin/media', ({ request }) => {
+        requestReceived(request.headers.get('content-type'))
+
+        return HttpResponse.json({ id: image.id, image }, { status: 201 })
+      }),
+    )
+    render(
+      <MediaImageField
+        id="platform-image"
+        copy={copy}
+        action="KEEP"
+        onSet={onSet}
+        onRemove={vi.fn()}
+        onKeep={vi.fn()}
+      />,
+    )
+
+    await user.click(
+      screen.getByRole('radio', { name: 'Compatibility upload' }),
+    )
+    await user.upload(
+      screen.getByLabelText('Choose logo'),
+      new File(['image'], 'logo.png', { type: 'image/png' }),
+    )
+    await waitFor(() => expect(requestReceived).toHaveBeenCalledOnce())
+    expect(requestReceived).toHaveBeenCalledWith(
+      expect.stringContaining('multipart/form-data'),
+    )
+    expect(onSet).toHaveBeenCalledWith(image.id)
+    expect(
+      screen.queryByRole('radio', { name: 'Compatibility upload' }),
+    ).toBeInTheDocument()
+  })
+
+  it('does not apply a compatibility upload that finishes after Remove', async () => {
+    const user = userEvent.setup()
+    const onSet = vi.fn()
+    const onRemove = vi.fn()
+    let completeUpload: ((value: MediaAsset) => void) | undefined
+    let requestSignal: AbortSignal | undefined
+    vi.spyOn(mediaApi, 'uploadCompatibility').mockImplementation(
+      (_file, signal) => {
+        requestSignal = signal
+
+        return new Promise((resolve) => {
+          completeUpload = resolve
+        })
+      },
+    )
+    render(
+      <MediaImageField
+        id="platform-image"
+        copy={copy}
+        savedAssetId={image.id}
+        action="KEEP"
+        onSet={onSet}
+        onRemove={onRemove}
+        onKeep={vi.fn()}
+      />,
+    )
+
+    await user.click(
+      screen.getByRole('radio', { name: 'Compatibility upload' }),
+    )
+    await user.upload(
+      screen.getByLabelText('Choose logo'),
+      new File(['image'], 'logo.png', { type: 'image/png' }),
+    )
+    await waitFor(() => expect(completeUpload).toBeDefined())
+    await user.click(screen.getByRole('button', { name: 'Remove logo' }))
+
+    expect(requestSignal?.aborted).toBe(true)
+    expect(onRemove).toHaveBeenCalledOnce()
+    completeUpload?.({
+      id: image.id,
+      status: 'READY',
+      mediaType: 'image/png',
+      byteSize: 5,
+      width: 1,
+      height: 1,
+      uploadedBy: '11111111-1111-4111-8111-111111111111',
+      createdAt: '2026-12-20T00:00:00Z',
+      uploadedAt: '2026-12-20T00:00:00Z',
+      scope: 'PLATFORM',
+      shopId: null,
+      image,
+    })
+    await waitFor(() => expect(onSet).not.toHaveBeenCalled())
+  })
+
+  it('does not expose Platform compatibility upload to Shop-scoped editors', () => {
+    render(
+      <MediaImageField
+        id="shop-image"
+        copy={copy}
+        scope={{ kind: 'SHOP', shopId: image.id }}
+        action="KEEP"
+        onSet={vi.fn()}
+        onRemove={vi.fn()}
+        onKeep={vi.fn()}
+      />,
+    )
+    expect(
+      screen.queryByRole('radio', { name: 'Compatibility upload' }),
+    ).not.toBeInTheDocument()
   })
 })

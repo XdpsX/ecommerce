@@ -22,13 +22,16 @@ import type {
 } from '@tanstack/react-query'
 
 import type {
+  ActivateShop,
+  AdministratorDetail,
+  AdministratorPage,
   Brand,
   BrandPage,
   Category,
   CategoryPage,
   CreateBrand,
   CreateCategory,
-  CreateMediaDownloadLinkParams,
+  CreateShop,
   CreateUploadIntentBatch,
   CreateUploadIntentBatchResult,
   CreateVariantOption,
@@ -36,7 +39,6 @@ import type {
   CsrfInvalidResponse,
   DeleteBrandParams,
   DeleteCategoryParams,
-  DownloadLink,
   FindCategoryParentCandidatesParams,
   ForbiddenOrCsrfInvalidResponse,
   ForbiddenResponse,
@@ -44,15 +46,21 @@ import type {
   GetSession200,
   ListBrandsParams,
   ListCategoriesParams,
+  ListIdentityAdministratorsParams,
+  ListOwnedShopsParams,
+  ListShopsParams,
   ListVariantOptionsParams,
   LogoutBody,
   LogoutCallbackParams,
+  MediaAsset,
   MoveCategoryBody,
   ParentCandidatePage,
   Problem,
   RateLimitedResponse,
   ReorderCategorySiblingsBody,
   ReorderVariantValues,
+  Shop,
+  ShopPage,
   Structure,
   StructureBatch,
   StructureResult,
@@ -64,12 +72,15 @@ import type {
   UnavailableResponse,
   UpdateBrand,
   UpdateCategory,
+  UpdateShop,
   UpdateVariantOption,
   UpdateVariantValue,
   UploadIntentBatchResult,
   UploadIntentIds,
+  UploadMediaCompatibilityBody,
   VariantOption,
   VariantOptionPage,
+  WorkspaceCapabilities,
 } from './model'
 
 import { apiClient } from '../client'
@@ -91,6 +102,1464 @@ const withQueryKey = <T extends object, K>(
     })
   }
   return result
+}
+
+export const getWorkspaceCapabilities = (
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<WorkspaceCapabilities>(
+    { url: `/api/ecommerce/workspaces`, method: 'GET', signal },
+    options,
+  )
+}
+
+export const getGetWorkspaceCapabilitiesQueryKey = () => {
+  return [`/api/ecommerce/workspaces`] as const
+}
+
+export const getGetWorkspaceCapabilitiesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+      TError,
+      TData
+    >
+  >
+  request?: SecondParameter<typeof apiClient>
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetWorkspaceCapabilitiesQueryKey()
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getWorkspaceCapabilities>>
+  > = ({ signal }) => getWorkspaceCapabilities(requestOptions, signal)
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetWorkspaceCapabilitiesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getWorkspaceCapabilities>>
+>
+export type GetWorkspaceCapabilitiesQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useGetWorkspaceCapabilities<
+  TData = Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+          TError,
+          Awaited<ReturnType<typeof getWorkspaceCapabilities>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetWorkspaceCapabilities<
+  TData = Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+          TError,
+          Awaited<ReturnType<typeof getWorkspaceCapabilities>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetWorkspaceCapabilities<
+  TData = Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetWorkspaceCapabilities<
+  TData = Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getWorkspaceCapabilities>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetWorkspaceCapabilitiesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+export const listOwnedShops = (
+  params?: ListOwnedShopsParams,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<ShopPage>(
+    { url: `/api/ecommerce/shops`, method: 'GET', params, signal },
+    options,
+  )
+}
+
+export const getListOwnedShopsQueryKey = (params?: ListOwnedShopsParams) => {
+  return [`/api/ecommerce/shops`, ...(params ? [params] : [])] as const
+}
+
+export const getListOwnedShopsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listOwnedShops>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListOwnedShopsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listOwnedShops>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey = queryOptions?.queryKey ?? getListOwnedShopsQueryKey(params)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listOwnedShops>>> = ({
+    signal,
+  }) => listOwnedShops(params, requestOptions, signal)
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listOwnedShops>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListOwnedShopsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listOwnedShops>>
+>
+export type ListOwnedShopsQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useListOwnedShops<
+  TData = Awaited<ReturnType<typeof listOwnedShops>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params: undefined | ListOwnedShopsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listOwnedShops>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listOwnedShops>>,
+          TError,
+          Awaited<ReturnType<typeof listOwnedShops>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListOwnedShops<
+  TData = Awaited<ReturnType<typeof listOwnedShops>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListOwnedShopsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listOwnedShops>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listOwnedShops>>,
+          TError,
+          Awaited<ReturnType<typeof listOwnedShops>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListOwnedShops<
+  TData = Awaited<ReturnType<typeof listOwnedShops>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListOwnedShopsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listOwnedShops>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useListOwnedShops<
+  TData = Awaited<ReturnType<typeof listOwnedShops>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListOwnedShopsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listOwnedShops>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getListOwnedShopsQueryOptions(params, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+export const getOwnedShop = (
+  id: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<Shop>(
+    { url: `/api/ecommerce/shops/${id}`, method: 'GET', signal },
+    options,
+  )
+}
+
+export const getGetOwnedShopQueryKey = (id: string) => {
+  return [`/api/ecommerce/shops/${id}`] as const
+}
+
+export const getGetOwnedShopQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOwnedShop>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOwnedShop>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey = queryOptions?.queryKey ?? getGetOwnedShopQueryKey(id)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getOwnedShop>>> = ({
+    signal,
+  }) => getOwnedShop(id, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getOwnedShop>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetOwnedShopQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getOwnedShop>>
+>
+export type GetOwnedShopQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse
+
+export function useGetOwnedShop<
+  TData = Awaited<ReturnType<typeof getOwnedShop>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOwnedShop>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOwnedShop>>,
+          TError,
+          Awaited<ReturnType<typeof getOwnedShop>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetOwnedShop<
+  TData = Awaited<ReturnType<typeof getOwnedShop>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOwnedShop>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOwnedShop>>,
+          TError,
+          Awaited<ReturnType<typeof getOwnedShop>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetOwnedShop<
+  TData = Awaited<ReturnType<typeof getOwnedShop>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOwnedShop>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetOwnedShop<
+  TData = Awaited<ReturnType<typeof getOwnedShop>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOwnedShop>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetOwnedShopQueryOptions(id, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+export const updateOwnedShop = (
+  id: string,
+  updateShop: UpdateShop,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<Shop>(
+    {
+      url: `/api/ecommerce/shops/${id}`,
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      data: updateShop,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getUpdateOwnedShopMutationKey = () => ['updateOwnedShop'] as const
+
+export const getUpdateOwnedShopMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateOwnedShop>>,
+    TError,
+    UpdateOwnedShopMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateOwnedShop>>,
+  TError,
+  UpdateOwnedShopMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateOwnedShopMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateOwnedShop>>,
+    UpdateOwnedShopMutationVariables
+  > = (props) => {
+    const { id, data } = props ?? {}
+
+    return updateOwnedShop(id, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type UpdateOwnedShopMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateOwnedShop>>
+>
+export type UpdateOwnedShopMutationBody = UpdateShop
+export type UpdateOwnedShopMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type UpdateOwnedShopMutationVariables = { id: string; data: UpdateShop }
+
+export const useUpdateOwnedShop = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateOwnedShop>>,
+      TError,
+      UpdateOwnedShopMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateOwnedShop>>,
+  TError,
+  UpdateOwnedShopMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateOwnedShopMutationOptions(options), queryClient)
+}
+
+/**
+ * Fixed read-only Identity account picker proxy. List roleCodes may be incomplete and must not be used to decide eligibility.
+ */
+export const listIdentityAdministrators = (
+  params?: ListIdentityAdministratorsParams,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<AdministratorPage>(
+    {
+      url: `/api/identity/admin/administrators`,
+      method: 'GET',
+      params,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getListIdentityAdministratorsQueryKey = (
+  params?: ListIdentityAdministratorsParams,
+) => {
+  return [
+    `/api/identity/admin/administrators`,
+    ...(params ? [params] : []),
+  ] as const
+}
+
+export const getListIdentityAdministratorsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listIdentityAdministrators>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListIdentityAdministratorsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listIdentityAdministrators>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListIdentityAdministratorsQueryKey(params)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listIdentityAdministrators>>
+  > = ({ signal }) => listIdentityAdministrators(params, requestOptions, signal)
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listIdentityAdministrators>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListIdentityAdministratorsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listIdentityAdministrators>>
+>
+export type ListIdentityAdministratorsQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useListIdentityAdministrators<
+  TData = Awaited<ReturnType<typeof listIdentityAdministrators>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params: undefined | ListIdentityAdministratorsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listIdentityAdministrators>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listIdentityAdministrators>>,
+          TError,
+          Awaited<ReturnType<typeof listIdentityAdministrators>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListIdentityAdministrators<
+  TData = Awaited<ReturnType<typeof listIdentityAdministrators>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListIdentityAdministratorsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listIdentityAdministrators>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listIdentityAdministrators>>,
+          TError,
+          Awaited<ReturnType<typeof listIdentityAdministrators>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListIdentityAdministrators<
+  TData = Awaited<ReturnType<typeof listIdentityAdministrators>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListIdentityAdministratorsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listIdentityAdministrators>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useListIdentityAdministrators<
+  TData = Awaited<ReturnType<typeof listIdentityAdministrators>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListIdentityAdministratorsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listIdentityAdministrators>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getListIdentityAdministratorsQueryOptions(
+    params,
+    options,
+  )
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Fixed read-only Identity detail proxy. Verify returned id, enabled and roleCodes before offering an Owner selection.
+ */
+export const getIdentityAdministrator = (
+  id: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<AdministratorDetail>(
+    { url: `/api/identity/admin/administrators/${id}`, method: 'GET', signal },
+    options,
+  )
+}
+
+export const getGetIdentityAdministratorQueryKey = (id: string) => {
+  return [`/api/identity/admin/administrators/${id}`] as const
+}
+
+export const getGetIdentityAdministratorQueryOptions = <
+  TData = Awaited<ReturnType<typeof getIdentityAdministrator>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getIdentityAdministrator>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetIdentityAdministratorQueryKey(id)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getIdentityAdministrator>>
+  > = ({ signal }) => getIdentityAdministrator(id, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getIdentityAdministrator>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetIdentityAdministratorQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getIdentityAdministrator>>
+>
+export type GetIdentityAdministratorQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse
+
+export function useGetIdentityAdministrator<
+  TData = Awaited<ReturnType<typeof getIdentityAdministrator>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getIdentityAdministrator>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIdentityAdministrator>>,
+          TError,
+          Awaited<ReturnType<typeof getIdentityAdministrator>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetIdentityAdministrator<
+  TData = Awaited<ReturnType<typeof getIdentityAdministrator>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getIdentityAdministrator>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIdentityAdministrator>>,
+          TError,
+          Awaited<ReturnType<typeof getIdentityAdministrator>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetIdentityAdministrator<
+  TData = Awaited<ReturnType<typeof getIdentityAdministrator>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getIdentityAdministrator>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetIdentityAdministrator<
+  TData = Awaited<ReturnType<typeof getIdentityAdministrator>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getIdentityAdministrator>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetIdentityAdministratorQueryOptions(id, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Requires Platform Shop read permission; response is not cached.
+ */
+export const listShops = (
+  params?: ListShopsParams,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<ShopPage>(
+    { url: `/api/ecommerce/admin/shops`, method: 'GET', params, signal },
+    options,
+  )
+}
+
+export const getListShopsQueryKey = (params?: ListShopsParams) => {
+  return [`/api/ecommerce/admin/shops`, ...(params ? [params] : [])] as const
+}
+
+export const getListShopsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listShops>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListShopsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listShops>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey = queryOptions?.queryKey ?? getListShopsQueryKey(params)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listShops>>> = ({
+    signal,
+  }) => listShops(params, requestOptions, signal)
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listShops>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListShopsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listShops>>
+>
+export type ListShopsQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useListShops<
+  TData = Awaited<ReturnType<typeof listShops>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params: undefined | ListShopsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listShops>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listShops>>,
+          TError,
+          Awaited<ReturnType<typeof listShops>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListShops<
+  TData = Awaited<ReturnType<typeof listShops>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListShopsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listShops>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listShops>>,
+          TError,
+          Awaited<ReturnType<typeof listShops>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListShops<
+  TData = Awaited<ReturnType<typeof listShops>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListShopsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listShops>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useListShops<
+  TData = Awaited<ReturnType<typeof listShops>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  params?: ListShopsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listShops>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getListShopsQueryOptions(params, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Unsafe session request. BFF adds CSRF; Ecommerce verifies the selected Owner using the delegated identity.admin scope. Identity authentication/delegation rejection is returned as 401/403 without a Shop write; verification dependency failures remain 503. The BFF preserves the response status and applicable bearer challenge.
+ */
+export const createShop = (
+  createShopBody: CreateShop,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<Shop>(
+    {
+      url: `/api/ecommerce/admin/shops`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: createShopBody,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getCreateShopMutationKey = () => ['createShop'] as const
+
+export const getCreateShopMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createShop>>,
+    TError,
+    CreateShopMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createShop>>,
+  TError,
+  CreateShopMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateShopMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createShop>>,
+    CreateShopMutationVariables
+  > = (props) => {
+    const { data } = props ?? {}
+
+    return createShop(data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type CreateShopMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createShop>>
+>
+export type CreateShopMutationBody = CreateShop
+export type CreateShopMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type CreateShopMutationVariables = { data: CreateShop }
+
+export const useCreateShop = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createShop>>,
+      TError,
+      CreateShopMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof createShop>>,
+  TError,
+  CreateShopMutationVariables,
+  TContext
+> => {
+  return useMutation(getCreateShopMutationOptions(options), queryClient)
+}
+
+export const getShop = (
+  id: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<Shop>(
+    { url: `/api/ecommerce/admin/shops/${id}`, method: 'GET', signal },
+    options,
+  )
+}
+
+export const getGetShopQueryKey = (id: string) => {
+  return [`/api/ecommerce/admin/shops/${id}`] as const
+}
+
+export const getGetShopQueryOptions = <
+  TData = Awaited<ReturnType<typeof getShop>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getShop>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey = queryOptions?.queryKey ?? getGetShopQueryKey(id)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getShop>>> = ({
+    signal,
+  }) => getShop(id, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getShop>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>
+  }
+}
+
+export type GetShopQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getShop>>
+>
+export type GetShopQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse
+
+export function useGetShop<
+  TData = Awaited<ReturnType<typeof getShop>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getShop>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getShop>>,
+          TError,
+          Awaited<ReturnType<typeof getShop>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetShop<
+  TData = Awaited<ReturnType<typeof getShop>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getShop>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getShop>>,
+          TError,
+          Awaited<ReturnType<typeof getShop>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetShop<
+  TData = Awaited<ReturnType<typeof getShop>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getShop>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetShop<
+  TData = Awaited<ReturnType<typeof getShop>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getShop>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetShopQueryOptions(id, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Unsafe session request. BFF adds CSRF; a lost response requires read-only reconciliation before explicit resubmission.
+ */
+export const updateShop = (
+  id: string,
+  updateShopBody: UpdateShop,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<Shop>(
+    {
+      url: `/api/ecommerce/admin/shops/${id}`,
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      data: updateShopBody,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getUpdateShopMutationKey = () => ['updateShop'] as const
+
+export const getUpdateShopMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateShop>>,
+    TError,
+    UpdateShopMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateShop>>,
+  TError,
+  UpdateShopMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateShopMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateShop>>,
+    UpdateShopMutationVariables
+  > = (props) => {
+    const { id, data } = props ?? {}
+
+    return updateShop(id, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type UpdateShopMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateShop>>
+>
+export type UpdateShopMutationBody = UpdateShop
+export type UpdateShopMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type UpdateShopMutationVariables = { id: string; data: UpdateShop }
+
+export const useUpdateShop = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateShop>>,
+      TError,
+      UpdateShopMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateShop>>,
+  TError,
+  UpdateShopMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateShopMutationOptions(options), queryClient)
+}
+
+/**
+ * Unsafe session request. BFF adds CSRF; confirm explicitly and reconcile a lost response with a read before another command. Identity authentication/delegation rejection is returned as 401/403 without activation; verification dependency failures remain 503. The BFF preserves the response status and applicable bearer challenge.
+ */
+export const activateShop = (
+  id: string,
+  activateShopBody: ActivateShop,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<Shop>(
+    {
+      url: `/api/ecommerce/admin/shops/${id}/activate`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: activateShopBody,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getActivateShopMutationKey = () => ['activateShop'] as const
+
+export const getActivateShopMutationOptions = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | Problem
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof activateShop>>,
+    TError,
+    ActivateShopMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof activateShop>>,
+  TError,
+  ActivateShopMutationVariables,
+  TContext
+> => {
+  const mutationKey = getActivateShopMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof activateShop>>,
+    ActivateShopMutationVariables
+  > = (props) => {
+    const { id, data } = props ?? {}
+
+    return activateShop(id, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type ActivateShopMutationResult = NonNullable<
+  Awaited<ReturnType<typeof activateShop>>
+>
+export type ActivateShopMutationBody = ActivateShop
+export type ActivateShopMutationError =
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | Problem
+  | UnavailableResponse
+export type ActivateShopMutationVariables = { id: string; data: ActivateShop }
+
+export const useActivateShop = <
+  TError =
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | Problem
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof activateShop>>,
+      TError,
+      ActivateShopMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof activateShop>>,
+  TError,
+  ActivateShopMutationVariables,
+  TContext
+> => {
+  return useMutation(getActivateShopMutationOptions(options), queryClient)
 }
 
 export const getSession = (
@@ -3872,47 +5341,50 @@ export const useGetMediaUploadIntentStatuses = <
 }
 
 /**
- * Unsafe session request for a current or proposed Category image or Brand logo. Optional variant is a server-owned bounded profile; no asset lookup. BFF adds CSRF.
+ * Explicit Platform-only compatibility upload. BFF adds CSRF and relays media.api; Media canonicalizes and verifies the image before returning READY metadata.
  */
-export const createMediaDownloadLink = (
-  id: string,
-  params?: CreateMediaDownloadLinkParams,
+export const uploadMediaCompatibility = (
+  uploadMediaCompatibilityBody: UploadMediaCompatibilityBody,
   options?: SecondParameter<typeof apiClient>,
   signal?: AbortSignal,
 ) => {
-  return apiClient<DownloadLink>(
+  const formData = new FormData()
+  formData.append(`file`, uploadMediaCompatibilityBody.file)
+
+  return apiClient<MediaAsset>(
     {
-      url: `/api/media/admin/media/${id}/download-link`,
+      url: `/api/media/admin/media`,
       method: 'POST',
-      params,
+      headers: { 'Content-Type': 'multipart/form-data' },
+      data: formData,
       signal,
     },
     options,
   )
 }
 
-export const getCreateMediaDownloadLinkMutationKey = () =>
-  ['createMediaDownloadLink'] as const
+export const getUploadMediaCompatibilityMutationKey = () =>
+  ['uploadMediaCompatibility'] as const
 
-export const getCreateMediaDownloadLinkMutationOptions = <
+export const getUploadMediaCompatibilityMutationOptions = <
   TError =
-    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
-    Awaited<ReturnType<typeof createMediaDownloadLink>>,
+    Awaited<ReturnType<typeof uploadMediaCompatibility>>,
     TError,
-    CreateMediaDownloadLinkMutationVariables,
+    UploadMediaCompatibilityMutationVariables,
     TContext
   >
   request?: SecondParameter<typeof apiClient>
 }): UseMutationOptions<
-  Awaited<ReturnType<typeof createMediaDownloadLink>>,
+  Awaited<ReturnType<typeof uploadMediaCompatibility>>,
   TError,
-  CreateMediaDownloadLinkMutationVariables,
+  UploadMediaCompatibilityMutationVariables,
   TContext
 > => {
-  const mutationKey = getCreateMediaDownloadLinkMutationKey()
+  const mutationKey = getUploadMediaCompatibilityMutationKey()
   const { mutation: mutationOptions, request: requestOptions } = options
     ? options.mutation &&
       'mutationKey' in options.mutation &&
@@ -3922,51 +5394,860 @@ export const getCreateMediaDownloadLinkMutationOptions = <
     : { mutation: { mutationKey }, request: undefined }
 
   const mutationFn: MutationFunction<
-    Awaited<ReturnType<typeof createMediaDownloadLink>>,
-    CreateMediaDownloadLinkMutationVariables
+    Awaited<ReturnType<typeof uploadMediaCompatibility>>,
+    UploadMediaCompatibilityMutationVariables
   > = (props) => {
-    const { id, params } = props ?? {}
+    const { data } = props ?? {}
 
-    return createMediaDownloadLink(id, params, requestOptions)
+    return uploadMediaCompatibility(data, requestOptions)
   }
 
   return { mutationFn, ...mutationOptions }
 }
 
-export type CreateMediaDownloadLinkMutationResult = NonNullable<
-  Awaited<ReturnType<typeof createMediaDownloadLink>>
+export type UploadMediaCompatibilityMutationResult = NonNullable<
+  Awaited<ReturnType<typeof uploadMediaCompatibility>>
 >
-
-export type CreateMediaDownloadLinkMutationError =
-  UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse
-export type CreateMediaDownloadLinkMutationVariables = {
-  id: string
-  params?: CreateMediaDownloadLinkParams
+export type UploadMediaCompatibilityMutationBody = UploadMediaCompatibilityBody
+export type UploadMediaCompatibilityMutationError =
+  Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+export type UploadMediaCompatibilityMutationVariables = {
+  data: UploadMediaCompatibilityBody
 }
 
-export const useCreateMediaDownloadLink = <
+export const useUploadMediaCompatibility = <
   TError =
-    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
   TContext = unknown,
 >(
   options?: {
     mutation?: UseMutationOptions<
-      Awaited<ReturnType<typeof createMediaDownloadLink>>,
+      Awaited<ReturnType<typeof uploadMediaCompatibility>>,
       TError,
-      CreateMediaDownloadLinkMutationVariables,
+      UploadMediaCompatibilityMutationVariables,
       TContext
     >
     request?: SecondParameter<typeof apiClient>
   },
   queryClient?: QueryClient,
 ): UseMutationResult<
-  Awaited<ReturnType<typeof createMediaDownloadLink>>,
+  Awaited<ReturnType<typeof uploadMediaCompatibility>>,
   TError,
-  CreateMediaDownloadLinkMutationVariables,
+  UploadMediaCompatibilityMutationVariables,
   TContext
 > => {
   return useMutation(
-    getCreateMediaDownloadLinkMutationOptions(options),
+    getUploadMediaCompatibilityMutationOptions(options),
     queryClient,
   )
+}
+
+/**
+ * Protected Platform management metadata; business image reads use saved public URLs instead.
+ */
+export const getPlatformMediaMetadata = (
+  id: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<MediaAsset>(
+    { url: `/api/media/admin/media/${id}`, method: 'GET', signal },
+    options,
+  )
+}
+
+export const getGetPlatformMediaMetadataQueryKey = (id: string) => {
+  return [`/api/media/admin/media/${id}`] as const
+}
+
+export const getGetPlatformMediaMetadataQueryOptions = <
+  TData = Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetPlatformMediaMetadataQueryKey(id)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getPlatformMediaMetadata>>
+  > = ({ signal }) => getPlatformMediaMetadata(id, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: id !== null && id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPlatformMediaMetadataQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getPlatformMediaMetadata>>
+>
+export type GetPlatformMediaMetadataQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem
+
+export function useGetPlatformMediaMetadata<
+  TData = Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+>(
+  id: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+          TError,
+          Awaited<ReturnType<typeof getPlatformMediaMetadata>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetPlatformMediaMetadata<
+  TData = Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+          TError,
+          Awaited<ReturnType<typeof getPlatformMediaMetadata>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetPlatformMediaMetadata<
+  TData = Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetPlatformMediaMetadata<
+  TData = Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+>(
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getPlatformMediaMetadata>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetPlatformMediaMetadataQueryOptions(id, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Protected Platform cleanup operation; exposed without a Media library UI.
+ */
+export const deletePlatformMedia = (
+  id: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<void>(
+    { url: `/api/media/admin/media/${id}`, method: 'DELETE', signal },
+    options,
+  )
+}
+
+export const getDeletePlatformMediaMutationKey = () =>
+  ['deletePlatformMedia'] as const
+
+export const getDeletePlatformMediaMutationOptions = <
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deletePlatformMedia>>,
+    TError,
+    DeletePlatformMediaMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deletePlatformMedia>>,
+  TError,
+  DeletePlatformMediaMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeletePlatformMediaMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deletePlatformMedia>>,
+    DeletePlatformMediaMutationVariables
+  > = (props) => {
+    const { id } = props ?? {}
+
+    return deletePlatformMedia(id, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type DeletePlatformMediaMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deletePlatformMedia>>
+>
+
+export type DeletePlatformMediaMutationError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem
+export type DeletePlatformMediaMutationVariables = { id: string }
+
+export const useDeletePlatformMedia = <
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deletePlatformMedia>>,
+      TError,
+      DeletePlatformMediaMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deletePlatformMedia>>,
+  TError,
+  DeletePlatformMediaMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getDeletePlatformMediaMutationOptions(options),
+    queryClient,
+  )
+}
+
+/**
+ * Unsafe session request; Media verifies current Shop access and returns signed instructions. Browser bytes go directly to the provider.
+ */
+export const createShopMediaUploadIntents = (
+  shopId: string,
+  createUploadIntentBatch: CreateUploadIntentBatch,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<CreateUploadIntentBatchResult>(
+    {
+      url: `/api/media/shops/${shopId}/media/upload-intents`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: createUploadIntentBatch,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getCreateShopMediaUploadIntentsMutationKey = () =>
+  ['createShopMediaUploadIntents'] as const
+
+export const getCreateShopMediaUploadIntentsMutationOptions = <
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createShopMediaUploadIntents>>,
+    TError,
+    CreateShopMediaUploadIntentsMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createShopMediaUploadIntents>>,
+  TError,
+  CreateShopMediaUploadIntentsMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateShopMediaUploadIntentsMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createShopMediaUploadIntents>>,
+    CreateShopMediaUploadIntentsMutationVariables
+  > = (props) => {
+    const { shopId, data } = props ?? {}
+
+    return createShopMediaUploadIntents(shopId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type CreateShopMediaUploadIntentsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createShopMediaUploadIntents>>
+>
+export type CreateShopMediaUploadIntentsMutationBody = CreateUploadIntentBatch
+export type CreateShopMediaUploadIntentsMutationError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse
+export type CreateShopMediaUploadIntentsMutationVariables = {
+  shopId: string
+  data: CreateUploadIntentBatch
+}
+
+export const useCreateShopMediaUploadIntents = <
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createShopMediaUploadIntents>>,
+      TError,
+      CreateShopMediaUploadIntentsMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof createShopMediaUploadIntents>>,
+  TError,
+  CreateShopMediaUploadIntentsMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getCreateShopMediaUploadIntentsMutationOptions(options),
+    queryClient,
+  )
+}
+
+/**
+ * Unsafe session request; Media completes only current creator and Shop-scoped intents.
+ */
+export const completeShopMediaUploadIntents = (
+  shopId: string,
+  uploadIntentIds: UploadIntentIds,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<UploadIntentBatchResult>(
+    {
+      url: `/api/media/shops/${shopId}/media/upload-intents/complete`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: uploadIntentIds,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getCompleteShopMediaUploadIntentsMutationKey = () =>
+  ['completeShopMediaUploadIntents'] as const
+
+export const getCompleteShopMediaUploadIntentsMutationOptions = <
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof completeShopMediaUploadIntents>>,
+    TError,
+    CompleteShopMediaUploadIntentsMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof completeShopMediaUploadIntents>>,
+  TError,
+  CompleteShopMediaUploadIntentsMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCompleteShopMediaUploadIntentsMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof completeShopMediaUploadIntents>>,
+    CompleteShopMediaUploadIntentsMutationVariables
+  > = (props) => {
+    const { shopId, data } = props ?? {}
+
+    return completeShopMediaUploadIntents(shopId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type CompleteShopMediaUploadIntentsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof completeShopMediaUploadIntents>>
+>
+export type CompleteShopMediaUploadIntentsMutationBody = UploadIntentIds
+export type CompleteShopMediaUploadIntentsMutationError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse
+export type CompleteShopMediaUploadIntentsMutationVariables = {
+  shopId: string
+  data: UploadIntentIds
+}
+
+export const useCompleteShopMediaUploadIntents = <
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof completeShopMediaUploadIntents>>,
+      TError,
+      CompleteShopMediaUploadIntentsMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof completeShopMediaUploadIntents>>,
+  TError,
+  CompleteShopMediaUploadIntentsMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getCompleteShopMediaUploadIntentsMutationOptions(options),
+    queryClient,
+  )
+}
+
+/**
+ * Unsafe session request; Media reads only current creator and Shop-scoped intents.
+ */
+export const getShopMediaUploadIntentStatuses = (
+  shopId: string,
+  uploadIntentIds: UploadIntentIds,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<UploadIntentBatchResult>(
+    {
+      url: `/api/media/shops/${shopId}/media/upload-intents/status`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: uploadIntentIds,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getGetShopMediaUploadIntentStatusesMutationKey = () =>
+  ['getShopMediaUploadIntentStatuses'] as const
+
+export const getGetShopMediaUploadIntentStatusesMutationOptions = <
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof getShopMediaUploadIntentStatuses>>,
+    TError,
+    GetShopMediaUploadIntentStatusesMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof getShopMediaUploadIntentStatuses>>,
+  TError,
+  GetShopMediaUploadIntentStatusesMutationVariables,
+  TContext
+> => {
+  const mutationKey = getGetShopMediaUploadIntentStatusesMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof getShopMediaUploadIntentStatuses>>,
+    GetShopMediaUploadIntentStatusesMutationVariables
+  > = (props) => {
+    const { shopId, data } = props ?? {}
+
+    return getShopMediaUploadIntentStatuses(shopId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type GetShopMediaUploadIntentStatusesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof getShopMediaUploadIntentStatuses>>
+>
+export type GetShopMediaUploadIntentStatusesMutationBody = UploadIntentIds
+export type GetShopMediaUploadIntentStatusesMutationError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse
+export type GetShopMediaUploadIntentStatusesMutationVariables = {
+  shopId: string
+  data: UploadIntentIds
+}
+
+export const useGetShopMediaUploadIntentStatuses = <
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof getShopMediaUploadIntentStatuses>>,
+      TError,
+      GetShopMediaUploadIntentStatusesMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof getShopMediaUploadIntentStatuses>>,
+  TError,
+  GetShopMediaUploadIntentStatusesMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getGetShopMediaUploadIntentStatusesMutationOptions(options),
+    queryClient,
+  )
+}
+
+export const getShopMediaMetadata = (
+  shopId: string,
+  id: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<MediaAsset>(
+    { url: `/api/media/shops/${shopId}/media/${id}`, method: 'GET', signal },
+    options,
+  )
+}
+
+export const getGetShopMediaMetadataQueryKey = (shopId: string, id: string) => {
+  return [`/api/media/shops/${shopId}/media/${id}`] as const
+}
+
+export const getGetShopMediaMetadataQueryOptions = <
+  TData = Awaited<ReturnType<typeof getShopMediaMetadata>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+>(
+  shopId: string,
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getShopMediaMetadata>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetShopMediaMetadataQueryKey(shopId, id)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getShopMediaMetadata>>
+  > = ({ signal }) => getShopMediaMetadata(shopId, id, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      shopId !== null &&
+      shopId !== undefined &&
+      id !== null &&
+      id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getShopMediaMetadata>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetShopMediaMetadataQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getShopMediaMetadata>>
+>
+export type GetShopMediaMetadataQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem
+
+export function useGetShopMediaMetadata<
+  TData = Awaited<ReturnType<typeof getShopMediaMetadata>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+>(
+  shopId: string,
+  id: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getShopMediaMetadata>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getShopMediaMetadata>>,
+          TError,
+          Awaited<ReturnType<typeof getShopMediaMetadata>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetShopMediaMetadata<
+  TData = Awaited<ReturnType<typeof getShopMediaMetadata>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+>(
+  shopId: string,
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getShopMediaMetadata>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getShopMediaMetadata>>,
+          TError,
+          Awaited<ReturnType<typeof getShopMediaMetadata>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetShopMediaMetadata<
+  TData = Awaited<ReturnType<typeof getShopMediaMetadata>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+>(
+  shopId: string,
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getShopMediaMetadata>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetShopMediaMetadata<
+  TData = Awaited<ReturnType<typeof getShopMediaMetadata>>,
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+>(
+  shopId: string,
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getShopMediaMetadata>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetShopMediaMetadataQueryOptions(shopId, id, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+export const deleteShopMedia = (
+  shopId: string,
+  id: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<void>(
+    { url: `/api/media/shops/${shopId}/media/${id}`, method: 'DELETE', signal },
+    options,
+  )
+}
+
+export const getDeleteShopMediaMutationKey = () => ['deleteShopMedia'] as const
+
+export const getDeleteShopMediaMutationOptions = <
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteShopMedia>>,
+    TError,
+    DeleteShopMediaMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteShopMedia>>,
+  TError,
+  DeleteShopMediaMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteShopMediaMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteShopMedia>>,
+    DeleteShopMediaMutationVariables
+  > = (props) => {
+    const { shopId, id } = props ?? {}
+
+    return deleteShopMedia(shopId, id, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type DeleteShopMediaMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteShopMedia>>
+>
+
+export type DeleteShopMediaMutationError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem
+export type DeleteShopMediaMutationVariables = { shopId: string; id: string }
+
+export const useDeleteShopMedia = <
+  TError = UnauthenticatedResponse | ForbiddenResponse | Problem,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteShopMedia>>,
+      TError,
+      DeleteShopMediaMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteShopMedia>>,
+  TError,
+  DeleteShopMediaMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeleteShopMediaMutationOptions(options), queryClient)
 }

@@ -13,7 +13,7 @@ export function RouteError() {
     >
       <h1
         id="route-error-title"
-        className="mb-3.5 text-3xl leading-tight font-medium tracking-[-0.03em]"
+        className="mb-3.5 text-[1.75rem] leading-[1.25] font-[650] tracking-[-0.025em]"
       >
         {t('routeError.title')}
       </h1>
@@ -37,7 +37,7 @@ export function NotFound() {
     >
       <h1
         id="not-found-title"
-        className="mb-3.5 text-3xl leading-tight font-medium tracking-[-0.03em]"
+        className="mb-3.5 text-[1.75rem] leading-[1.25] font-[650] tracking-[-0.025em]"
       >
         <span className="mr-[0.4em] align-[0.08em] text-[0.72em] text-primary tabular-nums">
           404

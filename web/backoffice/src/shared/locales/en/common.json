@@ -5,10 +5,17 @@
     "skipContent": "Skip to content",
     "brandLabel": "Commerce Backoffice home",
     "brandArea": "Backoffice",
-    "footerDescription": "Administration workspace"
+    "footerDescription": "Administration workspace",
+    "functionSearchUnavailable": "Function search coming soon",
+    "theme": {
+      "useDark": "Use dark theme",
+      "useLight": "Use light theme"
+    }
   },
   "navigation": {
     "label": "Primary navigation",
+    "breadcrumbs": "Breadcrumbs",
+    "catalog": "Catalog",
     "dashboard": "Dashboard",
     "categories": "Categories",
     "brands": "Brands",

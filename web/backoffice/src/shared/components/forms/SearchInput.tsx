@@ -18,7 +18,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
         <input
           {...inputProps}
           ref={ref}
-          className={`search-input-control min-h-10 w-full rounded-md border border-input bg-card py-2 pr-2.5 pl-9 font-[inherit] text-sm text-foreground ${className ?? ''}`.trim()}
+          className={`search-input-control min-h-10 w-full rounded-md border border-input bg-background py-2 pr-2.5 pl-9 font-[inherit] text-[0.8125rem] text-foreground ${className ?? ''}`.trim()}
         />
       </span>
     )

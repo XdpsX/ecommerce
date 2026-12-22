@@ -19,6 +19,7 @@ function node(
       slug: id.toLowerCase(),
       description: null,
       imageAssetId: null,
+      image: null,
       status: effectivelyVisible ? 'ACTIVE' : 'INACTIVE',
       visibility: effectivelyVisible ? 'PUBLIC' : 'PRIVATE',
       displayOrder: order,

@@ -59,6 +59,7 @@ Các biến `IDENTITY_CLIENT_*` phục vụ cấu hình đăng ký client; sửa
 | `BFF_REDIS_PASSWORD` | Password Redis; phải khớp Redis đang chạy. |
 | `BFF_ECOMMERCE_URI` | Địa chỉ Ecommerce nhận request được BFF proxy. |
 | `BFF_MEDIA_URI` | Địa chỉ Media nhận các request trong allowlist của BFF. |
+| `ECOMMERCE_MEDIA_URI` | Origin Media mà Ecommerce gọi để xác minh protected metadata khi gán ảnh Category/Brand; mặc định local `http://localhost:9001`. |
 
 Trong local setup, browser truy cập Vite port `3000`, Vite proxy các request session/OAuth/API tương ứng sang BFF port `8081`. Các URI backend là địa chỉ BFF truy cập, không phải URL browser gọi trực tiếp. Xem [BFF README](../../services/backoffice-bff/README.md).
 
@@ -71,7 +72,7 @@ Trong local setup, browser truy cập Vite port `3000`, Vite proxy các request 
 | `MEDIA_PORT` | Port HTTP Media, mặc định `9001`. |
 | `IDENTITY_JWK_SET_URI` | Endpoint public keys để Media kiểm tra chữ ký JWT; không phải đường dẫn private signing keys của Identity. |
 | `MEDIA_AUDIENCE` | Audience bắt buộc của token gọi Media, hiện là `media-api`. Có audience chưa đủ: request vẫn cần scope/permission phù hợp. |
-| `MEDIA_DOWNLOAD_LINK_TTL` | Thời hạn link tải ảnh, `PT60S` là 60 giây. |
+| `MEDIA_ECOMMERCE_URI` | Origin Ecommerce mà Media gọi để kiểm tra quyền sở hữu Shop; mặc định local `http://localhost:8080`. |
 | `MEDIA_PROVIDER_TIMEOUT` | Thời gian adapter chờ provider, mặc định `PT30S`. Direct-upload inspection có cấu hình timeout riêng trong `application.yaml`. Timeout không chứng minh thao tác provider đã bị hủy. |
 | `CLOUDINARY_CLOUD_NAME` | Tên Cloudinary environment. |
 | `CLOUDINARY_API_KEY` | API key backend dùng gọi Cloudinary và tạo signed upload instructions. |

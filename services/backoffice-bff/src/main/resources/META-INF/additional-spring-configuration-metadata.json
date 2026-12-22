@@ -1,0 +1,29 @@
+{
+  "properties": [
+    {
+      "name": "bff.public-origin",
+      "type": "java.lang.String",
+      "description": "Public origin used for browser boundary and callback URLs."
+    },
+    {
+      "name": "bff.ecommerce-uri",
+      "type": "java.lang.String",
+      "description": "Base URI of the Ecommerce service."
+    },
+    {
+      "name": "bff.media-uri",
+      "type": "java.lang.String",
+      "description": "Base URI of the Media service."
+    },
+    {
+      "name": "bff.identity-uri",
+      "type": "java.lang.String",
+      "description": "Base URI of the Identity service."
+    },
+    {
+      "name": "bff.secure-cookie",
+      "type": "java.lang.Boolean",
+      "description": "Whether session cookies require HTTPS."
+    }
+  ]
+}

@@ -15,6 +15,7 @@ import type { ReactNode } from 'react'
 export const testSession: SessionContextValue = {
   status: 'authenticated',
   hasSessionSnapshot: true,
+  sessionExpired: false,
   subject: '11111111-1111-4111-8111-111111111111',
   displayName: undefined,
   username: undefined,

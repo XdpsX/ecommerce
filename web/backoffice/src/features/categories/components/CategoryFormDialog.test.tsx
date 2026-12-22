@@ -31,6 +31,15 @@ const categoryId = '11111111-1111-4111-8111-111111111111'
 const mediaId = '22222222-2222-4222-8222-222222222222'
 const latestMediaId = '33333333-3333-4333-8333-333333333333'
 
+function publicImage(id: string) {
+  return {
+    id,
+    url: `https://res.cloudinary.com/demo/image/upload/${id}.png`,
+    thumbnailUrl: `https://res.cloudinary.com/demo/image/upload/c_limit,h_96,w_96/${id}.png`,
+    previewUrl: `https://res.cloudinary.com/demo/image/upload/c_limit,h_480,w_480/${id}.png`,
+  }
+}
+
 function treeNode(
   id: string,
   name: string,
@@ -45,6 +54,7 @@ function treeNode(
       slug: name.toLowerCase().replaceAll(' ', '-'),
       description: null,
       imageAssetId: null,
+      image: null,
       status: 'INACTIVE',
       visibility: 'PRIVATE',
       displayOrder: 0,
@@ -136,10 +146,30 @@ describe('CategoryFormDialog', () => {
     expect(help).toHaveAttribute('type', 'button')
     await user.click(help)
     expect(status).toHaveTextContent('Inactive')
-    expect(
-      screen.getByRole('dialog', { name: 'Create category' }),
-    ).toBeVisible()
+    const dialog = screen.getByRole('dialog', { name: 'Create category' })
+    expect(dialog).toBeVisible()
+    expect(dialog).toContainElement(screen.getByRole('tooltip'))
     expect(status).toHaveTextContent('Inactive')
+
+    await user.click(
+      screen.getByRole('button', { name: 'Show help for Visibility' }),
+    )
+    expect(dialog).toContainElement(screen.getByRole('tooltip'))
+  })
+
+  it('counts and caps descriptions by Unicode code point', () => {
+    renderWithRouter(
+      <CategoryFormDialog nodes={[]} onClose={vi.fn()} onSaved={vi.fn()} />,
+    )
+    const description = screen.getByRole('textbox', { name: 'Description' })
+
+    fireEvent.change(description, { target: { value: '😀'.repeat(3000) } })
+    expect(description).toHaveValue('😀'.repeat(3000))
+    expect(screen.getByText('3000 / 4000 characters')).toBeVisible()
+
+    fireEvent.change(description, { target: { value: '😀'.repeat(4001) } })
+    expect(description).toHaveValue('😀'.repeat(4000))
+    expect(screen.getByText('4000 / 4000 characters')).toBeVisible()
   })
 
   it('preserves configured visibility while an inactive category is disabled', async () => {
@@ -525,12 +555,6 @@ describe('CategoryFormDialog', () => {
     const onSaved = vi.fn()
     let updateBody: Record<string, unknown> | undefined
     server.use(
-      http.post(`*/api/media/admin/media/${mediaId}/download-link`, () =>
-        HttpResponse.json({
-          url: 'https://res.cloudinary.com/example/private/image.png',
-          expiresAt: '2099-01-01T00:00:00Z',
-        }),
-      ),
       http.put(
         `*/api/ecommerce/admin/categories/${categoryId}`,
         async ({ request }) => {
@@ -549,6 +573,7 @@ describe('CategoryFormDialog', () => {
           slug: 'audio',
           description: null,
           imageAssetId: mediaId,
+          image: publicImage(mediaId),
           status: 'ACTIVE',
           visibility: 'PUBLIC',
           displayOrder: 0,
@@ -571,7 +596,7 @@ describe('CategoryFormDialog', () => {
       await screen.findByRole('img', { name: 'Current category image' }),
     ).toHaveAttribute(
       'src',
-      'https://res.cloudinary.com/example/private/image.png',
+      'https://res.cloudinary.com/demo/image/upload/c_limit,h_480,w_480/22222222-2222-4222-8222-222222222222.png',
     )
     await user.type(
       screen.getByRole('textbox', { name: 'Description' }),
@@ -593,12 +618,6 @@ describe('CategoryFormDialog', () => {
     const onSaved = vi.fn()
     let updateBody: Record<string, unknown> | undefined
     server.use(
-      http.post(`*/api/media/admin/media/${mediaId}/download-link`, () =>
-        HttpResponse.json({
-          url: 'https://res.cloudinary.com/example/v4.png',
-          expiresAt: '2099-01-01T00:00:00Z',
-        }),
-      ),
       http.put(
         `*/api/ecommerce/admin/categories/${categoryId}`,
         async ({ request }) => {
@@ -625,7 +644,8 @@ describe('CategoryFormDialog', () => {
           name: 'Audio v4',
           slug: 'audio-v4',
           description: null,
-          imageAssetId: mediaId,
+          imageAssetId: latestMediaId,
+          image: publicImage(latestMediaId),
           status: 'ACTIVE',
           visibility: 'PUBLIC',
           displayOrder: 0,
@@ -649,6 +669,7 @@ describe('CategoryFormDialog', () => {
           slug: 'audio',
           description: null,
           imageAssetId: null,
+          image: null,
           status: 'ACTIVE',
           visibility: 'PUBLIC',
           displayOrder: 0,
@@ -682,11 +703,13 @@ describe('CategoryFormDialog', () => {
     await user.click(
       screen.getByRole('button', { name: 'Reload latest values' }),
     )
-    expect(screen.getAllByText('Unknown')).toHaveLength(2)
-    expect(screen.queryByText('latest-admin')).not.toBeInTheDocument()
+    expect(screen.getByText('latest-admin')).toBeInTheDocument()
     expect(
       await screen.findByRole('img', { name: 'Current category image' }),
-    ).toHaveAttribute('src', 'https://res.cloudinary.com/example/v4.png')
+    ).toHaveAttribute(
+      'src',
+      'https://res.cloudinary.com/demo/image/upload/c_limit,h_480,w_480/33333333-3333-4333-8333-333333333333.png',
+    )
     await user.type(
       screen.getByRole('textbox', { name: 'Description' }),
       'Reviewed',
@@ -706,12 +729,6 @@ describe('CategoryFormDialog', () => {
     let updateBody: Record<string, unknown> | undefined
     let deleteRequests = 0
     server.use(
-      http.post('*/api/media/admin/media/:id/download-link', ({ params }) =>
-        HttpResponse.json({
-          url: `https://res.cloudinary.com/example/${String(params.id)}.png`,
-          expiresAt: '2099-01-01T00:00:00Z',
-        }),
-      ),
       http.post(
         '*/api/media/admin/media/upload-intents',
         async ({ request }) => {
@@ -777,6 +794,7 @@ describe('CategoryFormDialog', () => {
           slug: 'audio-v4',
           description: null,
           imageAssetId: latestMediaId,
+          image: publicImage(latestMediaId),
           status: 'ACTIVE',
           visibility: 'PUBLIC',
           displayOrder: 0,
@@ -805,6 +823,7 @@ describe('CategoryFormDialog', () => {
           slug: 'audio',
           description: null,
           imageAssetId: mediaId,
+          image: publicImage(mediaId),
           status: 'ACTIVE',
           visibility: 'PUBLIC',
           displayOrder: 0,
@@ -839,10 +858,7 @@ describe('CategoryFormDialog', () => {
     )
     expect(
       await screen.findByRole('img', { name: 'Current category image' }),
-    ).toHaveAttribute(
-      'src',
-      `https://res.cloudinary.com/example/${latestMediaId}.png`,
-    )
+    ).toHaveAttribute('src', publicImage(latestMediaId).previewUrl)
 
     finishInspection(
       HttpResponse.json({
@@ -948,7 +964,7 @@ describe('CategoryFormDialog', () => {
     expect(await screen.findByRole('listbox')).toBeInTheDocument()
   })
 
-  it('never exposes audit subject UUIDs as person names', () => {
+  it('shows audit actor IDs when no display name is available', () => {
     const otherActorId = '99999999-9999-4999-8999-999999999999'
     renderWithRouter(
       <CategoryFormDialog
@@ -962,8 +978,7 @@ describe('CategoryFormDialog', () => {
         onSaved={vi.fn()}
       />,
     )
-    expect(screen.getAllByText('Unknown')).toHaveLength(2)
-    expect(screen.queryByText(otherActorId)).not.toBeInTheDocument()
+    expect(screen.getAllByText(otherActorId)).toHaveLength(2)
   })
 
   it('searches and selects a parent while keeping the root sentinel out of the request', async () => {
@@ -1087,6 +1102,7 @@ describe('CategoryFormDialog', () => {
           slug: 'audio',
           description: null,
           imageAssetId: null,
+          image: null,
           status: 'ACTIVE',
           visibility: 'PUBLIC',
           displayOrder: 0,

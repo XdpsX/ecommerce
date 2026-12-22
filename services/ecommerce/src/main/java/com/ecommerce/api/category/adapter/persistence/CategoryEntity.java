@@ -1,6 +1,7 @@
 package com.ecommerce.api.category.adapter.persistence;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
@@ -8,6 +9,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+
+import com.ecommerce.api.category.application.model.CategoryData;
 
 @Entity
 @Table(name = "categories")
@@ -29,6 +32,15 @@ public class CategoryEntity {
 
     @Column(name = "image_asset_id")
     UUID imageAssetId;
+
+    @Column(name = "image_url")
+    String imageUrl;
+
+    @Column(name = "image_thumbnail_url")
+    String imageThumbnailUrl;
+
+    @Column(name = "image_preview_url")
+    String imagePreviewUrl;
 
     @Column(nullable = false, length = 16)
     String status;
@@ -67,6 +79,9 @@ public class CategoryEntity {
             String status,
             String visibility,
             int displayOrder,
+            String imageUrl,
+            String imageThumbnailUrl,
+            String imagePreviewUrl,
             Instant now,
             UUID actor) {
         CategoryEntity entity = new CategoryEntity();
@@ -76,6 +91,9 @@ public class CategoryEntity {
         entity.slug = slug;
         entity.description = description;
         entity.imageAssetId = imageAssetId;
+        entity.imageUrl = imageUrl;
+        entity.imageThumbnailUrl = imageThumbnailUrl;
+        entity.imagePreviewUrl = imagePreviewUrl;
         entity.status = status;
         entity.visibility = visibility;
         entity.displayOrder = displayOrder;
@@ -84,6 +102,70 @@ public class CategoryEntity {
         entity.updatedAt = now;
         entity.updatedBy = actor;
         return entity;
+    }
+
+    public static CategoryEntity create(
+            UUID id,
+            UUID parentId,
+            String name,
+            String slug,
+            String description,
+            UUID imageAssetId,
+            String status,
+            String visibility,
+            int displayOrder,
+            Instant now,
+            UUID actor) {
+        return create(
+                id,
+                parentId,
+                name,
+                slug,
+                description,
+                imageAssetId,
+                status,
+                visibility,
+                displayOrder,
+                null,
+                null,
+                null,
+                now,
+                actor);
+    }
+
+    public void update(
+            String name,
+            String slug,
+            String description,
+            UUID imageAssetId,
+            String imageUrl,
+            String imageThumbnailUrl,
+            String imagePreviewUrl,
+            String status,
+            String visibility,
+            Instant now,
+            UUID actor) {
+        boolean changed = !this.name.equals(name)
+                || !this.slug.equals(slug)
+                || !Objects.equals(this.description, description)
+                || !Objects.equals(this.imageAssetId, imageAssetId)
+                || !Objects.equals(this.imageUrl, imageUrl)
+                || !Objects.equals(this.imageThumbnailUrl, imageThumbnailUrl)
+                || !Objects.equals(this.imagePreviewUrl, imagePreviewUrl)
+                || !this.status.equals(status)
+                || !this.visibility.equals(visibility);
+        if (!changed) return;
+        this.name = name;
+        this.slug = slug;
+        this.description = description;
+        this.imageAssetId = imageAssetId;
+        this.imageUrl = imageUrl;
+        this.imageThumbnailUrl = imageThumbnailUrl;
+        this.imagePreviewUrl = imagePreviewUrl;
+        this.status = status;
+        this.visibility = visibility;
+        this.updatedAt = now;
+        this.updatedBy = actor;
     }
 
     public void update(
@@ -95,25 +177,22 @@ public class CategoryEntity {
             String visibility,
             Instant now,
             UUID actor) {
-        boolean changed = !this.name.equals(name)
-                || !this.slug.equals(slug)
-                || !java.util.Objects.equals(this.description, description)
-                || !java.util.Objects.equals(this.imageAssetId, imageAssetId)
-                || !this.status.equals(status)
-                || !this.visibility.equals(visibility);
-        if (!changed) return;
-        this.name = name;
-        this.slug = slug;
-        this.description = description;
-        this.imageAssetId = imageAssetId;
-        this.status = status;
-        this.visibility = visibility;
-        this.updatedAt = now;
-        this.updatedBy = actor;
+        update(
+                name,
+                slug,
+                description,
+                imageAssetId,
+                imageUrl,
+                imageThumbnailUrl,
+                imagePreviewUrl,
+                status,
+                visibility,
+                now,
+                actor);
     }
 
     public void move(UUID parentId, int displayOrder, Instant now, UUID actor) {
-        if (java.util.Objects.equals(this.parentId, parentId) && this.displayOrder == displayOrder) return;
+        if (Objects.equals(this.parentId, parentId) && this.displayOrder == displayOrder) return;
         this.parentId = parentId;
         this.displayOrder = displayOrder;
         this.updatedAt = now;
@@ -174,5 +253,26 @@ public class CategoryEntity {
 
     public UUID updatedBy() {
         return updatedBy;
+    }
+
+    public CategoryData toData() {
+        return new CategoryData(
+                id,
+                parentId,
+                name,
+                slug,
+                description,
+                imageAssetId,
+                status,
+                visibility,
+                displayOrder,
+                version,
+                createdAt,
+                createdBy,
+                updatedAt,
+                updatedBy,
+                imageUrl,
+                imageThumbnailUrl,
+                imagePreviewUrl);
     }
 }

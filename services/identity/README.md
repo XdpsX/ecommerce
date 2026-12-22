@@ -15,17 +15,23 @@ Current capability organization:
 - `authorization/adapter/oauth2` groups framework-specific OAuth2 providers/filters, login, client registration, token claims, grant lifecycle and persistence. These technical adapters use Spring Authorization Server models directly rather than inventing a separate domain layer. `config` owns properties, bean composition, signing keys, authorization-server setup and the separately composed management API decoder/security chain. CLI adapters call the `authorization/application/port/ClientRegistration` contract.
 - Package-private OAuth2 providers/filters remain beside their implementation; the narrow `OAuth2Components` factory exposes only framework interfaces needed by root composition. `RegisteredClientConfiguration` remains available when the authorization server is disabled so operator commands can use the JDBC client repository. Tests mirror source packages; `ArchitectureBoundaryTest` checks dependency and table-ownership boundaries without extra architecture tooling.
 
-Package moves do not change endpoint paths, JWT claims, configuration keys, SQL migrations or CLI arguments. REST errors now have a defined Problem Details body; update operations return 404 when the target administrator does not exist. Browser authentication through the BFF remains separate work.
+Package moves do not change endpoint paths, JWT claims, configuration keys, SQL migrations or CLI arguments. REST errors now have a defined Problem Details body; update operations return 404 when the target administrator does not exist. Browser authentication is implemented through the separate [BFF](../backoffice-bff/README.md).
+
+## Shop Owner provisioning and delegation
+
+Identity V10 adds the global `SHOP_OWNER` role and Shop permissions. `SUPER_ADMIN` receives `shop-admin:read` and `shop-admin:write`; `SHOP_OWNER` receives `shop:read` and `shop:write`. Identity never assigns the Owner role automatically. `shop:write` intentionally has no write route in this scope.
+
+Use the existing authorized Administrator APIs to create/select an account and grant `SHOP_OWNER` separately. Role update replaces the full role set: read current roles, preserve them when adding `SHOP_OWNER`, then re-read to verify. Account list/detail reads require both `SCOPE_identity.admin` and `PERM_administrator:read`; provisioning requires the corresponding account and entitlement write permissions. See the [local demo procedure](../../docs/06-development/local-demo-setup.md#2-migrate-identity-and-create-the-named-administrator) and [Shop safeguards](../../docs/03-architecture/ecommerce-shop.md#authorization-and-provisioning).
 
 ## Database and migrations
 
-Provision a PostgreSQL database named `identity`; local Compose creates it owned by `POSTGRES_USER`. Set `IDENTITY_DB_URL` (default `jdbc:postgresql://localhost:5432/identity`), `IDENTITY_DB_USERNAME` to `POSTGRES_USER`, and `IDENTITY_DB_PASSWORD` to `POSTGRES_PASSWORD` in the process environment. Flyway uses that account to apply the versioned schema and role/permission catalog; it never seeds administrator credentials.
+Provision a PostgreSQL database named `identity`; local Compose creates it owned by `POSTGRES_USER`. Set `IDENTITY_DB_URL` (default `jdbc:postgresql://localhost:5432/identity`), `IDENTITY_DB_USERNAME` to `POSTGRES_USER`, and `IDENTITY_DB_PASSWORD` to `POSTGRES_PASSWORD` in the process environment. Flyway uses that account to apply the versioned schema and role/permission catalog; it never seeds administrator credentials. V10 adds `SHOP_OWNER`, its `shop:read|write` permissions, and `shop-admin:read|write` for `SUPER_ADMIN`, preserving existing role/permission grants.
 
 Identity V1 includes the required administrator `display_name` for the resettable local demo baseline. This is an explicitly approved development exception to the immutable-applied-migration convention; existing databases with the previous V1 checksum must be reset using the opt-in procedure in the [local demo guide](../../docs/06-development/local-demo-setup.md#5-reset-a-disposable-local-identity-database-when-v1-changed). Do not use `flyway repair` or roll this V1 rewrite into a shared/persistent deployment.
 
-From the repository root, build and verify with `./services/identity/mvnw -f services/identity/pom.xml verify` (or `services\identity\mvnw.cmd` on Windows). The integration suite uses Testcontainers and needs Docker. The service CI workflow runs the same Maven verification and uploads Surefire and Failsafe reports.
+From the repository root, run `tooling/scripts/codegen-identity.ps1` on Windows (or the equivalent clean plus `IdentityJooqCodegenIT` commands in CI) before building from a clean checkout. This generates service-local jOOQ types from Identity Flyway migrations; then use `./services/identity/mvnw -f services/identity/pom.xml verify` (or `services\identity\mvnw.cmd` on Windows). The integration suite uses Testcontainers and needs Docker. The service CI workflow runs clean codegen before Maven verification and uploads Surefire and Failsafe reports.
 
-The `identity_security_state` singleton serializes bootstrap and privileged administrator mutations. Mutations recheck the actor's enabled state, `SUPER_ADMIN` role and current permission in the database, and roll back if they would remove the last enabled administrator with the required management permissions.
+The `identity_security_state` singleton serializes bootstrap and privileged administrator mutations. Mutations recheck the actor's enabled state, `SUPER_ADMIN` role and current permission in the database, and roll back if they would remove the last enabled administrator with the required management permissions. Ecommerce independently checks the selected account detail for enabled state and `SHOP_OWNER` before Shop creation and activation.
 
 ## Signing key and confidential client
 
@@ -37,7 +43,13 @@ Configure exact callback allowlists with `IDENTITY_CLIENT_REDIRECT_URIS` and `ID
 java -jar services/identity/target/identity-0.0.1-SNAPSHOT.jar --identity.command=register-client
 ```
 
-The command prompts for the secret and stores only its password hash. Repeating registration is a no-op when settings match; mismatches fail without overwriting the client, except for the explicit audited authorization-code client upgrade that adds the configured refresh-token grant while preserving secret, callbacks, scopes and logout allowlist. Authorization Code with PKCE S256 remains the browser grant. Set `IDENTITY_REFRESH_GRANT_ENABLED=true` before running the interactive registration command to enable server-side refresh. Existing BFF sessions do not gain refresh tokens retroactively; sign in again after the client upgrade. Identity refresh tokens rotate on use, have an eight-hour sliding lifetime, and replay revokes the family.
+The command prompts for the secret and stores only its password hash. Fresh client registrations request `identity.admin` along with the existing scopes. Existing stored clients require a separate explicit upgrade; the registration command does not silently rewrite scope allowlists. In an interactive terminal, add only this scope with:
+
+```sh
+java -jar services/identity/target/identity-0.0.1-SNAPSHOT.jar --identity.command=add-identity-admin-scope
+```
+
+The command prompts for an existing client ID and confirmation. It unions only `identity.admin`, preserves the rest of the registration, records an audit entry and is idempotent. Sign out and sign in again after the scope or role change to obtain a new authorization/token snapshot. Authorization Code with PKCE S256 remains the browser grant. Set `IDENTITY_REFRESH_GRANT_ENABLED=true` before running the interactive registration command to enable server-side refresh. Existing BFF sessions do not gain refresh tokens retroactively; sign in again after the client upgrade. Identity refresh tokens rotate on use, have an eight-hour sliding lifetime, and replay revokes the family.
 
 For local `.env` settings, run from `services/identity` after packaging:
 

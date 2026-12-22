@@ -24,16 +24,10 @@ class MediaOpenApiContractTest {
         assertThat(api).isNotNull();
         assertThat(api.getPaths().containsKey("/media")).isTrue();
         assertThat(api.getPaths().containsKey("/media/{id}")).isTrue();
-        assertThat(api.getPaths().containsKey("/media/{id}/download-link")).isTrue();
-        assertThat(api.getPaths().get("/media/{id}/download-link").getPost().getParameters().stream()
-                        .filter(parameter -> parameter.getName().equals("variant"))
-                        .findFirst()
-                        .orElseThrow()
-                        .getSchema()
-                        .getEnum())
-                .containsExactly("CATEGORY_THUMBNAIL", "CATEGORY_PREVIEW");
+        assertThat(api.getPaths().get("/media/{id}").getGet()).isNotNull();
         assertThat(api.getComponents().getSchemas().containsKey("MediaAsset")).isTrue();
-        assertThat(api.getComponents().getSchemas().containsKey("DownloadLink")).isTrue();
+        assertThat(api.getComponents().getSchemas().containsKey("PublicMediaImage"))
+                .isTrue();
 
         var collectionResponses = api.getPaths().get("/media").getPost().getResponses();
         assertThat(collectionResponses.containsKey("201")).isTrue();

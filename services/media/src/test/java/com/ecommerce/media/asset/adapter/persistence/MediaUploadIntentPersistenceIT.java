@@ -24,6 +24,7 @@ import com.ecommerce.media.asset.application.port.MediaUploadIntentRepository.Di
 import com.ecommerce.media.asset.application.port.MediaUploadIntentRepository.QuotaLimits;
 import com.ecommerce.media.asset.domain.AssetStatus;
 import com.ecommerce.media.asset.domain.MediaAsset;
+import com.ecommerce.media.asset.domain.MediaScope;
 import com.ecommerce.media.asset.domain.MediaUploadIntent;
 import com.ecommerce.media.asset.domain.UploadIntentState;
 
@@ -51,7 +52,7 @@ class MediaUploadIntentPersistenceIT {
     JdbcTemplate jdbc;
 
     @Autowired
-    JdbcMediaUploadIntentRepository repository;
+    JooqMediaUploadIntentRepository repository;
 
     @BeforeEach
     void reset() {
@@ -248,6 +249,7 @@ class MediaUploadIntentPersistenceIT {
         assertThat(repository.claimForCompletion(
                         intent.id(),
                         intent.ownerId(),
+                        MediaScope.platform(),
                         lease,
                         now,
                         now.plusSeconds(120),
@@ -258,10 +260,12 @@ class MediaUploadIntentPersistenceIT {
                 List.of(new DirectTarget("raw", "authenticated", intent.providerPublicId() + ".png", "raw-asset")),
                 now);
 
-        assertThat(repository.saveDiscoveryProgress(intent.id(), lease, "raw", "cursor-1", now.plusSeconds(3_600), now))
+        assertThat(repository.saveDiscoveryProgress(
+                        intent.id(), lease, "raw", "authenticated", "cursor-1", now.plusSeconds(3_600), now))
                 .isTrue();
         assertThat(repository.find(intent.id())).get().satisfies(saved -> {
             assertThat(saved.discoveryResourceType()).isEqualTo("raw");
+            assertThat(saved.discoveryDeliveryType()).isEqualTo("authenticated");
             assertThat(saved.discoveryCursor()).isEqualTo("cursor-1");
             assertThat(saved.nextAttemptAt()).isEqualTo(now);
         });
@@ -276,11 +280,18 @@ class MediaUploadIntentPersistenceIT {
         UUID oldLease = UUID.randomUUID();
         UUID currentLease = UUID.randomUUID();
         assertThat(repository.claimForCompletion(
-                        intent.id(), owner, oldLease, now, now.plusSeconds(120), java.time.Duration.ofSeconds(5)))
+                        intent.id(),
+                        owner,
+                        MediaScope.platform(),
+                        oldLease,
+                        now,
+                        now.plusSeconds(120),
+                        java.time.Duration.ofSeconds(5)))
                 .isTrue();
         assertThat(repository.claimForCompletion(
                         intent.id(),
                         owner,
+                        MediaScope.platform(),
                         currentLease,
                         now.plusSeconds(60),
                         now.plusSeconds(180),
@@ -289,12 +300,14 @@ class MediaUploadIntentPersistenceIT {
         assertThat(repository.claimForCompletion(
                         intent.id(),
                         owner,
+                        MediaScope.platform(),
                         currentLease,
                         now.plusSeconds(120),
                         now.plusSeconds(240),
                         java.time.Duration.ofSeconds(5)))
                 .isTrue();
-        assertThat(repository.findOwned(UUID.randomUUID(), intent.id())).isEmpty();
+        assertThat(repository.findOwned(UUID.randomUUID(), MediaScope.platform(), intent.id()))
+                .isEmpty();
 
         UUID mediaId = UUID.randomUUID();
         MediaAsset asset = new MediaAsset(
@@ -316,7 +329,10 @@ class MediaUploadIntentPersistenceIT {
                 null,
                 null,
                 null,
-                1);
+                1,
+                intent.scope(),
+                intent.expectedResourceType(),
+                intent.expectedDeliveryType());
         TrustedProviderInspection inspection = new TrustedProviderInspection(
                 "provider-asset-1",
                 intent.providerPublicId(),
@@ -336,6 +352,8 @@ class MediaUploadIntentPersistenceIT {
 
         assertThat(repository.completeAndCreateAsset(
                         intent.id(),
+                        intent.ownerId(),
+                        MediaScope.platform(),
                         oldLease,
                         asset,
                         inspection,
@@ -344,6 +362,8 @@ class MediaUploadIntentPersistenceIT {
                 .isFalse();
         assertThat(repository.completeAndCreateAsset(
                         intent.id(),
+                        intent.ownerId(),
+                        MediaScope.platform(),
                         currentLease,
                         asset,
                         inspection,
@@ -362,7 +382,13 @@ class MediaUploadIntentPersistenceIT {
         repository.createBatch(List.of(intent), limits(10), now);
         UUID lease = UUID.randomUUID();
         assertThat(repository.claimForCompletion(
-                        intent.id(), owner, lease, now, now.plusSeconds(120), java.time.Duration.ofSeconds(5)))
+                        intent.id(),
+                        owner,
+                        MediaScope.platform(),
+                        lease,
+                        now,
+                        now.plusSeconds(120),
+                        java.time.Duration.ofSeconds(5)))
                 .isTrue();
 
         UUID mediaId = UUID.randomUUID();
@@ -385,7 +411,10 @@ class MediaUploadIntentPersistenceIT {
                 null,
                 null,
                 null,
-                1);
+                1,
+                intent.scope(),
+                intent.expectedResourceType(),
+                intent.expectedDeliveryType());
         TrustedProviderInspection inspection = new TrustedProviderInspection(
                 "provider-asset-1",
                 intent.providerPublicId(),
@@ -404,10 +433,24 @@ class MediaUploadIntentPersistenceIT {
                 "direct_intent=" + intent.id());
 
         assertThat(repository.completeAndCreateAsset(
-                        intent.id(), lease, asset, inspection, now, java.time.Duration.ofSeconds(5)))
+                        intent.id(),
+                        intent.ownerId(),
+                        MediaScope.platform(),
+                        lease,
+                        asset,
+                        inspection,
+                        now,
+                        java.time.Duration.ofSeconds(5)))
                 .isTrue();
         assertThat(repository.completeAndCreateAsset(
-                        intent.id(), lease, asset, inspection, now, java.time.Duration.ofSeconds(5)))
+                        intent.id(),
+                        intent.ownerId(),
+                        MediaScope.platform(),
+                        lease,
+                        asset,
+                        inspection,
+                        now,
+                        java.time.Duration.ofSeconds(5)))
                 .isFalse();
 
         assertThat(repository.find(intent.id())).get().satisfies(saved -> {
@@ -464,6 +507,10 @@ class MediaUploadIntentPersistenceIT {
                 "image",
                 null,
                 null,
-                0);
+                0,
+                MediaScope.platform(),
+                "image",
+                "authenticated",
+                "authenticated");
     }
 }

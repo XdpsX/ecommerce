@@ -1,6 +1,8 @@
 import { BrandRoute } from './BrandRoutes'
 import { CategoryListRoute, CategoryStructureRoute } from './CategoryRoutes'
 import { NotFound, RouteError } from './RouteStates'
+import { ShopProfileRoute } from './ShopProfileRoute'
+import { ShopRoute } from './ShopRoutes'
 import {
   VariantOptionDetailRoute,
   VariantOptionListRoute,
@@ -13,6 +15,12 @@ import { LoginPage } from '@/features/auth/pages/LoginPage'
 import { validateBrandSearch } from '@/features/brands/model/brandSearch'
 import { validateCategorySearch } from '@/features/categories/model/categorySearch'
 import { HomePage } from '@/features/home/pages/HomePage'
+import {
+  DefaultWorkspaceRoute,
+  WorkspaceAccess,
+} from '@/features/shops/components/WorkspaceAccess'
+import { validateShopSearch } from '@/features/shops/model/shopSearch'
+import { ShopWorkspacePage } from '@/features/shops/pages/ShopWorkspacePage'
 import { validateVariantOptionSearch } from '@/features/variant-options/model/variantOptionSearch'
 import { getSafeReturnPath } from '@/shared/lib/returnPath'
 import {
@@ -32,7 +40,9 @@ const indexRoute = createRoute({
   path: '/',
   component: () => (
     <RequireAuth>
-      <HomePage />
+      <DefaultWorkspaceRoute>
+        <HomePage />
+      </DefaultWorkspaceRoute>
     </RequireAuth>
   ),
 })
@@ -46,12 +56,15 @@ const loginRoute = createRoute({
     returnTo?: string
     error?: string
     logout?: 'complete' | 'unconfirmed'
+    retry?: boolean
   } => {
     const returnTo = getSafeReturnPath(search.returnTo)
 
     return {
       ...(returnTo !== '/' ? { returnTo } : {}),
       ...(search.error === 'authentication' ? { error: 'authentication' } : {}),
+      ...(search.error === 'expired' ? { error: 'expired' } : {}),
+      ...(search.retry === true ? { retry: true } : {}),
       ...(search.logout === 'complete' || search.logout === 'unconfirmed'
         ? { logout: search.logout }
         : {}),
@@ -69,13 +82,25 @@ const categoryListRoute = createRoute({
   path: '/categories',
   validateSearch: (search: Record<string, unknown>) =>
     validateCategorySearch(search),
-  component: CategoryListRoute,
+  component: () => (
+    <RequireAuth>
+      <WorkspaceAccess capability="categoryRead">
+        <CategoryListRoute />
+      </WorkspaceAccess>
+    </RequireAuth>
+  ),
 })
 
 const categoryStructureRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/categories/structure',
-  component: CategoryStructureRoute,
+  component: () => (
+    <RequireAuth>
+      <WorkspaceAccess capability={['categoryRead', 'categoryWrite']}>
+        <CategoryStructureRoute />
+      </WorkspaceAccess>
+    </RequireAuth>
+  ),
 })
 
 const brandRoute = createRoute({
@@ -83,7 +108,45 @@ const brandRoute = createRoute({
   path: '/brands',
   validateSearch: (search: Record<string, unknown>) =>
     validateBrandSearch(search),
-  component: BrandRoute,
+  component: () => (
+    <RequireAuth>
+      <WorkspaceAccess capability="brandRead">
+        <BrandRoute />
+      </WorkspaceAccess>
+    </RequireAuth>
+  ),
+})
+
+const shopRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/platform/shops',
+  validateSearch: (search: Record<string, unknown>) =>
+    validateShopSearch(search),
+  component: () => (
+    <RequireAuth>
+      <WorkspaceAccess capability="shopRegistryRead">
+        <ShopRoute />
+      </WorkspaceAccess>
+    </RequireAuth>
+  ),
+})
+
+const ownerShopsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/shops',
+  component: () => (
+    <RequireAuth>
+      <WorkspaceAccess capability="shopRead">
+        <ShopWorkspacePage />
+      </WorkspaceAccess>
+    </RequireAuth>
+  ),
+})
+
+const shopProfileRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/shops/$shopId/profile',
+  component: ShopProfileRoute,
 })
 
 const variantOptionListRoute = createRoute({
@@ -91,7 +154,13 @@ const variantOptionListRoute = createRoute({
   path: '/variant-options',
   validateSearch: (search: Record<string, unknown>) =>
     validateVariantOptionSearch(search),
-  component: VariantOptionListRoute,
+  component: () => (
+    <RequireAuth>
+      <WorkspaceAccess capability="variantOptionRead">
+        <VariantOptionListRoute />
+      </WorkspaceAccess>
+    </RequireAuth>
+  ),
 })
 
 const variantOptionDetailRoute = createRoute({
@@ -99,7 +168,13 @@ const variantOptionDetailRoute = createRoute({
   path: '/variant-options/$optionId',
   validateSearch: (search: Record<string, unknown>) =>
     validateVariantOptionSearch(search),
-  component: VariantOptionDetailRoute,
+  component: () => (
+    <RequireAuth>
+      <WorkspaceAccess capability="variantOptionRead">
+        <VariantOptionDetailRoute />
+      </WorkspaceAccess>
+    </RequireAuth>
+  ),
 })
 
 const routeTree = rootRoute.addChildren([
@@ -107,6 +182,9 @@ const routeTree = rootRoute.addChildren([
   categoryListRoute,
   categoryStructureRoute,
   brandRoute,
+  shopRoute,
+  ownerShopsRoute,
+  shopProfileRoute,
   variantOptionListRoute,
   variantOptionDetailRoute,
   loginRoute,

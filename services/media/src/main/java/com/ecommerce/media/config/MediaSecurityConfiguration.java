@@ -92,8 +92,16 @@ public class MediaSecurityConfiguration {
                         .access(permission("media:upload"))
                         .requestMatchers(HttpMethod.POST, "/api/admin/media/upload-intents/status")
                         .access(permission("media:upload"))
-                        .requestMatchers(HttpMethod.POST, "/api/admin/media/*/download-link")
-                        .access(permission("media:read"))
+                        .requestMatchers(HttpMethod.POST, "/api/shops/*/media/upload-intents")
+                        .access(shopPermission("shop-media:upload"))
+                        .requestMatchers(HttpMethod.POST, "/api/shops/*/media/upload-intents/complete")
+                        .access(shopPermission("shop-media:upload"))
+                        .requestMatchers(HttpMethod.POST, "/api/shops/*/media/upload-intents/status")
+                        .access(shopPermission("shop-media:upload"))
+                        .requestMatchers(HttpMethod.GET, "/api/shops/*/media/*")
+                        .access(shopPermission("shop-media:read"))
+                        .requestMatchers(HttpMethod.DELETE, "/api/shops/*/media/*")
+                        .access(shopPermission("shop-media:delete"))
                         .requestMatchers(HttpMethod.GET, "/api/admin/media/**")
                         .access(permission("media:read"))
                         .requestMatchers(HttpMethod.DELETE, "/api/admin/media/**")
@@ -122,6 +130,24 @@ public class MediaSecurityConfiguration {
             boolean permissionPresent = rawPermissions instanceof Collection<?> permissions
                     && permissions.stream().anyMatch(required::equals);
             return new AuthorizationDecision(scopePresent && permissionPresent);
+        };
+    }
+
+    private AuthorizationManager<RequestAuthorizationContext> shopPermission(String required) {
+        return (authentication, context) -> {
+            Authentication value = authentication.get();
+            if (!(value instanceof JwtAuthenticationToken jwtAuthentication) || !value.isAuthenticated()) {
+                return new AuthorizationDecision(false);
+            }
+            Jwt token = jwtAuthentication.getToken();
+            String scopes = token.getClaimAsString("scope");
+            Object rawPermissions = token.getClaims().get("permissions");
+            boolean scopePresent =
+                    scopes != null && List.of(scopes.split("\\s+")).containsAll(List.of("media.api", "ecommerce.api"));
+            boolean audiencePresent = token.getAudience().contains("ecommerce-api");
+            boolean permissionPresent = rawPermissions instanceof Collection<?> permissions
+                    && permissions.stream().anyMatch(required::equals);
+            return new AuthorizationDecision(scopePresent && audiencePresent && permissionPresent);
         };
     }
 

@@ -1,8 +1,11 @@
 import { brandApi, invalidateBrands } from '../api/brands'
 import {
+  BRAND_DESCRIPTION_MAX_LENGTH,
+  brandDescriptionLength,
   type BrandDraft,
   createBrandBody,
   initialBrandDraft,
+  limitBrandDescription,
   normalizedNameLength,
   updateBrandBody,
   validBrandSlug,
@@ -76,8 +79,11 @@ export function BrandFormDialog({
   const { t, i18n } = useTranslation('brands')
   const { subject, displayName } = useSession()
   const queryClient = useQueryClient()
-  const dialog = useRef<HTMLDialogElement>(null)
+  const [dialogElement, setDialogElement] = useState<HTMLDialogElement | null>(
+    null,
+  )
   const nameInput = useRef<HTMLInputElement>(null)
+  const pointerStartedInside = useRef(false)
   const generation = useRef(0)
   const mounted = useRef(false)
   const previousFocus = useRef(document.activeElement as HTMLElement | null)
@@ -152,7 +158,7 @@ export function BrandFormDialog({
   }, [hasUnsavedWork])
 
   useEffect(() => {
-    const el = dialog.current
+    const el = dialogElement
     if (!el) return
     const opener = previousFocus.current
     el.showModal()
@@ -162,7 +168,7 @@ export function BrandFormDialog({
       el.close()
       opener?.focus()
     }
-  }, [])
+  }, [dialogElement])
 
   useEffect(() => {
     if (
@@ -268,7 +274,9 @@ export function BrandFormDialog({
 
       return false
     }
-    if ([...draft.description].length > 4000) {
+    if (
+      brandDescriptionLength(draft.description) > BRAND_DESCRIPTION_MAX_LENGTH
+    ) {
       setError(t('errors.descriptionLength'))
       document.getElementById('brand-description')?.focus()
 
@@ -434,8 +442,6 @@ export function BrandFormDialog({
     placeholder: t('logo.placeholder'),
     noPreview: t('logo.noPreview'),
     unavailable: t('logo.unavailable'),
-    retryPreview: t('logo.retryPreview'),
-    loadingPreview: t('logo.loadingPreview'),
     chooseFile: t('logo.chooseFile'),
     upload: t('logo.upload'),
     replace: t('logo.replace'),
@@ -443,6 +449,9 @@ export function BrandFormDialog({
     keepCurrent: t('logo.keepCurrent'),
     cancelUpload: t('logo.cancelUpload'),
     unavailableForUpload: t('logo.unavailableForUpload'),
+    compatibility: t('logo.compatibility'),
+    direct: t('logo.direct'),
+    compatibilityUnavailable: t('logo.compatibilityUnavailable'),
     clearFailedUpload: t('logo.clearFailedUpload'),
     phases: {
       preparing: t('logo.preparing'),
@@ -481,6 +490,10 @@ export function BrandFormDialog({
   const baseValues = values(base)
   const latestValues = values(latest)
   const displayedBrand = latest ?? base ?? brand
+  const auditActor = (actor: string) =>
+    actor === subject && displayName
+      ? displayName
+      : actor || t('values.unknown')
   const draftValues = {
     ...draft,
     logo:
@@ -513,19 +526,33 @@ export function BrandFormDialog({
     if (discardAllowed()) onClose()
   }, [discardAllowed, onClose])
   useEffect(() => {
-    const el = dialog.current
+    const el = dialogElement
     if (!el) return
-    const closeOnBackdrop = (event: MouseEvent) => {
-      if (event.target === el) void close()
+    const trackPointer = (event: PointerEvent) => {
+      pointerStartedInside.current = event.target !== el
     }
+    const closeOnBackdrop = (event: MouseEvent) => {
+      const startedInside = pointerStartedInside.current
+      pointerStartedInside.current = false
+      if (event.target === el && !startedInside) void close()
+    }
+    const resetPointer = () => {
+      pointerStartedInside.current = false
+    }
+    el.addEventListener('pointerdown', trackPointer)
     el.addEventListener('click', closeOnBackdrop)
+    el.addEventListener('pointercancel', resetPointer)
 
-    return () => el.removeEventListener('click', closeOnBackdrop)
-  }, [close])
+    return () => {
+      el.removeEventListener('pointerdown', trackPointer)
+      el.removeEventListener('click', closeOnBackdrop)
+      el.removeEventListener('pointercancel', resetPointer)
+    }
+  }, [close, dialogElement])
   const dialogNode = (
     <dialog
-      ref={dialog}
-      className="fixed inset-y-0 right-0 m-0 ml-auto h-full max-h-none w-full max-w-[42rem] overflow-y-auto border-0 bg-card p-0 text-foreground shadow-[0_0_2rem_rgb(24_34_31_/_18%)] backdrop:bg-[rgb(24_34_31/42%)]"
+      ref={setDialogElement}
+      className="fixed inset-y-0 right-0 m-0 ml-auto h-full max-h-none w-full max-w-[37.5rem] overflow-hidden border-l border-border bg-card p-0 text-foreground shadow-[var(--shadow-overlay)] backdrop:bg-[var(--modal-backdrop)] max-[760px]:max-w-full"
       aria-labelledby="brand-form-title"
       onCancel={(event) => {
         event.preventDefault()
@@ -533,7 +560,7 @@ export function BrandFormDialog({
       }}
     >
       <form
-        className="flex min-h-full flex-col"
+        className="flex h-full min-h-0 flex-col"
         onSubmit={(event) => {
           event.preventDefault()
           void submit()
@@ -560,7 +587,7 @@ export function BrandFormDialog({
             <X aria-hidden="true" />
           </Button>
         </header>
-        <div className="grid flex-1 content-start gap-5 px-6 py-5">
+        <div className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto px-6 py-5">
           {error && (
             <p
               className="rounded-md bg-[color-mix(in_srgb,var(--destructive)_8%,var(--card))] px-3.5 py-3 text-sm text-destructive"
@@ -729,7 +756,11 @@ export function BrandFormDialog({
             </p>
           </div>
           <div className="grid gap-2">
-            <FieldLabel htmlFor="brand-slug" label={t('fields.slug')} />
+            <FieldLabel
+              htmlFor="brand-slug"
+              label={t('fields.slug')}
+              required={Boolean(brand)}
+            />
             <input
               id="brand-slug"
               className={inputClass}
@@ -773,21 +804,43 @@ export function BrandFormDialog({
             <textarea
               id="brand-description"
               className={`${inputClass} min-h-28 resize-y`}
-              maxLength={4000}
               value={draft.description}
               disabled={fieldsDisabled}
+              aria-describedby="brand-description-count"
               onChange={(event) =>
-                updateDraft('description', event.target.value)
+                updateDraft(
+                  'description',
+                  limitBrandDescription(event.target.value),
+                )
               }
             />
+            <p
+              id="brand-description-count"
+              className="m-0 text-right text-xs text-muted-foreground tabular-nums"
+              aria-live="polite"
+            >
+              {t('form.descriptionCount', {
+                count: brandDescriptionLength(draft.description),
+                max: BRAND_DESCRIPTION_MAX_LENGTH,
+              })}
+            </p>
           </div>
           <div className="grid gap-2">
-            <FieldLabel htmlFor="brand-status" label={t('fields.status')} />
+            <FieldLabel
+              htmlFor="brand-status"
+              label={t('fields.status')}
+              required
+              help={{
+                ariaLabel: t('form.statusHelpLabel'),
+                text: t('form.statusHelp'),
+                portalContainer: dialogElement,
+              }}
+            />
             <SelectField
               id="brand-status"
               value={draft.status}
               disabled={fieldsDisabled}
-              portalContainer={dialog}
+              portalContainer={dialogElement}
               options={[
                 { value: 'INACTIVE', label: t('values.INACTIVE') },
                 { value: 'ACTIVE', label: t('values.ACTIVE') },
@@ -799,16 +852,18 @@ export function BrandFormDialog({
             <FieldLabel
               htmlFor="brand-visibility"
               label={t('fields.visibility')}
+              required
               help={{
                 ariaLabel: t('form.visibilityHelpLabel'),
                 text: t('form.visibilityHelp'),
+                portalContainer: dialogElement,
               }}
             />
             <SelectField
               id="brand-visibility"
               value={draft.visibility}
               disabled={fieldsDisabled}
-              portalContainer={dialog}
+              portalContainer={dialogElement}
               options={[
                 { value: 'PRIVATE', label: t('values.PRIVATE') },
                 { value: 'PUBLIC', label: t('values.PUBLIC') },
@@ -826,6 +881,7 @@ export function BrandFormDialog({
             fit="contain"
             disabled={pending || (Boolean(recovery) && !canEditConflict)}
             savedAssetId={displayedBrand?.logoAssetId}
+            savedImage={displayedBrand?.logo}
             action={draft.logoAction}
             selectedAssetId={draft.logoAssetId}
             onWorkflowChange={updateUpload}
@@ -856,21 +912,13 @@ export function BrandFormDialog({
               <h3 className="m-0 font-semibold">{t('form.audit')}</h3>
               <p className="m-0 text-muted-foreground">{t('form.auditNote')}</p>
               <p className="m-0">
-                {t('form.createdBy')}:{' '}
-                {displayedBrand.createdBy === subject && displayName
-                  ? displayName
-                  : t('values.unknown')}{' '}
-                ·{' '}
+                {t('form.createdBy')}: {auditActor(displayedBrand.createdBy)} ·{' '}
                 {new Date(displayedBrand.createdAt).toLocaleString(
                   i18n.language,
                 )}
               </p>
               <p className="m-0">
-                {t('form.updatedBy')}:{' '}
-                {displayedBrand.updatedBy === subject && displayName
-                  ? displayName
-                  : t('values.unknown')}{' '}
-                ·{' '}
+                {t('form.updatedBy')}: {auditActor(displayedBrand.updatedBy)} ·{' '}
                 {new Date(displayedBrand.updatedAt).toLocaleString(
                   i18n.language,
                 )}
