@@ -91,7 +91,7 @@ Four primary CRs form this delivery order:
 
 **Exit gate — Integration & Verification:** integrate all four CRs; verify real browser→BFF→Ecommerce journeys, two-Shop isolation including one Owner owning two Shops, stale callbacks/session changes and existing P2 regressions. Prove actual Media→Ecommerce ownership verification with real-issued tokens and concurrent failure/resource-bound tests. Rehearse legacy Media V1/V2 upgrades in disposable databases. This gate is not a fifth research issue or a claim that deployment/provider checks passed; the [four readiness categories](../../03-architecture/media-service.md#migration-and-readiness-gates) remain separate.
 
-**Deferrals:** no Product/SKU/Pricing implementation, Catalog Lookup endpoints/permissions/clients, Shop-side catalog previews, standalone Account Management UI or Media Library. Category/Brand lookup and optional consumed preview belong to #41; Option/Value lookup to #42. Preserve current Platform image flows. After #46 acceptance, #41–#45 may be amended only with separate authorization; that does not authorize P3 implementation before P2.5 acceptance.
+**P2.5 scope:** it does not itself implement Product/SKU/Pricing, Catalog Lookup, Shop-side catalog previews, standalone Account Management UI or Media Library. Issue #41 separately implements Product metadata and read-only Category/Brand lookup; it does not complete P2.5 or the wider P3 phase. Option/Value lookup remains with #42. Preserve current Platform image flows. See the [Product architecture](../../03-architecture/ecommerce-product.md) and [Shop architecture](../../03-architecture/ecommerce-shop.md). P2.5 integration acceptance remains a separate gate.
 
 ### P3 — Product, SKU & Pricing Management
 
@@ -106,7 +106,7 @@ Four primary CRs form this delivery order:
 
 **Exit criteria:** an authorized Shop Owner operating within an owned Shop can create and publish a valid product with SKUs and media, edit it without violating uniqueness/price rules, and inspect it through Backoffice. Critical transitions, Shop/resource authorization and Media integration have automated coverage. Platform Admin status alone grants no Shop business access.
 
-**Approved direction:** immutable Product Shop, Shop-scoped Product slug and SKU code, SKU pricing in Shop currency (initially VND), independent publication and upload-only same-Shop gallery. Canonical rules and consuming CRs are in the [Shop architecture](../../03-architecture/ecommerce-shop.md#downstream-business-capabilities) and [Media architecture](../../03-architecture/media-service.md#approved-media-ownership-direction). Final monetary limits and capability details belong to their P3 CRs; Product implementation remains blocked until P2.5 acceptance.
+**Approved direction:** immutable Product Shop, Shop-scoped Product slug and SKU code, SKU pricing in Shop currency (initially VND), independent publication and upload-only same-Shop gallery. Issue #41 delivered DRAFT Product metadata and Category/Brand assignment; no SKU is required to create that metadata. SKU, pricing, gallery and publication remain later capabilities. Canonical rules and consuming CRs are in the [Shop architecture](../../03-architecture/ecommerce-shop.md#downstream-business-capabilities) and [Media architecture](../../03-architecture/media-service.md#approved-media-ownership-direction). Final monetary limits and remaining capability details belong to their P3 CRs. Full P2.5 acceptance and the P3 integration exit criteria remain open.
 
 ### P4 — Inventory Management
 
