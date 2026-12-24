@@ -29,6 +29,9 @@ export function advanceSessionGeneration() {
   for (const controller of pending) controller.abort()
   pending.clear()
 }
+export function getSessionGeneration() {
+  return generation
+}
 
 type RequestOptions = Omit<AxiosRequestConfig, 'signal'> & {
   signal?: AbortSignal | undefined
