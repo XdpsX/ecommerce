@@ -59,6 +59,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import com.ecommerce.api.adapter.web.support.SecurityProbeConfiguration;
+import com.ecommerce.api.category.application.model.CategoryCreateRequest;
+import com.ecommerce.api.category.application.service.CategoryService;
+import com.ecommerce.api.shared.model.Status;
+import com.ecommerce.api.shared.model.Visibility;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.RSAKey;
@@ -122,6 +126,9 @@ class ResourceServerSecurityIT {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    CategoryService categories;
 
     @Autowired
     DataSource dataSource;
@@ -1021,6 +1028,203 @@ class ResourceServerSecurityIT {
                                 "Authorization",
                                 "Bearer " + token(ISSUER, "ecommerce-api", List.of(), "ecommerce.api")))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void catalogLookupRequiresItsOwnPermissionAndThenCurrentShopOwnership() throws Exception {
+        UUID actor = UUID.randomUUID();
+        UUID shopId = UUID.randomUUID();
+        String shopRead =
+                "Bearer " + token(ISSUER, "ecommerce-api", List.of("shop:read"), "ecommerce.api", actor.toString());
+        String lookupRead = "Bearer "
+                + token(ISSUER, "ecommerce-api", List.of("catalog-lookup:read"), "ecommerce.api", actor.toString());
+
+        for (String route :
+                List.of("/api/shops/" + shopId + "/catalog/categories", "/api/shops/" + shopId + "/catalog/brands")) {
+            mvc.perform(get(route).header("Authorization", shopRead)).andExpect(status().isForbidden());
+            mvc.perform(get(route).header("Authorization", lookupRead)).andExpect(status().isNotFound());
+            mvc.perform(get(route)
+                            .header(
+                                    "Authorization",
+                                    "Bearer "
+                                            + token(
+                                                    ISSUER,
+                                                    "ecommerce-api",
+                                                    List.of("catalog-lookup:read"),
+                                                    "identity.admin",
+                                                    actor.toString())))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    void productCapabilitiesAreIndependentAndProductRoutesRemainShopScoped() throws Exception {
+        for (int mask = 0; mask < 8; mask++) {
+            List<String> permissions = new java.util.ArrayList<>();
+            if ((mask & 1) != 0) permissions.add("product:read");
+            if ((mask & 2) != 0) permissions.add("product:write");
+            if ((mask & 4) != 0) permissions.add("catalog-lookup:read");
+            var result = mvc.perform(get("/api/workspaces")
+                            .header(
+                                    "Authorization",
+                                    "Bearer " + token(ISSUER, "ecommerce-api", permissions, "ecommerce.api")))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            assertThat(jsonValue(result, "$.productRead")).isEqualTo(Boolean.toString((mask & 1) != 0));
+            assertThat(jsonValue(result, "$.productWrite")).isEqualTo(Boolean.toString((mask & 2) != 0));
+            assertThat(jsonValue(result, "$.catalogLookupRead")).isEqualTo(Boolean.toString((mask & 4) != 0));
+        }
+
+        UUID owner = UUID.randomUUID();
+        UUID otherOwner = UUID.randomUUID();
+        UUID shopA = insertProductShop(owner, "product-a-" + UUID.randomUUID());
+        UUID shopB = insertProductShop(owner, "product-b-" + UUID.randomUUID());
+        UUID foreignShop = insertProductShop(otherOwner, "product-foreign-" + UUID.randomUUID());
+        UUID category = categories
+                .create(
+                        new CategoryCreateRequest(
+                                "Product Security " + UUID.randomUUID(),
+                                null,
+                                null,
+                                null,
+                                null,
+                                Status.ACTIVE,
+                                Visibility.PRIVATE),
+                        owner)
+                .id();
+        String write =
+                "Bearer " + token(ISSUER, "ecommerce-api", List.of("product:write"), "ecommerce.api", owner.toString());
+        var created = mvc.perform(post("/api/shops/" + shopA + "/products")
+                        .header("Authorization", write)
+                        .contentType("application/json")
+                        .content("{\"name\":\"Security Product\",\"slug\":\"security-product\",\"categoryId\":\""
+                                + category + "\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn();
+        String productId = jsonValue(created, "$.id");
+
+        String read =
+                "Bearer " + token(ISSUER, "ecommerce-api", List.of("product:read"), "ecommerce.api", owner.toString());
+        mvc.perform(get("/api/shops/" + shopA + "/products").header("Authorization", read))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.content[0].id").value(productId));
+        mvc.perform(get("/api/shops/" + shopA + "/products/" + productId).header("Authorization", read))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/shops/" + shopB + "/products/" + productId).header("Authorization", read))
+                .andExpect(status().isNotFound());
+
+        String foreignRead = "Bearer "
+                + token(ISSUER, "ecommerce-api", List.of("product:read"), "ecommerce.api", otherOwner.toString());
+        mvc.perform(get("/api/shops/" + shopA + "/products/" + productId).header("Authorization", foreignRead))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/shops/" + foreignShop + "/products").header("Authorization", foreignRead))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty());
+
+        mvc.perform(get("/api/shops/" + shopA + "/products").header("Authorization", write))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/shops/" + shopA + "/products/slug-suggestion?name=Security")
+                        .header("Authorization", write))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slug").value("security"));
+        mvc.perform(post("/api/shops/" + shopA + "/products")
+                        .header("Authorization", write)
+                        .contentType("application/json")
+                        .content("{\"name\":\"Duplicate slug\",\"slug\":\"security-product\",\"categoryId\":\""
+                                + category + "\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRODUCT_SLUG_CONFLICT"));
+        mvc.perform(put("/api/shops/" + shopA + "/products/" + productId)
+                        .header("Authorization", write)
+                        .contentType("application/json")
+                        .content("{\"name\":\"Stale update\",\"slug\":\"security-product\",\"categoryId\":\"" + category
+                                + "\",\"expectedVersion\":99}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRODUCT_VERSION_CONFLICT"));
+        Long productsBeforeInvalidRequest =
+                jdbc.queryForObject("SELECT count(*) FROM products WHERE shop_id = ?", Long.class, shopA);
+        mvc.perform(post("/api/shops/" + shopA + "/products")
+                        .header("Authorization", write)
+                        .contentType("application/json")
+                        .content("{\"name\":\"\",\"slug\":\"invalid\",\"categoryId\":\"" + category + "\"}"))
+                .andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM products WHERE shop_id = ?", Long.class, shopA))
+                .isEqualTo(productsBeforeInvalidRequest);
+        String shopRead =
+                "Bearer " + token(ISSUER, "ecommerce-api", List.of("shop:read"), "ecommerce.api", owner.toString());
+        mvc.perform(get("/api/shops/" + shopA + "/products").header("Authorization", shopRead))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/shops/" + shopA + "/catalog/categories").header("Authorization", shopRead))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/shops/" + shopA + "/products?sortBy=unknown").header("Authorization", read))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+        mvc.perform(get("/api/shops/" + shopA + "/products")
+                        .header(
+                                "Authorization",
+                                "Bearer "
+                                        + token(
+                                                ISSUER,
+                                                "ecommerce-api",
+                                                List.of("product:read"),
+                                                "identity.admin",
+                                                owner.toString())))
+                .andExpect(status().isForbidden());
+    }
+
+    private UUID insertProductShop(UUID owner, String slug) {
+        UUID id = UUID.randomUUID();
+        Timestamp now = Timestamp.from(Instant.now());
+        jdbc.update(
+                "INSERT INTO shops (id, owner_id, name, slug, created_at, created_by, updated_at, updated_by) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                id,
+                owner,
+                "Product Security Shop",
+                slug,
+                now,
+                owner,
+                now,
+                owner);
+        return id;
+    }
+
+    @Test
+    void categoryLockTimeoutReturns503AndAWriteAfterLockReleaseSucceeds() throws Exception {
+        UUID actor = UUID.randomUUID();
+        String authorization = "Bearer "
+                + token(ISSUER, "ecommerce-api", List.of("category:write"), "ecommerce.api", actor.toString());
+        var before = jdbc.queryForObject("SELECT COUNT(*) FROM categories", Integer.class);
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.queryForObject(
+                    "SELECT singleton_id FROM category_structure_state WHERE singleton_id = 1 FOR UPDATE",
+                    Integer.class);
+            try (var pool = Executors.newSingleThreadExecutor()) {
+                var blockedWrite = pool.submit(() -> mvc.perform(post("/api/admin/categories")
+                                .header("Authorization", authorization)
+                                .contentType("application/json")
+                                .content("{\"name\":\"Contended category\"}"))
+                        .andReturn());
+                try {
+                    var result = blockedWrite.get(5, TimeUnit.SECONDS);
+                    assertThat(result.getResponse().getStatus()).isEqualTo(503);
+                    assertThat(result.getResponse().getContentAsString()).contains("WRITE_CONTENTION");
+                } catch (Exception exception) {
+                    throw new IllegalStateException("The lock-timeout HTTP request did not complete.", exception);
+                }
+            }
+        });
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM categories", Integer.class))
+                .isEqualTo(before);
+        mvc.perform(post("/api/admin/categories")
+                        .header("Authorization", authorization)
+                        .contentType("application/json")
+                        .content("{\"name\":\"After contention\"}"))
+                .andExpect(status().isCreated());
     }
 
     @Test

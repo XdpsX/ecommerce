@@ -1,5 +1,11 @@
 import { BrandRoute } from './BrandRoutes'
 import { CategoryListRoute, CategoryStructureRoute } from './CategoryRoutes'
+import {
+  ProductCreateRoute,
+  ProductDetailRoute,
+  ProductEditRoute,
+  ProductListRoute,
+} from './ProductRoutes'
 import { NotFound, RouteError } from './RouteStates'
 import { ShopProfileRoute } from './ShopProfileRoute'
 import { ShopRoute } from './ShopRoutes'
@@ -15,6 +21,7 @@ import { LoginPage } from '@/features/auth/pages/LoginPage'
 import { validateBrandSearch } from '@/features/brands/model/brandSearch'
 import { validateCategorySearch } from '@/features/categories/model/categorySearch'
 import { HomePage } from '@/features/home/pages/HomePage'
+import { validateProductSearch } from '@/features/products/model/productSearch'
 import {
   DefaultWorkspaceRoute,
   WorkspaceAccess,
@@ -149,6 +156,58 @@ const shopProfileRoute = createRoute({
   component: ShopProfileRoute,
 })
 
+const productListRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/shops/$shopId/products',
+  validateSearch: (search: Record<string, unknown>) =>
+    validateProductSearch(search),
+  component: () => (
+    <RequireAuth>
+      <WorkspaceAccess capability="productRead">
+        <ProductListRoute />
+      </WorkspaceAccess>
+    </RequireAuth>
+  ),
+})
+
+const productDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/shops/$shopId/products/$productId',
+  validateSearch: (search: Record<string, unknown>) =>
+    validateProductSearch(search),
+  component: () => (
+    <RequireAuth>
+      <WorkspaceAccess capability="productRead">
+        <ProductDetailRoute />
+      </WorkspaceAccess>
+    </RequireAuth>
+  ),
+})
+
+const productCreateRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/shops/$shopId/products/new',
+  validateSearch: (search: Record<string, unknown>) =>
+    validateProductSearch(search),
+  component: () => (
+    <RequireAuth>
+      <ProductCreateRoute />
+    </RequireAuth>
+  ),
+})
+
+const productEditRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/shops/$shopId/products/$productId/edit',
+  validateSearch: (search: Record<string, unknown>) =>
+    validateProductSearch(search),
+  component: () => (
+    <RequireAuth>
+      <ProductEditRoute />
+    </RequireAuth>
+  ),
+})
+
 const variantOptionListRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/variant-options',
@@ -185,6 +244,10 @@ const routeTree = rootRoute.addChildren([
   shopRoute,
   ownerShopsRoute,
   shopProfileRoute,
+  productListRoute,
+  productCreateRoute,
+  productDetailRoute,
+  productEditRoute,
   variantOptionListRoute,
   variantOptionDetailRoute,
   loginRoute,

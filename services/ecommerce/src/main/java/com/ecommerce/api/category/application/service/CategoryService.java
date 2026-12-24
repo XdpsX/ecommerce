@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -33,6 +34,8 @@ import com.ecommerce.api.category.application.model.CategoryData;
 import com.ecommerce.api.category.application.model.CategoryDeleteRequest;
 import com.ecommerce.api.category.application.model.CategoryLimits;
 import com.ecommerce.api.category.application.model.CategoryListQuery;
+import com.ecommerce.api.category.application.model.CategoryLookupItem;
+import com.ecommerce.api.category.application.model.CategoryLookupQuery;
 import com.ecommerce.api.category.application.model.CategoryMoveRequest;
 import com.ecommerce.api.category.application.model.CategoryNameQuery;
 import com.ecommerce.api.category.application.model.CategoryParentCandidate;
@@ -48,6 +51,7 @@ import com.ecommerce.api.category.domain.service.CategorySlugPolicy;
 import com.ecommerce.api.shared.error.BusinessException;
 import com.ecommerce.api.shared.error.CommonError;
 import com.ecommerce.api.shared.model.PublicMediaImage;
+import com.ecommerce.api.shop.application.service.ShopService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -59,6 +63,7 @@ public class CategoryService {
     private final CategoryLimits limits;
     private final PlatformTransactionManager transactionManager;
     private final CategoryMediaClient mediaClient;
+    private final ShopService shops;
 
     public CategoryView create(CategoryCreateRequest input, UUID actor) {
         return create(input, actor, null);
@@ -84,6 +89,8 @@ public class CategoryService {
     }
 
     private CategoryView createAttempt(CategoryCreateRequest input, UUID actor, UUID id, PublicMediaImage image) {
+        queries.setLocalWriteTimeouts();
+        queries.lockStructureState();
         String name = input.name();
         String slug = input.slug() == null ? CategorySlugPolicy.suggest(name) : input.slug();
         if (!CategorySlugPolicy.valid(slug)) throw invalid("slug");
@@ -138,6 +145,26 @@ public class CategoryService {
                 queries.currentStructureRevision(),
                 effectiveVisibility(category.id()),
                 breadcrumb(category, categories.findAllData()));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<CategoryLookupItem> lookup(UUID shopId, UUID actorId, CategoryLookupQuery query) {
+        shops.ownedDetail(shopId, actorId);
+        return queries.findAssignablePage(query, limits.maxDepth());
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireAssignable(UUID categoryId) {
+        queries.setLocalWriteTimeouts();
+        queries.lockStructureState();
+        if (!queries.isAssignable(categoryId, limits.maxDepth())) {
+            throw new BusinessException(CategoryError.CATEGORY_NOT_ASSIGNABLE);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isAssignable(UUID categoryId) {
+        return queries.isAssignable(categoryId, limits.maxDepth());
     }
 
     @Transactional(readOnly = true)
@@ -212,6 +239,8 @@ public class CategoryService {
         final String canonicalPreview = previewUrl;
         TransactionTemplate transaction = new TransactionTemplate(transactionManager);
         return transaction.execute(status -> {
+            queries.setLocalWriteTimeouts();
+            queries.lockStructureState();
             CategoryData latest = find(id);
             checkVersion(latest, input.expectedVersion());
             CategoryData changed = latest.update(
@@ -254,6 +283,8 @@ public class CategoryService {
 
     @Transactional
     public CategoryStructureResult move(UUID id, CategoryMoveRequest input, UUID actor) {
+        queries.setLocalWriteTimeouts();
+        queries.lockStructureState();
         long revision = queries.currentStructureRevision();
         checkRevision(input.expectedStructureRevision(), revision);
         List<CategoryData> tree = categories.findAllData();
@@ -301,6 +332,8 @@ public class CategoryService {
 
     @Transactional
     public CategoryStructureResult reorder(CategoryReorderRequest input, UUID actor) {
+        queries.setLocalWriteTimeouts();
+        queries.lockStructureState();
         long revision = queries.currentStructureRevision();
         checkRevision(input.expectedStructureRevision(), revision);
         List<CategoryData> tree = categories.findAllData();
@@ -326,6 +359,8 @@ public class CategoryService {
 
     @Transactional
     public CategorySnapshot saveStructure(CategoryStructureBatchRequest input, UUID actor) {
+        queries.setLocalWriteTimeouts();
+        queries.lockStructureState();
         long revision = queries.currentStructureRevision();
         checkRevision(input.expectedStructureRevision(), revision);
         List<CategoryData> tree = categories.findAllData();
@@ -439,6 +474,8 @@ public class CategoryService {
 
     @Transactional
     public void delete(UUID id, CategoryDeleteRequest input, UUID actor) {
+        queries.setLocalWriteTimeouts();
+        queries.lockStructureState();
         long revision = queries.currentStructureRevision();
         checkRevision(input.expectedStructureRevision(), revision);
         List<CategoryData> tree = categories.findAllData();
@@ -447,6 +484,8 @@ public class CategoryService {
         checkVersion(target, input.expectedVersion());
         if (tree.stream().anyMatch(c -> Objects.equals(c.parentId(), id)))
             throw new BusinessException(CategoryError.CATEGORY_IN_USE, "Category has child categories.");
+        if (queries.isReferencedByProduct(id))
+            throw new BusinessException(CategoryError.CATEGORY_IN_USE, "Category is assigned to a Product.");
         if (!queries.compareAndAdvanceStructureRevision(revision)) throw structureConflict();
         categories.deleteCategory(target);
         Instant now = now();

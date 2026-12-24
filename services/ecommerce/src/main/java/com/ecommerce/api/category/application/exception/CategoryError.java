@@ -9,6 +9,7 @@ public enum CategoryError implements BusinessError {
     CATEGORY_STRUCTURE_CONFLICT(ErrorCategory.CONFLICT),
     CATEGORY_SLUG_CONFLICT(ErrorCategory.CONFLICT),
     CATEGORY_IN_USE(ErrorCategory.CONFLICT),
+    CATEGORY_NOT_ASSIGNABLE(ErrorCategory.CONFLICT),
     INVALID_CATEGORY_HIERARCHY(ErrorCategory.BAD_REQUEST),
     CATEGORY_DEPTH_EXCEEDED(ErrorCategory.BAD_REQUEST);
 

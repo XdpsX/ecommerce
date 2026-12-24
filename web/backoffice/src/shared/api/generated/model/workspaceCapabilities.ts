@@ -18,4 +18,7 @@ export interface WorkspaceCapabilities {
   shopProvision: boolean
   shopRead: boolean
   shopWrite: boolean
+  productRead: boolean
+  productWrite: boolean
+  catalogLookupRead: boolean
 }

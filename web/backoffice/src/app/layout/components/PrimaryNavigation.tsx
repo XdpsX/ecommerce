@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   List,
   ListTree,
+  PackageSearch,
   SlidersHorizontal,
   Store,
   Tag,
@@ -43,6 +44,7 @@ export function PrimaryNavigation({
   const [expanded, setExpanded] = useState(categoryRoute && !collapsed)
   const pendingFromHref = useRef<string | undefined>(undefined)
   const listId = useId()
+  const selectedShopId = path.match(/^\/shops\/([^/]+)\//)?.[1]
 
   useEffect(() => {
     if (
@@ -258,6 +260,40 @@ export function PrimaryNavigation({
           </span>
         </Link>
       )}
+      {capabilities.data &&
+        selectedShopId &&
+        (capabilities.data.productRead ||
+          (capabilities.data.productWrite &&
+            capabilities.data.catalogLookupRead)) && (
+          <Link
+            activeOptions={{ exact: false }}
+            activeProps={{ className: activeNavLinkClass }}
+            className={navLinkClass}
+            onClick={trackNavigation}
+            aria-label={t('navigation.products')}
+            title={collapsed ? t('navigation.products') : undefined}
+            to={
+              capabilities.data.productRead
+                ? '/shops/$shopId/products'
+                : '/shops/$shopId/products/new'
+            }
+            params={{ shopId: selectedShopId }}
+            search={{
+              page: 0,
+              size: 20,
+              sortBy: 'createdAt',
+              sortDirection: 'desc',
+            }}
+          >
+            <PackageSearch
+              className="size-[1.125rem] shrink-0 stroke-[1.8]"
+              aria-hidden="true"
+            />
+            <span className={collapsed ? 'hidden' : undefined}>
+              {t('navigation.products')}
+            </span>
+          </Link>
+        )}
     </nav>
   )
 }

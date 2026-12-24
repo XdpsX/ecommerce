@@ -2,7 +2,18 @@ package com.ecommerce.api.shared.error;
 
 public enum CommonError implements BusinessError {
     BAD_REQUEST,
-    VALIDATION_FAILED;
+    VALIDATION_FAILED,
+    WRITE_CONTENTION(ErrorCategory.UNAVAILABLE);
+
+    private final ErrorCategory category;
+
+    CommonError() {
+        this(ErrorCategory.BAD_REQUEST);
+    }
+
+    CommonError(ErrorCategory category) {
+        this.category = category;
+    }
 
     @Override
     public String code() {
@@ -11,6 +22,6 @@ public enum CommonError implements BusinessError {
 
     @Override
     public ErrorCategory category() {
-        return ErrorCategory.BAD_REQUEST;
+        return category;
     }
 }

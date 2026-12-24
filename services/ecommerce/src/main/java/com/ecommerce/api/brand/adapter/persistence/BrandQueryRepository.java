@@ -5,6 +5,7 @@ import static com.ecommerce.api.generated.jooq.tables.Brands.BRANDS;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 import org.jooq.Condition;
 import org.jooq.Field;
@@ -16,6 +17,8 @@ import org.springframework.stereotype.Repository;
 
 import com.ecommerce.api.brand.application.model.BrandData;
 import com.ecommerce.api.brand.application.model.BrandListQuery;
+import com.ecommerce.api.brand.application.model.BrandLookupItem;
+import com.ecommerce.api.brand.application.model.BrandLookupQuery;
 
 import lombok.RequiredArgsConstructor;
 
@@ -23,6 +26,60 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class BrandQueryRepository {
     private final org.jooq.DSLContext dsl;
+
+    public void setLocalWriteTimeouts() {
+        dsl.execute("SET LOCAL lock_timeout = '2s'");
+        dsl.execute("SET LOCAL statement_timeout = '10s'");
+    }
+
+    public boolean lockAssignable(UUID id) {
+        return dsl.select(BRANDS.ID)
+                        .from(BRANDS)
+                        .where(BRANDS.ID.eq(id).and(BRANDS.STATUS.eq("ACTIVE")))
+                        .forShare()
+                        .fetchOne()
+                != null;
+    }
+
+    public boolean isAssignable(UUID id) {
+        return dsl.fetchExists(
+                dsl.selectOne().from(BRANDS).where(BRANDS.ID.eq(id).and(BRANDS.STATUS.eq("ACTIVE"))));
+    }
+
+    public boolean isReferencedByProduct(UUID id) {
+        return dsl.fetchExists(org.jooq
+                .impl
+                .DSL
+                .selectOne()
+                .from("products")
+                .where(org.jooq.impl.DSL.field("brand_id", UUID.class).eq(id)));
+    }
+
+    public Page<BrandLookupItem> findAssignablePage(BrandLookupQuery query) {
+        var pageable = PageRequest.of(query.page(), query.size());
+        Condition where = BRANDS.STATUS.eq("ACTIVE");
+        if (query.q() != null) {
+            var search = DSL.val(query.q(), String.class);
+            where = where.and(DSL.condition("position(lower({0}) in lower({1})) > 0", search, BRANDS.NAME)
+                    .or(DSL.condition("{0}::text = {1}", BRANDS.ID, search)));
+        }
+        long total = dsl.selectCount().from(BRANDS).where(where).fetchOne(0, Long.class);
+        long offset = pageable.getOffset();
+        if (offset > Integer.MAX_VALUE || offset >= total) return new PageImpl<>(List.of(), pageable, total);
+        List<BrandLookupItem> content = dsl.select(BRANDS.ID, BRANDS.NAME)
+                .from(BRANDS)
+                .where(where)
+                .orderBy(
+                        DSL.field(
+                                        "normalize(casefold(normalize({0}, NFC) COLLATE pg_unicode_fast), NFC) COLLATE \"C\"",
+                                        String.class, BRANDS.NAME)
+                                .asc(),
+                        BRANDS.ID.asc())
+                .limit(query.size())
+                .offset((int) offset)
+                .fetch(row -> new BrandLookupItem(row.get(BRANDS.ID), row.get(BRANDS.NAME)));
+        return new PageImpl<>(content, pageable, total);
+    }
 
     public Page<BrandData> findPage(BrandListQuery query) {
         var pageable = PageRequest.of(query.page(), query.size());

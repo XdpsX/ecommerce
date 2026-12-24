@@ -37,7 +37,10 @@ public class WorkspaceController {
                 has(authorities, "shop-admin:read"),
                 has(authorities, "shop-admin:write") && delegated,
                 has(authorities, "shop:read"),
-                has(authorities, "shop:write"));
+                has(authorities, "shop:write"),
+                has(authorities, "product:read"),
+                has(authorities, "product:write"),
+                has(authorities, "catalog-lookup:read"));
     }
 
     private static boolean has(Set<String> authorities, String permission) {

@@ -9,6 +9,8 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ecommerce.api.brand.adapter.http.BrandMediaClient;
@@ -18,6 +20,8 @@ import com.ecommerce.api.brand.application.exception.BrandError;
 import com.ecommerce.api.brand.application.model.BrandCreateRequest;
 import com.ecommerce.api.brand.application.model.BrandData;
 import com.ecommerce.api.brand.application.model.BrandListQuery;
+import com.ecommerce.api.brand.application.model.BrandLookupItem;
+import com.ecommerce.api.brand.application.model.BrandLookupQuery;
 import com.ecommerce.api.brand.application.model.BrandNameQuery;
 import com.ecommerce.api.brand.application.model.BrandUpdateRequest;
 import com.ecommerce.api.brand.application.model.BrandView;
@@ -25,6 +29,7 @@ import com.ecommerce.api.brand.domain.service.BrandSlugPolicy;
 import com.ecommerce.api.shared.error.BusinessException;
 import com.ecommerce.api.shared.error.CommonError;
 import com.ecommerce.api.shared.model.PublicMediaImage;
+import com.ecommerce.api.shop.application.service.ShopService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -35,6 +40,7 @@ public class BrandService {
     private final BrandQueryRepository queries;
     private final BrandMediaClient mediaClient;
     private final PlatformTransactionManager transactionManager;
+    private final ShopService shops;
 
     public BrandView create(BrandCreateRequest input, UUID actor) {
         return create(input, actor, null);
@@ -67,6 +73,25 @@ public class BrandService {
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Page<BrandView> list(BrandListQuery query) {
         return queries.findPage(query).map(BrandView::from);
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public Page<BrandLookupItem> lookup(UUID shopId, UUID actorId, BrandLookupQuery query) {
+        shops.ownedDetail(shopId, actorId);
+        return queries.findAssignablePage(query);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireAssignable(UUID brandId) {
+        queries.setLocalWriteTimeouts();
+        if (!queries.lockAssignable(brandId)) {
+            throw new BusinessException(BrandError.BRAND_NOT_ASSIGNABLE);
+        }
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public boolean isAssignable(UUID brandId) {
+        return queries.isAssignable(brandId);
     }
 
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
@@ -108,6 +133,7 @@ public class BrandService {
         final String canonicalThumbnail = thumbnailUrl;
         final String canonicalPreview = previewUrl;
         BrandData saved = new TransactionTemplate(transactionManager).execute(status -> {
+            queries.setLocalWriteTimeouts();
             BrandData latest = brands.findById(id).orElseThrow(() -> new BusinessException(BrandError.BRAND_NOT_FOUND));
             latest.requireVersion(input.expectedVersion());
             BrandData changed = new BrandData(
@@ -137,9 +163,11 @@ public class BrandService {
 
     public void delete(UUID id, long expectedVersion) {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            queries.setLocalWriteTimeouts();
             BrandData current =
                     brands.findById(id).orElseThrow(() -> new BusinessException(BrandError.BRAND_NOT_FOUND));
             current.requireVersion(expectedVersion);
+            if (queries.isReferencedByProduct(id)) throw new BusinessException(BrandError.BRAND_IN_USE);
             brands.delete(current);
         });
     }

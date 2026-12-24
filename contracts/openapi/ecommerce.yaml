@@ -635,6 +635,138 @@ paths:
         '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
         '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
         '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/products:
+    servers: [{ url: /api }]
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listProducts
+      description: Requires current Shop ownership and product:read. q is literal, case-insensitive name/slug search; slug is exact, case-sensitive recovery and is independent of the other filters. Results sort by the selected key and UUID ascending as the final tie-breaker. Text lengths are Unicode code points after the documented trim/NFC normalization.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200, description: Maximum 200 Unicode code points after trim and NFC normalization. } }
+        - { name: slug, in: query, schema: { type: string, minLength: 1, maxLength: 200, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', description: Exact case-sensitive slug lookup for create recovery; no q/category/brand filters may be combined with this parameter. } }
+        - { name: categoryId, in: query, schema: { type: string, format: uuid } }
+        - { name: brandId, in: query, schema: { type: string, format: uuid } }
+        - { name: sortBy, in: query, schema: { type: string, enum: [name, createdAt, updatedAt], default: createdAt } }
+        - { name: sortDirection, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
+      responses:
+        '200': { description: Shop-scoped Product page; no-store., headers: { Cache-Control: { schema: { type: string, const: no-store } } }, content: { application/json: { schema: { $ref: '#/components/schemas/ProductPage' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+    post:
+      operationId: createProduct
+      description: Requires current Shop ownership and product:write. Creates a DRAFT with server-owned actor/audit fields; Category must be currently assignable and optional Brand must be ACTIVE. No lookup permission is required when IDs are supplied. No Product/SKU publication fields are accepted. The browser must not automatically replay a request with an unknown outcome.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ProductCreateRequest' } } }
+      responses:
+        '201':
+          description: Created DRAFT Product; no-store.
+          headers:
+            Location: { schema: { type: string, format: uri-reference } }
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ProductView' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict', description: PRODUCT_SLUG_CONFLICT or CATEGORY_NOT_ASSIGNABLE / BRAND_NOT_ASSIGNABLE. }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable', description: WRITE_CONTENTION; no Product write was committed. }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/products/slug-suggestion:
+    servers: [{ url: /api }]
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: suggestProductSlug
+      description: 'Requires current Shop ownership and product:write. Returns an unreserved candidate: the normalized base then numeric suffixes -1 through -100 in one bounded lookup. Exhaustion returns PRODUCT_SLUG_SUGGESTION_UNAVAILABLE. Name is normalized before Unicode code-point length validation.'
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200, description: Trimmed and NFC-normalized; 1–200 Unicode code points. } }
+      responses:
+        '200': { description: 'Editable, non-reserved slug candidate.', headers: { Cache-Control: { schema: { type: string, const: no-store } } }, content: { application/json: { schema: { $ref: '#/components/schemas/SlugSuggestionResponse' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict', description: PRODUCT_SLUG_SUGGESTION_UNAVAILABLE. }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/products/{productId}:
+    servers: [{ url: /api }]
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getProduct
+      description: Requires current Shop ownership and product:read. Both Shop and Product IDs are constrained in the lookup; a Product under another Shop is not disclosed.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      responses:
+        '200': { description: DRAFT Product detail and current Category/Brand display data; no-store., headers: { Cache-Control: { schema: { type: string, const: no-store } } }, content: { application/json: { schema: { $ref: '#/components/schemas/ProductView' } } } }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+    put:
+      operationId: updateProduct
+      description: Requires current Shop ownership and product:write. Fully replaces metadata and requires expectedVersion even for a no-op. The Category is required. A missing/null Brand clears it. Re-sending unchanged Category/Brand IDs retains current references even when they are now inactive; only changed references are checked for current assignment eligibility. An unknown commit outcome is not automatically retried.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ProductUpdateRequest' } } }
+      responses:
+        '200': { description: Updated or unchanged DRAFT Product; no-store., headers: { Cache-Control: { schema: { type: string, const: no-store } } }, content: { application/json: { schema: { $ref: '#/components/schemas/ProductView' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict', description: PRODUCT_SLUG_CONFLICT, PRODUCT_VERSION_CONFLICT or CATEGORY_NOT_ASSIGNABLE / BRAND_NOT_ASSIGNABLE. }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable', description: WRITE_CONTENTION; the transaction rolled back. }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/catalog/categories:
+    servers: [{ url: /api }]
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listAssignableCategories
+      description: Requires current Shop ownership and catalog-lookup:read. Returns only ACTIVE Categories whose full ancestor chain is ACTIVE; PUBLIC and PRIVATE Categories are both assignable. This discovery API does not grant Platform Category management access.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200, description: Maximum 200 Unicode code points after trim and NFC normalization. } }
+      responses:
+        '200': { description: Paginated assignable Category choices., headers: { Cache-Control: { schema: { type: string, const: no-store } } }, content: { application/json: { schema: { $ref: '#/components/schemas/CategoryLookupPage' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/catalog/brands:
+    servers: [{ url: /api }]
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listAssignableBrands
+      description: Requires current Shop ownership and catalog-lookup:read. Returns ACTIVE Brands regardless of PUBLIC/PRIVATE visibility; this discovery API does not grant Platform Brand management access.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200, description: Maximum 200 Unicode code points after trim and NFC normalization. } }
+      responses:
+        '200': { description: Paginated assignable Brand choices., headers: { Cache-Control: { schema: { type: string, const: no-store } } }, content: { application/json: { schema: { $ref: '#/components/schemas/BrandLookupPage' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
 components:
   securitySchemes:
     ecommerceOAuth:
@@ -645,10 +777,122 @@ components:
           tokenUrl: http://localhost:9000/oauth2/token
           scopes: { ecommerce.api: Ecommerce API access }
   schemas:
+    ProductPublicationStatus: { type: string, enum: [DRAFT] }
+    ProductCreateRequest:
+      type: object
+      required: [name, slug, categoryId]
+      additionalProperties: false
+      description: Text is rejected if it contains NUL or unpaired UTF-16 surrogates. Name/description are trimmed using U+0000–U+0020 edge characters then NFC-normalized before code-point length validation; interior whitespace and NBSP are preserved. Empty canonical description is stored as null.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200, description: 1–200 Unicode code points after trim and NFC normalization. }
+        slug: { type: string, minLength: 1, maxLength: 200, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', description: 'Explicit, editable and Shop-unique; trimmed using U+0000–U+0020 edge characters, not generated or reserved by the server.' }
+        description: { type: [string, 'null'], maxLength: 4000, description: Plain text; maximum 4000 Unicode code points after trim and NFC normalization. }
+        categoryId: { type: string, format: uuid, description: Required Category association. }
+        brandId: { type: [string, 'null'], format: uuid, description: Optional Brand; null or omission means no Brand. }
+    ProductUpdateRequest:
+      type: object
+      required: [name, slug, categoryId, expectedVersion]
+      additionalProperties: false
+      description: Full metadata replacement. Missing/null Brand clears it; Category is required. Unchanged references are retained even if currently inactive. Text normalization and invalid Unicode rules match ProductCreateRequest.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200, description: 1–200 Unicode code points after trim and NFC normalization. }
+        slug: { type: string, minLength: 1, maxLength: 200, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+        description: { type: [string, 'null'], maxLength: 4000, description: Null or omission clears; maximum 4000 Unicode code points after trim and NFC normalization. }
+        categoryId: { type: string, format: uuid }
+        brandId: { type: [string, 'null'], format: uuid, description: Null or omission clears the optional Brand. }
+        expectedVersion: { type: integer, minimum: 0 }
+    SlugSuggestionResponse:
+      type: object
+      required: [slug]
+      additionalProperties: false
+      properties:
+        slug: { type: string, minLength: 1, maxLength: 200, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+    ProductCategoryReference:
+      type: object
+      required: [id, name, breadcrumb, status, visibility, assignable]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        breadcrumb: { type: array, items: { type: string } }
+        status: { $ref: '#/components/schemas/Status' }
+        visibility: { $ref: '#/components/schemas/Visibility' }
+        assignable: { type: boolean, description: True only when this Category and every ancestor are ACTIVE. Visibility does not affect assignment. }
+    ProductBrandReference:
+      type: object
+      required: [id, name, status, visibility, assignable]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { $ref: '#/components/schemas/Status' }
+        visibility: { $ref: '#/components/schemas/Visibility' }
+        assignable: { type: boolean, description: True only when the Brand is ACTIVE; visibility does not affect assignment. }
+    ProductSummary:
+      type: object
+      required: [id, shopId, name, slug, publicationStatus, category, brand, version, createdAt, createdBy, updatedAt, updatedBy]
+      properties:
+        id: { type: string, format: uuid }
+        shopId: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        publicationStatus: { $ref: '#/components/schemas/ProductPublicationStatus' }
+        category: { $ref: '#/components/schemas/ProductCategoryReference' }
+        brand: { oneOf: [{ $ref: '#/components/schemas/ProductBrandReference' }, { type: 'null' }] }
+        version: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string, format: uuid }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string, format: uuid }
+    ProductView:
+      allOf:
+        - $ref: '#/components/schemas/ProductSummary'
+        - type: object
+          required: [description]
+          properties:
+            description: { type: [string, 'null'], maxLength: 4000 }
+    ProductPage:
+      type: object
+      required: [content, totalElements, totalPages, number, size]
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/ProductSummary' } }
+        totalElements: { type: integer, minimum: 0 }
+        totalPages: { type: integer, minimum: 0 }
+        number: { type: integer, minimum: 0 }
+        size: { type: integer, minimum: 1, maximum: 100 }
+    CategoryLookupItem:
+      type: object
+      required: [id, name, breadcrumb]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        breadcrumb: { type: array, items: { type: string } }
+    BrandLookupItem:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    CategoryLookupPage:
+      type: object
+      required: [content, totalElements, totalPages, number, size]
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/CategoryLookupItem' } }
+        totalElements: { type: integer, minimum: 0 }
+        totalPages: { type: integer, minimum: 0 }
+        number: { type: integer, minimum: 0 }
+        size: { type: integer, minimum: 1, maximum: 100 }
+    BrandLookupPage:
+      type: object
+      required: [content, totalElements, totalPages, number, size]
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/BrandLookupItem' } }
+        totalElements: { type: integer, minimum: 0 }
+        totalPages: { type: integer, minimum: 0 }
+        number: { type: integer, minimum: 0 }
+        size: { type: integer, minimum: 1, maximum: 100 }
     ShopStatus: { type: string, enum: [PENDING, ACTIVE] }
     WorkspaceCapabilities:
       type: object
-      required: [platform, categoryRead, categoryWrite, brandRead, brandWrite, variantOptionRead, variantOptionWrite, shopRegistryRead, shopProvision, shopRead, shopWrite]
+      required: [platform, categoryRead, categoryWrite, brandRead, brandWrite, variantOptionRead, variantOptionWrite, shopRegistryRead, shopProvision, shopRead, shopWrite, productRead, productWrite, catalogLookupRead]
       properties:
         platform: { type: boolean }
         categoryRead: { type: boolean }
@@ -661,6 +905,9 @@ components:
         shopProvision: { type: boolean }
         shopRead: { type: boolean }
         shopWrite: { type: boolean }
+        productRead: { type: boolean }
+        productWrite: { type: boolean }
+        catalogLookupRead: { type: boolean }
     CreateShop:
       type: object
       required: [ownerId, name, slug]

@@ -28,13 +28,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -62,6 +63,9 @@ class CategoryManagementIT {
 
     @Autowired
     CategoryService service;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
 
     @MockitoSpyBean
     CategoryJpaRepository categories;
@@ -107,6 +111,147 @@ class CategoryManagementIT {
         barrier.clearBarriers();
         jdbc.update("DELETE FROM categories");
         jdbc.update("UPDATE category_structure_state SET revision = 0 WHERE singleton_id = 1");
+    }
+
+    @Test
+    void assignmentRequiresCallerTransactionAndRejectsInactiveAncestorButAllowsPrivateActiveChain() {
+        UUID actor = UUID.randomUUID();
+        CategoryData activePrivate = create("Active private", null, actor, "ACTIVE", "PRIVATE");
+        assertThatThrownBy(() -> service.requireAssignable(activePrivate.id()))
+                .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> service.requireAssignable(activePrivate.id()));
+
+        CategoryData inactiveRoot = create("Inactive root", null, actor, "INACTIVE", "PUBLIC");
+        CategoryData activeChild = create("Active child", inactiveRoot.id(), actor, "ACTIVE", "PUBLIC");
+        assertThatThrownBy(() -> new TransactionTemplate(transactionManager)
+                        .executeWithoutResult(status -> service.requireAssignable(activeChild.id())))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).code())
+                .isEqualTo("CATEGORY_NOT_ASSIGNABLE");
+
+        CategoryData movedChild = create("Moved active child", null, actor, "ACTIVE", "PUBLIC");
+        service.move(
+                movedChild.id(),
+                new com.ecommerce.api.category.application.model.CategoryMoveRequest(
+                        inactiveRoot.id(), movedChild.version(), revision()),
+                actor);
+        assertThatThrownBy(() -> new TransactionTemplate(transactionManager)
+                        .executeWithoutResult(status -> service.requireAssignable(movedChild.id())))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).code())
+                .isEqualTo("CATEGORY_NOT_ASSIGNABLE");
+    }
+
+    @Test
+    void lookupIsPaginatedLiteralAndIncludesActivePrivateCategoryOnlyThroughActiveAncestors() {
+        UUID actor = UUID.randomUUID();
+        UUID shopId = insertShop(actor);
+        CategoryData root = create("Active root %", null, actor, "ACTIVE", "PRIVATE");
+        CategoryData child = create("Active child", root.id(), actor, "ACTIVE", "PUBLIC");
+        CategoryData inactiveRoot = create("Inactive root", null, actor, "INACTIVE", "PUBLIC");
+        create("Hidden active child", inactiveRoot.id(), actor, "ACTIVE", "PUBLIC");
+
+        var first = service.lookup(
+                shopId, actor, new com.ecommerce.api.category.application.model.CategoryLookupQuery(0, 1, null));
+        assertThat(first.getTotalElements()).isEqualTo(2);
+        assertThat(first.getTotalPages()).isEqualTo(2);
+        assertThat(first.getContent()).hasSize(1);
+
+        var literalPercent = service.lookup(
+                shopId, actor, new com.ecommerce.api.category.application.model.CategoryLookupQuery(0, 20, "%"));
+        assertThat(literalPercent.getContent()).extracting(item -> item.id()).containsExactly(root.id());
+        var childResult = service.lookup(
+                shopId,
+                actor,
+                new com.ecommerce.api.category.application.model.CategoryLookupQuery(
+                        0, 20, child.id().toString()));
+        assertThat(childResult.getContent())
+                .extracting(item -> item.breadcrumb())
+                .containsExactly(List.of("Active root %", "Active child"));
+        var noMatch = service.lookup(
+                shopId,
+                actor,
+                new com.ecommerce.api.category.application.model.CategoryLookupQuery(0, 20, "no matching category"));
+        assertThat(noMatch.getContent()).isEmpty();
+        assertThat(noMatch.getTotalElements()).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM shops WHERE id = ?", Integer.class, shopId))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void assignmentKeepsCategorySingletonLockUntilCallerTransactionEnds() throws Exception {
+        UUID actor = UUID.randomUUID();
+        CategoryData category = create("Lock held", null, actor, "ACTIVE", "PUBLIC");
+        var assignmentReturned = new CountDownLatch(1);
+        var releaseAssignment = new CountDownLatch(1);
+        var updateStarted = new CountDownLatch(1);
+        var assignmentFailure = new AtomicReference<Throwable>();
+
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var assignment =
+                    pool.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                        try {
+                            service.requireAssignable(category.id());
+                            assignmentReturned.countDown();
+                            await(releaseAssignment);
+                        } catch (Throwable failure) {
+                            assignmentFailure.set(failure);
+                            assignmentReturned.countDown();
+                            throw failure;
+                        }
+                    }));
+            assertThat(assignmentReturned.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(assignmentFailure.get()).isNull();
+
+            var update = pool.submit(() -> {
+                updateStarted.countDown();
+                return service.update(
+                        category.id(),
+                        new com.ecommerce.api.category.application.model.CategoryUpdateRequest(
+                                category.name(),
+                                category.slug(),
+                                category.description(),
+                                CategoryImageAction.KEEP,
+                                null,
+                                Status.INACTIVE,
+                                Visibility.valueOf(category.visibility()),
+                                category.version()),
+                        actor);
+            });
+            assertThat(updateStarted.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThatThrownBy(() -> update.get(250, TimeUnit.MILLISECONDS))
+                    .isInstanceOf(java.util.concurrent.TimeoutException.class);
+            releaseAssignment.countDown();
+            assignment.get(5, TimeUnit.SECONDS);
+            assertThat(update.get(5, TimeUnit.SECONDS).status()).isEqualTo("INACTIVE");
+        } finally {
+            releaseAssignment.countDown();
+        }
+    }
+
+    @Test
+    void rolledBackAssignmentTransactionReleasesCategoryLockForNextWrite() {
+        UUID actor = UUID.randomUUID();
+        CategoryData category = create("Rollback lock", null, actor, "ACTIVE", "PUBLIC");
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            service.requireAssignable(category.id());
+            status.setRollbackOnly();
+        });
+
+        var updated = service.update(
+                category.id(),
+                new com.ecommerce.api.category.application.model.CategoryUpdateRequest(
+                        category.name(),
+                        category.slug(),
+                        category.description(),
+                        CategoryImageAction.KEEP,
+                        null,
+                        Status.INACTIVE,
+                        Visibility.valueOf(category.visibility()),
+                        category.version()),
+                actor);
+        assertThat(updated.status()).isEqualTo("INACTIVE");
     }
 
     @Test
@@ -599,7 +744,6 @@ class CategoryManagementIT {
         var first = create("First", null, actor);
         var second = create("Second", null, actor);
         long expectedRevision = revision();
-        barrier.armCompareAndAdvanceBarrier(2);
 
         try (var pool = Executors.newFixedThreadPool(2)) {
             var moveFirst = pool.submit(() -> service.move(
@@ -629,7 +773,6 @@ class CategoryManagementIT {
     @Test
     void concurrentCreatesForceCasRetryAndCommitBothAppends() throws Exception {
         UUID actor = UUID.randomUUID();
-        barrier.armCompareAndAdvanceBarrier(2);
 
         try (var pool = Executors.newFixedThreadPool(2)) {
             var first = pool.submit(() -> create("Concurrent A", null, actor));
@@ -647,7 +790,6 @@ class CategoryManagementIT {
                 new com.ecommerce.api.category.application.model.CategoryCreateRequest(
                         "Original", null, null, null, null, null, null),
                 actor);
-        barrier.armSaveBarrier(2);
 
         try (var pool = Executors.newFixedThreadPool(2)) {
             var first = pool.submit(() -> service.update(
@@ -675,7 +817,7 @@ class CategoryManagementIT {
                             category.version()),
                     actor));
             var outcomes = List.of(outcome(first), outcome(second));
-            assertThat(outcomes.stream().filter(ObjectOptimisticLockingFailureException.class::isInstance))
+            assertThat(outcomes.stream().filter(BusinessException.class::isInstance))
                     .hasSize(1);
             assertThat(outcomes.stream()
                             .filter(com.ecommerce.api.category.application.model.CategoryView.class::isInstance))
@@ -691,7 +833,6 @@ class CategoryManagementIT {
         var second = create("Second", null, actor);
         var third = create("Third", null, actor);
         long expectedRevision = revision();
-        barrier.armCompareAndAdvanceBarrier(2);
 
         try (var pool = Executors.newFixedThreadPool(2)) {
             var delete = pool.submit(() -> {
@@ -729,7 +870,6 @@ class CategoryManagementIT {
         UUID actor = UUID.randomUUID();
         var parent = create("Parent", null, actor);
         long expectedRevision = revision();
-        barrier.armCompareAndAdvanceBarrier(2);
 
         try (var pool = Executors.newFixedThreadPool(2)) {
             var createChild = pool.submit(() -> service.create(
@@ -768,7 +908,6 @@ class CategoryManagementIT {
         var moving = create("Moving", null, actor);
         var destination = create("Destination", null, actor);
         long expectedRevision = revision();
-        barrier.armCompareAndAdvanceBarrier(2);
 
         try (var pool = Executors.newFixedThreadPool(2)) {
             var move = pool.submit(() -> service.move(
@@ -840,6 +979,33 @@ class CategoryManagementIT {
                         name, null, null, null, parent, null, null),
                 actor);
         return categories.findDataById(view.id()).orElseThrow();
+    }
+
+    private UUID insertShop(UUID ownerId) {
+        UUID shopId = UUID.randomUUID();
+        Instant now = Instant.now();
+        jdbc.update(
+                "INSERT INTO shops (id, owner_id, name, slug, created_at, created_by, updated_at, updated_by) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                shopId,
+                ownerId,
+                "Lookup Shop",
+                "lookup-" + shopId,
+                java.sql.Timestamp.from(now),
+                ownerId,
+                java.sql.Timestamp.from(now),
+                ownerId);
+        return shopId;
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(5, TimeUnit.SECONDS))
+                throw new IllegalStateException("Timed out waiting for test release.");
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while waiting for test release.", exception);
+        }
     }
 
     private CategoryData create(String name, UUID parent, UUID actor, String status, String visibility) {

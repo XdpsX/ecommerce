@@ -2,7 +2,7 @@
 
 ## Current repository state
 
-The monorepo implements Identity/OIDC, scoped Media workflows with public catalog image delivery, the [Backoffice BFF](../../services/backoffice-bff/README.md), Category, Brand and Variant Option APIs and Backoffice screens with English/Vietnamese UI, and the #47 Shop registry/ownership foundation. Notification remains a skeleton; Storefront and its BFF remain placeholders. #48 Owner Workspace/Profile and Product/SKU capabilities remain deferred. Issue #49 adds Shop-scoped Media APIs and Category/Brand assignment snapshots; it does not add Shop Media UI.
+The monorepo implements Identity/OIDC, scoped Media workflows with public catalog image delivery, the [Backoffice BFF](../../services/backoffice-bff/README.md), Category, Brand, Variant Option and #41 Product metadata APIs and Backoffice screens with English/Vietnamese UI, plus Shop registry/ownership and #48 Owner Workspace/Profile. Notification remains a skeleton; Storefront and its BFF remain placeholders. Product metadata does not implement SKU or downstream commerce capabilities. Issue #49 adds Shop-scoped Media APIs and Category/Brand assignment snapshots; it does not add Shop Media UI.
 
 `infra/compose/compose.yml` provisions PostgreSQL and Redis for IDE-based development. `compose.local.yml` adds optional containerized Identity, BFF and Media dependencies while Ecommerce/Vite run on the host. See [local infrastructure](../../infra/README.md). OpenAPI specifications live in `contracts/openapi/`; events remain reserved for future schemas.
 
@@ -10,13 +10,13 @@ The monorepo implements Identity/OIDC, scoped Media workflows with public catalo
 
 The direction is **multi-vendor by design, single-shop operation initially, incremental capability delivery**. Retain the Ecommerce modular monolith, separate Identity/Notification/Media capabilities, Backoffice frontend and implemented BFF. Storefront and its BFF remain deferred. [ADR-0004](adr/0004-multi-vendor-ownership-foundation.md) records the ownership extension to existing RBAC. #47 implements Shop provisioning/registry and server-side ownership checks; the full P2.5 foundation is not claimed complete.
 
-[ADR-0001](adr/0001-backoffice-bff-as-api-gateway.md) approves Spring Cloud Gateway (WebFlux) as the Backoffice BFF, with OAuth2/OIDC confidential-client login and Redis-backed sessions. The BFF implements rotating refresh-token support server-side, coordinated across instances in Redis and bounded by its session idle timeout. The current browser logout also ends its Identity SSO session through RP-initiated logout; already issued resource-server JWTs remain valid until expiry. The [browser contract](../../contracts/openapi/backoffice-bff.yaml) defines session, CSRF, logout and callback behavior. Product and downstream business capabilities and production deployment readiness remain future work.
+[ADR-0001](adr/0001-backoffice-bff-as-api-gateway.md) approves Spring Cloud Gateway (WebFlux) as the Backoffice BFF, with OAuth2/OIDC confidential-client login and Redis-backed sessions. The BFF implements rotating refresh-token support server-side, coordinated across instances in Redis and bounded by its session idle timeout. The current browser logout also ends its Identity SSO session through RP-initiated logout; already issued resource-server JWTs remain valid until expiry. The [browser contract](../../contracts/openapi/backoffice-bff.yaml) defines session, CSRF, logout and callback behavior. Product metadata is implemented; SKU and downstream business capabilities and production deployment readiness remain future work.
 
 ## Approved Shop foundation
 
 [Shop architecture](ecommerce-shop.md) is canonical for Shop fields/lifecycle, direct immutable ownership, Platform versus Owner rights, workspace isolation, master-data assignment and independent publication. Identity owns global accounts/entitlements; Ecommerce owns current Shop ownership and business resources; Media owns files with planned immutable PLATFORM/SHOP scope. No Membership/Staff, default Shop or implicit Platform business override.
 
-[P2.5 — Multi-vendor Foundation](../01-product/milestones/m1-phases.md#p25--multi-vendor-foundation) has four primary CRs targeting `phase/2.5-multi-vendor-foundation`, followed by Integration & Verification before Product implementation. M1 is **Multi-vendor Backoffice Foundation**. The phase has no parent GitHub issue. Catalog Lookup and optional Shop-side master-image preview wait for their P3 consumers; current Platform image flows remain. See [Media readiness gates](media-service.md#migration-and-readiness-gates) for distinct development, rehearsal, rollout and provider evidence.
+[P2.5 — Multi-vendor Foundation](../01-product/milestones/m1-phases.md#p25--multi-vendor-foundation) has four primary CRs targeting `phase/2.5-multi-vendor-foundation`, followed by Integration & Verification. M1 is **Multi-vendor Backoffice Foundation**. The phase has no parent GitHub issue. Issue #41 consumes Catalog Lookup; optional Shop-side master-image preview was not added. Current Platform image flows remain. See [Media readiness gates](media-service.md#migration-and-readiness-gates) for distinct development, rehearsal, rollout and provider evidence.
 
 ## Backend package organization
 
@@ -36,7 +36,7 @@ Issue #23 implements Category persistence in Ecommerce with Spring Data JPA + Hi
 
 ## Ecommerce Brand master data
 
-Issue #32 adds independent flat Brand management, Unicode case-folded unique names, audience-scoped permissions and versioned mutations. See the [Brand architecture](ecommerce-brand.md), [OpenAPI contract](../../contracts/openapi/ecommerce.yaml) and [Ecommerce README](../../services/ecommerce/README.md). Identity V8 provides the Brand permissions. Product reference protection and association rules remain P3 work.
+Issue #32 adds independent flat Brand management, Unicode case-folded unique names, audience-scoped permissions and versioned mutations. Issue #41 adds Shop-scoped Product metadata, read-only Category/Brand assignment lookup and reference protection. See the [Brand architecture](ecommerce-brand.md), [Product architecture](ecommerce-product.md), [OpenAPI contract](../../contracts/openapi/ecommerce.yaml) and [Ecommerce README](../../services/ecommerce/README.md). Identity V8 provides Brand permissions; V12 provides Product and lookup permissions.
 
 ## Ecommerce Variant Option definitions
 

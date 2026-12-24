@@ -26,8 +26,10 @@ import type {
   AdministratorDetail,
   AdministratorPage,
   Brand,
+  BrandLookupPage,
   BrandPage,
   Category,
+  CategoryLookupPage,
   CategoryPage,
   CreateBrand,
   CreateCategory,
@@ -44,10 +46,13 @@ import type {
   ForbiddenResponse,
   GetCsrf200,
   GetSession200,
+  ListAssignableBrandsParams,
+  ListAssignableCategoriesParams,
   ListBrandsParams,
   ListCategoriesParams,
   ListIdentityAdministratorsParams,
   ListOwnedShopsParams,
+  ListProductsParams,
   ListShopsParams,
   ListVariantOptionsParams,
   LogoutBody,
@@ -56,11 +61,16 @@ import type {
   MoveCategoryBody,
   ParentCandidatePage,
   Problem,
+  ProductCreateRequest,
+  ProductPage,
+  ProductUpdateRequest,
+  ProductView,
   RateLimitedResponse,
   ReorderCategorySiblingsBody,
   ReorderVariantValues,
   Shop,
   ShopPage,
+  SlugSuggestionResponse,
   Structure,
   StructureBatch,
   StructureResult,
@@ -68,6 +78,7 @@ import type {
   SuggestBrandSlugParams,
   SuggestCategorySlug200,
   SuggestCategorySlugParams,
+  SuggestProductSlugParams,
   UnauthenticatedResponse,
   UnavailableResponse,
   UpdateBrand,
@@ -6250,4 +6261,1120 @@ export const useDeleteShopMedia = <
   TContext
 > => {
   return useMutation(getDeleteShopMediaMutationOptions(options), queryClient)
+}
+
+/**
+ * Requires Product read capability and current Shop ownership. Query and exact-slug recovery semantics follow the Ecommerce contract.
+ */
+export const listProducts = (
+  shopId: string,
+  params?: ListProductsParams,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<ProductPage>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/products`,
+      method: 'GET',
+      params,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getListProductsQueryKey = (
+  shopId: string,
+  params?: ListProductsParams,
+) => {
+  return [
+    `/api/ecommerce/shops/${shopId}/products`,
+    ...(params ? [params] : []),
+  ] as const
+}
+
+export const getListProductsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listProducts>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListProductsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listProducts>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListProductsQueryKey(shopId, params)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listProducts>>> = ({
+    signal,
+  }) => listProducts(shopId, params, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: shopId !== null && shopId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listProducts>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListProductsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listProducts>>
+>
+export type ListProductsQueryError =
+  Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useListProducts<
+  TData = Awaited<ReturnType<typeof listProducts>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params: undefined | ListProductsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listProducts>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProducts>>,
+          TError,
+          Awaited<ReturnType<typeof listProducts>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListProducts<
+  TData = Awaited<ReturnType<typeof listProducts>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListProductsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listProducts>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProducts>>,
+          TError,
+          Awaited<ReturnType<typeof listProducts>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListProducts<
+  TData = Awaited<ReturnType<typeof listProducts>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListProductsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listProducts>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useListProducts<
+  TData = Awaited<ReturnType<typeof listProducts>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListProductsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listProducts>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getListProductsQueryOptions(shopId, params, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Requires Product write capability and current Shop ownership. BFF adds CSRF. The BFF preserves 201 and Location; it does not fetch detail after create, so W+L without R can receive the mutation response without an unauthorized follow-up GET.
+ */
+export const createProduct = (
+  shopId: string,
+  productCreateRequest: ProductCreateRequest,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<ProductView>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/products`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: productCreateRequest,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getCreateProductMutationKey = () => ['createProduct'] as const
+
+export const getCreateProductMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createProduct>>,
+    TError,
+    CreateProductMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createProduct>>,
+  TError,
+  CreateProductMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateProductMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createProduct>>,
+    CreateProductMutationVariables
+  > = (props) => {
+    const { shopId, data } = props ?? {}
+
+    return createProduct(shopId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type CreateProductMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createProduct>>
+>
+export type CreateProductMutationBody = ProductCreateRequest
+export type CreateProductMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type CreateProductMutationVariables = {
+  shopId: string
+  data: ProductCreateRequest
+}
+
+export const useCreateProduct = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createProduct>>,
+      TError,
+      CreateProductMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof createProduct>>,
+  TError,
+  CreateProductMutationVariables,
+  TContext
+> => {
+  return useMutation(getCreateProductMutationOptions(options), queryClient)
+}
+
+/**
+ * Requires Product write capability and current Shop ownership. Suggestion is not reserved; returned candidates follow the Ecommerce contract.
+ */
+export const suggestProductSlug = (
+  shopId: string,
+  params: SuggestProductSlugParams,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<SlugSuggestionResponse>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/products/slug-suggestion`,
+      method: 'GET',
+      params,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getSuggestProductSlugQueryKey = (
+  shopId: string,
+  params?: SuggestProductSlugParams,
+) => {
+  return [
+    `/api/ecommerce/shops/${shopId}/products/slug-suggestion`,
+    ...(params ? [params] : []),
+  ] as const
+}
+
+export const getSuggestProductSlugQueryOptions = <
+  TData = Awaited<ReturnType<typeof suggestProductSlug>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params: SuggestProductSlugParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof suggestProductSlug>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getSuggestProductSlugQueryKey(shopId, params)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof suggestProductSlug>>
+  > = ({ signal }) => suggestProductSlug(shopId, params, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: shopId !== null && shopId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof suggestProductSlug>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type SuggestProductSlugQueryResult = NonNullable<
+  Awaited<ReturnType<typeof suggestProductSlug>>
+>
+export type SuggestProductSlugQueryError =
+  Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useSuggestProductSlug<
+  TData = Awaited<ReturnType<typeof suggestProductSlug>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params: SuggestProductSlugParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof suggestProductSlug>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof suggestProductSlug>>,
+          TError,
+          Awaited<ReturnType<typeof suggestProductSlug>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useSuggestProductSlug<
+  TData = Awaited<ReturnType<typeof suggestProductSlug>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params: SuggestProductSlugParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof suggestProductSlug>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof suggestProductSlug>>,
+          TError,
+          Awaited<ReturnType<typeof suggestProductSlug>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useSuggestProductSlug<
+  TData = Awaited<ReturnType<typeof suggestProductSlug>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params: SuggestProductSlugParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof suggestProductSlug>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useSuggestProductSlug<
+  TData = Awaited<ReturnType<typeof suggestProductSlug>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params: SuggestProductSlugParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof suggestProductSlug>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getSuggestProductSlugQueryOptions(
+    shopId,
+    params,
+    options,
+  )
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Requires Product read capability and current Shop ownership. Product is always scoped to both path IDs.
+ */
+export const getProduct = (
+  shopId: string,
+  productId: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<ProductView>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/products/${productId}`,
+      method: 'GET',
+      signal,
+    },
+    options,
+  )
+}
+
+export const getGetProductQueryKey = (shopId: string, productId: string) => {
+  return [`/api/ecommerce/shops/${shopId}/products/${productId}`] as const
+}
+
+export const getGetProductQueryOptions = <
+  TData = Awaited<ReturnType<typeof getProduct>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  shopId: string,
+  productId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getProduct>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetProductQueryKey(shopId, productId)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getProduct>>> = ({
+    signal,
+  }) => getProduct(shopId, productId, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      shopId !== null &&
+      shopId !== undefined &&
+      productId !== null &&
+      productId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getProduct>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetProductQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getProduct>>
+>
+export type GetProductQueryError =
+  UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse
+
+export function useGetProduct<
+  TData = Awaited<ReturnType<typeof getProduct>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  shopId: string,
+  productId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getProduct>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProduct>>,
+          TError,
+          Awaited<ReturnType<typeof getProduct>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetProduct<
+  TData = Awaited<ReturnType<typeof getProduct>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  shopId: string,
+  productId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getProduct>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProduct>>,
+          TError,
+          Awaited<ReturnType<typeof getProduct>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetProduct<
+  TData = Awaited<ReturnType<typeof getProduct>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  shopId: string,
+  productId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getProduct>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetProduct<
+  TData = Awaited<ReturnType<typeof getProduct>>,
+  TError =
+    UnauthenticatedResponse | ForbiddenResponse | Problem | UnavailableResponse,
+>(
+  shopId: string,
+  productId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getProduct>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetProductQueryOptions(shopId, productId, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Requires Product write capability and current Shop ownership. BFF adds CSRF and preserves the mutation response; no automatic retry or detail fetch is performed.
+ */
+export const updateProduct = (
+  shopId: string,
+  productId: string,
+  productUpdateRequest: ProductUpdateRequest,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<ProductView>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/products/${productId}`,
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      data: productUpdateRequest,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getUpdateProductMutationKey = () => ['updateProduct'] as const
+
+export const getUpdateProductMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateProduct>>,
+    TError,
+    UpdateProductMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateProduct>>,
+  TError,
+  UpdateProductMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateProductMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateProduct>>,
+    UpdateProductMutationVariables
+  > = (props) => {
+    const { shopId, productId, data } = props ?? {}
+
+    return updateProduct(shopId, productId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type UpdateProductMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateProduct>>
+>
+export type UpdateProductMutationBody = ProductUpdateRequest
+export type UpdateProductMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type UpdateProductMutationVariables = {
+  shopId: string
+  productId: string
+  data: ProductUpdateRequest
+}
+
+export const useUpdateProduct = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateProduct>>,
+      TError,
+      UpdateProductMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateProduct>>,
+  TError,
+  UpdateProductMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateProductMutationOptions(options), queryClient)
+}
+
+/**
+ * Requires catalog lookup capability and current Shop ownership; only currently assignable Categories are returned.
+ */
+export const listAssignableCategories = (
+  shopId: string,
+  params?: ListAssignableCategoriesParams,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<CategoryLookupPage>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/catalog/categories`,
+      method: 'GET',
+      params,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getListAssignableCategoriesQueryKey = (
+  shopId: string,
+  params?: ListAssignableCategoriesParams,
+) => {
+  return [
+    `/api/ecommerce/shops/${shopId}/catalog/categories`,
+    ...(params ? [params] : []),
+  ] as const
+}
+
+export const getListAssignableCategoriesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAssignableCategories>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListAssignableCategoriesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAssignableCategories>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getListAssignableCategoriesQueryKey(shopId, params)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listAssignableCategories>>
+  > = ({ signal }) =>
+    listAssignableCategories(shopId, params, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: shopId !== null && shopId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAssignableCategories>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAssignableCategoriesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAssignableCategories>>
+>
+export type ListAssignableCategoriesQueryError =
+  Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useListAssignableCategories<
+  TData = Awaited<ReturnType<typeof listAssignableCategories>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params: undefined | ListAssignableCategoriesParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAssignableCategories>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAssignableCategories>>,
+          TError,
+          Awaited<ReturnType<typeof listAssignableCategories>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListAssignableCategories<
+  TData = Awaited<ReturnType<typeof listAssignableCategories>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListAssignableCategoriesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAssignableCategories>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAssignableCategories>>,
+          TError,
+          Awaited<ReturnType<typeof listAssignableCategories>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListAssignableCategories<
+  TData = Awaited<ReturnType<typeof listAssignableCategories>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListAssignableCategoriesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAssignableCategories>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useListAssignableCategories<
+  TData = Awaited<ReturnType<typeof listAssignableCategories>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListAssignableCategoriesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAssignableCategories>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getListAssignableCategoriesQueryOptions(
+    shopId,
+    params,
+    options,
+  )
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Requires catalog lookup capability and current Shop ownership; only ACTIVE Brands are returned, regardless of visibility.
+ */
+export const listAssignableBrands = (
+  shopId: string,
+  params?: ListAssignableBrandsParams,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<BrandLookupPage>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/catalog/brands`,
+      method: 'GET',
+      params,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getListAssignableBrandsQueryKey = (
+  shopId: string,
+  params?: ListAssignableBrandsParams,
+) => {
+  return [
+    `/api/ecommerce/shops/${shopId}/catalog/brands`,
+    ...(params ? [params] : []),
+  ] as const
+}
+
+export const getListAssignableBrandsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAssignableBrands>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListAssignableBrandsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAssignableBrands>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListAssignableBrandsQueryKey(shopId, params)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listAssignableBrands>>
+  > = ({ signal }) =>
+    listAssignableBrands(shopId, params, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: shopId !== null && shopId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAssignableBrands>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAssignableBrandsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAssignableBrands>>
+>
+export type ListAssignableBrandsQueryError =
+  Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useListAssignableBrands<
+  TData = Awaited<ReturnType<typeof listAssignableBrands>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params: undefined | ListAssignableBrandsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAssignableBrands>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAssignableBrands>>,
+          TError,
+          Awaited<ReturnType<typeof listAssignableBrands>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListAssignableBrands<
+  TData = Awaited<ReturnType<typeof listAssignableBrands>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListAssignableBrandsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAssignableBrands>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAssignableBrands>>,
+          TError,
+          Awaited<ReturnType<typeof listAssignableBrands>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListAssignableBrands<
+  TData = Awaited<ReturnType<typeof listAssignableBrands>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListAssignableBrandsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAssignableBrands>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useListAssignableBrands<
+  TData = Awaited<ReturnType<typeof listAssignableBrands>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListAssignableBrandsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAssignableBrands>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getListAssignableBrandsQueryOptions(
+    shopId,
+    params,
+    options,
+  )
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
 }

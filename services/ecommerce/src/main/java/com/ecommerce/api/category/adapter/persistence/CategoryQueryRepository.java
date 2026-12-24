@@ -22,6 +22,8 @@ import org.springframework.stereotype.Repository;
 
 import com.ecommerce.api.category.application.model.CategoryData;
 import com.ecommerce.api.category.application.model.CategoryListQuery;
+import com.ecommerce.api.category.application.model.CategoryLookupItem;
+import com.ecommerce.api.category.application.model.CategoryLookupQuery;
 
 import lombok.RequiredArgsConstructor;
 
@@ -29,6 +31,83 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class CategoryQueryRepository {
     private final DSLContext dsl;
+
+    public void lockStructureState() {
+        dsl.select(CATEGORY_STRUCTURE_STATE.SINGLETON_ID)
+                .from(CATEGORY_STRUCTURE_STATE)
+                .where(CATEGORY_STRUCTURE_STATE.SINGLETON_ID.eq((short) 1))
+                .forUpdate()
+                .fetchSingle();
+    }
+
+    public void setLocalWriteTimeouts() {
+        dsl.execute("SET LOCAL lock_timeout = '2s'");
+        dsl.execute("SET LOCAL statement_timeout = '10s'");
+    }
+
+    public boolean isAssignable(UUID categoryId, int maximumDepth) {
+        Record result = dsl.fetchOne(
+                "WITH RECURSIVE ancestors(id, parent_id, status, depth) AS ("
+                        + "SELECT id, parent_id, status, 1 FROM categories WHERE id = ? "
+                        + "UNION ALL SELECT c.id, c.parent_id, c.status, a.depth + 1 "
+                        + "FROM categories c JOIN ancestors a ON c.id = a.parent_id WHERE a.depth < ?) "
+                        + "SELECT count(*) > 0 AND bool_and(status = 'ACTIVE') AND max(depth) <= ? AS assignable "
+                        + "FROM ancestors",
+                categoryId,
+                maximumDepth,
+                maximumDepth);
+        return result != null && Boolean.TRUE.equals(result.get("assignable", Boolean.class));
+    }
+
+    public boolean isReferencedByProduct(UUID id) {
+        return dsl.fetchExists(DSL.selectOne()
+                .from("products")
+                .where(DSL.field("category_id", UUID.class).eq(id)));
+    }
+
+    public Page<CategoryLookupItem> findAssignablePage(CategoryLookupQuery query, int maximumDepth) {
+        var pageable = PageRequest.of(query.page(), query.size());
+        String search = query.q();
+        Number count = (Number) dsl.fetchValue(
+                "WITH RECURSIVE eligible(id, parent_id, name, path, depth) AS ("
+                        + "SELECT id, parent_id, name, ARRAY[name::text], 1 FROM categories "
+                        + "WHERE parent_id IS NULL AND status = 'ACTIVE' "
+                        + "UNION ALL SELECT c.id, c.parent_id, c.name, array_append(e.path, c.name::text), e.depth + 1 "
+                        + "FROM categories c JOIN eligible e ON c.parent_id = e.id "
+                        + "WHERE c.status = 'ACTIVE' AND e.depth < ?) "
+                        + "SELECT count(*) FROM eligible e WHERE (?::text IS NULL "
+                        + "OR position(lower(?::text) in lower(e.name)) > 0 OR e.id::text = ?::text)",
+                maximumDepth,
+                search,
+                search,
+                search);
+        long total = count.longValue();
+        long offset = pageable.getOffset();
+        if (offset > Integer.MAX_VALUE || offset >= total) return new PageImpl<>(List.of(), pageable, total);
+        List<CategoryLookupItem> content = dsl.fetch(
+                        "WITH RECURSIVE eligible(id, parent_id, name, path, depth) AS ("
+                                + "SELECT id, parent_id, name, ARRAY[name::text], 1 FROM categories "
+                                + "WHERE parent_id IS NULL AND status = 'ACTIVE' "
+                                + "UNION ALL SELECT c.id, c.parent_id, c.name, array_append(e.path, c.name::text), e.depth + 1 "
+                                + "FROM categories c JOIN eligible e ON c.parent_id = e.id "
+                                + "WHERE c.status = 'ACTIVE' AND e.depth < ?) "
+                                + "SELECT e.id, e.name, e.path FROM eligible e "
+                                + "WHERE (?::text IS NULL OR position(lower(?::text) in lower(e.name)) > 0 "
+                                + "OR e.id::text = ?::text) "
+                                + "ORDER BY normalize(casefold(normalize(e.name, NFC) COLLATE pg_unicode_fast), NFC) COLLATE \"C\", e.id "
+                                + "LIMIT ? OFFSET ?",
+                        maximumDepth,
+                        search,
+                        search,
+                        search,
+                        query.size(),
+                        (int) offset)
+                .map(row -> new CategoryLookupItem(
+                        row.get("id", UUID.class),
+                        row.get("name", String.class),
+                        List.of(row.get("path", String[].class))));
+        return new PageImpl<>(content, pageable, total);
+    }
 
     public Page<CategoryData> findPage(CategoryListQuery filter) {
         var pageable = PageRequest.of(filter.page(), filter.size());

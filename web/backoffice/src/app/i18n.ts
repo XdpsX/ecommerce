@@ -6,6 +6,8 @@ import categoriesEn from '@/features/categories/locales/en.json'
 import categoriesVi from '@/features/categories/locales/vi.json'
 import homeEn from '@/features/home/locales/en.json'
 import homeVi from '@/features/home/locales/vi.json'
+import productsEn from '@/features/products/locales/en.json'
+import productsVi from '@/features/products/locales/vi.json'
 import shopsEn from '@/features/shops/locales/en.json'
 import shopsVi from '@/features/shops/locales/vi.json'
 import variantOptionsEn from '@/features/variant-options/locales/en.json'
@@ -25,6 +27,7 @@ const resources = {
     auth: authEn,
     home: homeEn,
     shops: shopsEn,
+    products: productsEn,
     categories: categoriesEn,
     brands: brandsEn,
     variantOptions: variantOptionsEn,
@@ -34,6 +37,7 @@ const resources = {
     auth: authVi,
     home: homeVi,
     shops: shopsVi,
+    products: productsVi,
     categories: categoriesVi,
     brands: brandsVi,
     variantOptions: variantOptionsVi,
@@ -88,6 +92,7 @@ void i18n.use(initReactI18next).init({
     'categories',
     'brands',
     'shops',
+    'products',
     'variantOptions',
   ],
   interpolation: { escapeValue: false },
