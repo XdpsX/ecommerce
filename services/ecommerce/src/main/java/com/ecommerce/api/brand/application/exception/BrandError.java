@@ -8,6 +8,8 @@ public enum BrandError implements BusinessError {
     BRAND_NAME_CONFLICT(ErrorCategory.CONFLICT, null),
     BRAND_SLUG_CONFLICT(ErrorCategory.CONFLICT, null),
     BRAND_VERSION_CONFLICT(ErrorCategory.CONFLICT, "The Brand has changed."),
+    BRAND_NOT_ASSIGNABLE(ErrorCategory.CONFLICT, "The Brand is not currently assignable."),
+    BRAND_IN_USE(ErrorCategory.CONFLICT, "The Brand is assigned to a Product."),
     BRAND_SLUG_SUGGESTION_UNAVAILABLE(ErrorCategory.CONFLICT, "No Brand slug suggestion is currently available.");
 
     private final ErrorCategory category;

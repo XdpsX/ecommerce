@@ -62,6 +62,100 @@ class EcommerceOpenApiContractTest {
     }
 
     @Test
+    void declaresShopScopedProductAndAssignmentLookupContracts() {
+        Path ecommerceContract = Path.of("../../contracts/openapi/ecommerce.yaml")
+                .toAbsolutePath()
+                .normalize();
+        Path bffContract = Path.of("../../contracts/openapi/backoffice-bff.yaml")
+                .toAbsolutePath()
+                .normalize();
+        ParseOptions options = new ParseOptions();
+        options.setResolve(true);
+        options.setResolveFully(true);
+        OpenAPI ecommerce = new OpenAPIV3Parser().read(ecommerceContract.toUri().toString(), null, options);
+        OpenAPI bff = new OpenAPIV3Parser().read(bffContract.toUri().toString(), null, options);
+
+        assertThat(ecommerce).isNotNull();
+        assertThat(bff).isNotNull();
+        assertThat(ecommerce.getPaths().keySet())
+                .contains(
+                        "/shops/{shopId}/products",
+                        "/shops/{shopId}/products/slug-suggestion",
+                        "/shops/{shopId}/products/{productId}",
+                        "/shops/{shopId}/catalog/categories",
+                        "/shops/{shopId}/catalog/brands");
+        assertThat(ecommerce.getPaths().get("/shops/{shopId}/products").getGet().getOperationId())
+                .isEqualTo("listProducts");
+        assertThat(ecommerce
+                        .getPaths()
+                        .get("/shops/{shopId}/products")
+                        .getPost()
+                        .getOperationId())
+                .isEqualTo("createProduct");
+        assertThat(ecommerce
+                        .getPaths()
+                        .get("/shops/{shopId}/products/{productId}")
+                        .getPut()
+                        .getOperationId())
+                .isEqualTo("updateProduct");
+        assertThat(ecommerce
+                        .getPaths()
+                        .get("/shops/{shopId}/catalog/categories")
+                        .getGet()
+                        .getOperationId())
+                .isEqualTo("listAssignableCategories");
+        assertThat(ecommerce
+                        .getPaths()
+                        .get("/shops/{shopId}/catalog/brands")
+                        .getGet()
+                        .getOperationId())
+                .isEqualTo("listAssignableBrands");
+        assertThat(ecommerce
+                        .getPaths()
+                        .get("/shops/{shopId}/products")
+                        .getPost()
+                        .getResponses()
+                        .get("201"))
+                .isNotNull();
+        assertThat(ecommerce
+                        .getComponents()
+                        .getSchemas()
+                        .get("ProductCreateRequest")
+                        .getRequired())
+                .containsExactlyInAnyOrder("name", "slug", "categoryId");
+        assertThat(ecommerce
+                        .getComponents()
+                        .getSchemas()
+                        .get("ProductUpdateRequest")
+                        .getRequired())
+                .containsExactlyInAnyOrder("name", "slug", "categoryId", "expectedVersion");
+        Schema<?> name = (Schema<?>) ecommerce
+                .getComponents()
+                .getSchemas()
+                .get("ProductCreateRequest")
+                .getProperties()
+                .get("name");
+        assertThat(name.getMinLength()).isEqualTo(1);
+        assertThat(name.getMaxLength()).isEqualTo(200);
+        assertThat(ecommerce
+                        .getComponents()
+                        .getSchemas()
+                        .get("WorkspaceCapabilities")
+                        .getRequired())
+                .contains("productRead", "productWrite", "catalogLookupRead");
+        assertThat(bff.getPaths().get("/api/ecommerce/shops/{shopId}/products").getPost())
+                .isNotNull()
+                .satisfies(operation -> assertThat(operation.getExtensions().get("x-csrf-protected"))
+                        .isEqualTo(true));
+        assertThat(bff.getPaths()
+                        .get("/api/ecommerce/shops/{shopId}/products/{productId}")
+                        .getPut())
+                .isNotNull()
+                .satisfies(operation -> assertThat(operation.getExtensions().get("x-csrf-protected"))
+                        .isEqualTo(true));
+    }
+
+    @Test
     void declaresVariantOptionAggregateOperationsOptionalCreateCodesAndBrowserReuse() {
         Path contract = Path.of("../../contracts/openapi/ecommerce.yaml")
                 .toAbsolutePath()
@@ -195,7 +289,8 @@ class EcommerceOpenApiContractTest {
 
                     @Override
                     protected void doRollback(DefaultTransactionStatus status) {}
-                });
+                },
+                mock(com.ecommerce.api.shop.application.service.ShopService.class));
         assertThat(brandService
                         .create(new BrandCreateRequest("Acme", "", null, null, null, null), UUID.randomUUID())
                         .slug())

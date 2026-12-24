@@ -869,6 +869,124 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+  /api/ecommerce/shops/{shopId}/products:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listProducts
+      description: Requires Product read capability and current Shop ownership. Query and exact-slug recovery semantics follow the Ecommerce contract.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200, description: Maximum 200 Unicode code points after trim and NFC normalization. } }
+        - { name: slug, in: query, schema: { type: string, minLength: 1, maxLength: 200, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', description: Exact case-sensitive Shop-scoped recovery lookup. } }
+        - { name: categoryId, in: query, schema: { type: string, format: uuid } }
+        - { name: brandId, in: query, schema: { type: string, format: uuid } }
+        - { name: sortBy, in: query, schema: { type: string, enum: [name, createdAt, updatedAt], default: createdAt } }
+        - { name: sortDirection, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
+      responses:
+        '200': { description: Shop-scoped Product page., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ProductPage' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createProduct
+      description: Requires Product write capability and current Shop ownership. BFF adds CSRF. The BFF preserves 201 and Location; it does not fetch detail after create, so W+L without R can receive the mutation response without an unauthorized follow-up GET.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ProductCreateRequest' } } }
+      responses:
+        '201':
+          description: Created DRAFT Product.
+          headers: { Location: { schema: { type: string, format: uri-reference } } }
+          content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ProductView' } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/products/slug-suggestion:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: suggestProductSlug
+      description: Requires Product write capability and current Shop ownership. Suggestion is not reserved; returned candidates follow the Ecommerce contract.
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
+      responses:
+        '200': { description: 'Editable, non-reserved candidate.', content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/SlugSuggestionResponse' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/products/{productId}:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getProduct
+      description: Requires Product read capability and current Shop ownership. Product is always scoped to both path IDs.
+      responses:
+        '200': { description: DRAFT Product detail., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ProductView' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    put:
+      operationId: updateProduct
+      description: Requires Product write capability and current Shop ownership. BFF adds CSRF and preserves the mutation response; no automatic retry or detail fetch is performed.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ProductUpdateRequest' } } }
+      responses:
+        '200': { description: Updated or unchanged DRAFT Product., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ProductView' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/catalog/categories:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listAssignableCategories
+      description: Requires catalog lookup capability and current Shop ownership; only currently assignable Categories are returned.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+      responses:
+        '200': { description: Paginated assignable Category choices., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/CategoryLookupPage' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/catalog/brands:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listAssignableBrands
+      description: Requires catalog lookup capability and current Shop ownership; only ACTIVE Brands are returned, regardless of visibility.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+      responses:
+        '200': { description: Paginated assignable Brand choices., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/BrandLookupPage' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 components:
   securitySchemes:
     sessionCookie:

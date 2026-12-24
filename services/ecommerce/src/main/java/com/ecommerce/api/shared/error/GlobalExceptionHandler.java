@@ -8,6 +8,7 @@ import java.util.stream.Stream;
 import jakarta.validation.ConstraintViolationException;
 
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -29,6 +30,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 import com.ecommerce.api.brand.application.exception.BrandError;
 import com.ecommerce.api.category.application.exception.CategoryError;
+import com.ecommerce.api.product.exception.ProductError;
 import com.ecommerce.api.shop.application.exception.OwnerDelegationRejectedException;
 import com.ecommerce.api.shop.application.exception.ShopError;
 import com.ecommerce.api.variantoption.application.exception.VariantOptionError;
@@ -83,28 +85,42 @@ public class GlobalExceptionHandler {
         String requestPath = path(request);
         boolean categoryPath = requestPath.contains("/api/admin/categories");
         boolean brandPath = requestPath.contains("/api/admin/brands");
+        boolean productPath = requestPath.matches("/api/shops/[0-9a-fA-F-]{36}/products(?:/.*)?");
         boolean variantOptionPath = requestPath.contains("/api/admin/variant-options");
-        boolean shopPath = requestPath.contains("/api/admin/shops") || requestPath.startsWith("/api/shops");
-        if (!categoryPath && !brandPath && !variantOptionPath && !shopPath) throw exception;
+        boolean shopPath =
+                requestPath.contains("/api/admin/shops") || (requestPath.startsWith("/api/shops") && !productPath);
+        if (!categoryPath && !brandPath && !productPath && !variantOptionPath && !shopPath) throw exception;
         String code;
         if (exception instanceof ObjectOptimisticLockingFailureException) {
             code = categoryPath
                     ? CategoryError.CATEGORY_VERSION_CONFLICT.code()
-                    : brandPath
-                            ? BrandError.BRAND_VERSION_CONFLICT.code()
-                            : variantOptionPath
-                                    ? VariantOptionError.VARIANT_OPTION_VERSION_CONFLICT.code()
-                                    : ShopError.SHOP_VERSION_CONFLICT.code();
+                    : productPath
+                            ? ProductError.PRODUCT_VERSION_CONFLICT.code()
+                            : brandPath
+                                    ? BrandError.BRAND_VERSION_CONFLICT.code()
+                                    : variantOptionPath
+                                            ? VariantOptionError.VARIANT_OPTION_VERSION_CONFLICT.code()
+                                            : ShopError.SHOP_VERSION_CONFLICT.code();
         } else {
             String constraint = constraintName(exception);
             if (categoryPath && constraint.equals("categories_slug_unique")) {
                 code = CategoryError.CATEGORY_SLUG_CONFLICT.code();
+            } else if (categoryPath && constraint.equals("products_category_fk")) {
+                code = CategoryError.CATEGORY_IN_USE.code();
             } else if (categoryPath && constraint.equals("categories_sibling_order_unique")) {
                 code = CategoryError.CATEGORY_STRUCTURE_CONFLICT.code();
             } else if (brandPath && constraint.equals("brands_name_unique")) {
                 code = BrandError.BRAND_NAME_CONFLICT.code();
             } else if (brandPath && constraint.equals("brands_slug_unique")) {
                 code = BrandError.BRAND_SLUG_CONFLICT.code();
+            } else if (brandPath && constraint.equals("products_brand_fk")) {
+                code = BrandError.BRAND_IN_USE.code();
+            } else if (productPath && constraint.equals("products_shop_slug_unique")) {
+                code = ProductError.PRODUCT_SLUG_CONFLICT.code();
+            } else if (productPath && constraint.equals("products_category_fk")) {
+                code = CategoryError.CATEGORY_NOT_ASSIGNABLE.code();
+            } else if (productPath && constraint.equals("products_brand_fk")) {
+                code = BrandError.BRAND_NOT_ASSIGNABLE.code();
             } else if (variantOptionPath && constraint.equals("variant_options_code_unique")) {
                 code = VariantOptionError.VARIANT_OPTION_CODE_CONFLICT.code();
             } else if (variantOptionPath && constraint.equals("variant_options_name_unique")) {
@@ -128,13 +144,40 @@ public class GlobalExceptionHandler {
                 code,
                 shopPath
                         ? "The Shop conflicts with a concurrent or existing value."
-                        : variantOptionPath
-                                ? "The Variant Option conflicts with a concurrent or existing value."
-                                : brandPath
-                                        ? "The Brand conflicts with a concurrent or existing value."
-                                        : "The category conflicts with a concurrent or existing value.",
+                        : productPath
+                                ? "The Product conflicts with a concurrent or existing value."
+                                : variantOptionPath
+                                        ? "The Variant Option conflicts with a concurrent or existing value."
+                                        : brandPath
+                                                ? "The Brand conflicts with a concurrent or existing value."
+                                                : "The category conflicts with a concurrent or existing value.",
                 path(request));
         return response(problem, new HttpHeaders());
+    }
+
+    @ExceptionHandler(DataAccessException.class)
+    ResponseEntity<Object> persistenceFailure(DataAccessException exception, WebRequest request) {
+        if (hasContentionSqlState(exception)) {
+            return response(
+                    ApiProblems.create(
+                            HttpStatus.SERVICE_UNAVAILABLE,
+                            CommonError.WRITE_CONTENTION.code(),
+                            "A concurrent write is temporarily holding required data.",
+                            path(request)),
+                    new HttpHeaders());
+        }
+        logUnexpected(exception, request);
+        return response(ApiProblems.generic(HttpStatus.INTERNAL_SERVER_ERROR, path(request)), new HttpHeaders());
+    }
+
+    private static boolean hasContentionSqlState(Throwable exception) {
+        for (Throwable current = exception; current != null; current = current.getCause()) {
+            if (current instanceof java.sql.SQLException sql) {
+                String state = sql.getSQLState();
+                if ("40P01".equals(state) || "55P03".equals(state) || "57014".equals(state)) return true;
+            }
+        }
+        return false;
     }
 
     private static String constraintName(Throwable exception) {
@@ -163,6 +206,15 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     ResponseEntity<Object> unexpected(Exception exception, WebRequest request) throws Exception {
         if (!isApi(request)) throw exception;
+        if (path(request).matches("/api/shops/[0-9a-fA-F-]{36}/products(?:/.*)?") && isOptimisticFailure(exception)) {
+            return response(
+                    ApiProblems.create(
+                            HttpStatus.CONFLICT,
+                            ProductError.PRODUCT_VERSION_CONFLICT.code(),
+                            "The Product has changed.",
+                            path(request)),
+                    new HttpHeaders());
+        }
         if (path(request).contains("/api/admin/brands") && isOptimisticFailure(exception)) {
             return response(
                     ApiProblems.create(
@@ -183,7 +235,8 @@ public class GlobalExceptionHandler {
         }
         if (exception instanceof HttpMessageNotReadableException
                 && ((path(request).startsWith("/api/admin/variant-options") && invalidEnumValue(exception))
-                        || isCategoryUpdateEnumValidationError(exception, request))) {
+                        || isCategoryUpdateEnumValidationError(exception, request)
+                        || isInvalidProductText(exception, request))) {
             return response(
                     ApiProblems.create(
                             HttpStatus.BAD_REQUEST,
@@ -214,6 +267,15 @@ public class GlobalExceptionHandler {
         }
         logUnexpected(exception, request);
         return response(ApiProblems.generic(HttpStatus.INTERNAL_SERVER_ERROR, path(request)), new HttpHeaders());
+    }
+
+    private static boolean isInvalidProductText(Throwable exception, WebRequest request) {
+        if (!path(request).matches("/api/shops/[0-9a-fA-F-]{36}/products(?:/.*)?")) return false;
+        for (Throwable current = exception; current != null; current = current.getCause()) {
+            if (current instanceof IllegalArgumentException && "Invalid Product text.".equals(current.getMessage()))
+                return true;
+        }
+        return false;
     }
 
     private static boolean isOptimisticFailure(Throwable exception) {

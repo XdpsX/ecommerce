@@ -42,7 +42,7 @@ class DemoCategorySeedIT {
 
     @BeforeEach
     void clearDisposableFixtureDatabase() {
-        jdbc.execute("TRUNCATE TABLE categories");
+        jdbc.execute("TRUNCATE TABLE products, categories");
         jdbc.update("UPDATE category_structure_state SET revision = 0 WHERE singleton_id = 1");
     }
 

@@ -168,7 +168,7 @@ class IdentityMigrationIT {
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM roles", Integer.class))
                 .isEqualTo(2);
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM permissions", Integer.class))
-                .isEqualTo(22);
+                .isEqualTo(25);
         assertThat(jdbcTemplate.queryForList(
                         "SELECT r.code || ':' || p.code FROM role_permissions rp "
                                 + "JOIN roles r ON r.id = rp.role_id JOIN permissions p ON p.id = rp.permission_id "
@@ -202,6 +202,14 @@ class IdentityMigrationIT {
                                 + "WHERE p.audience = 'ecommerce-api' AND p.code LIKE 'variant-option:%' ORDER BY p.code",
                         String.class))
                 .containsExactly("variant-option:read", "variant-option:write");
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT r.code || ':' || p.code FROM role_permissions rp "
+                                + "JOIN roles r ON r.id = rp.role_id JOIN permissions p ON p.id = rp.permission_id "
+                                + "WHERE p.audience = 'ecommerce-api' "
+                                + "AND p.code IN ('product:read', 'product:write', 'catalog-lookup:read') ORDER BY 1",
+                        String.class))
+                .containsExactly(
+                        "SHOP_OWNER:catalog-lookup:read", "SHOP_OWNER:product:read", "SHOP_OWNER:product:write");
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = current_schema() "
                                 + "AND table_name IN ('oauth2_registered_client', 'oauth2_authorization', "

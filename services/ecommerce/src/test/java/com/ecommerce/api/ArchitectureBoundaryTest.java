@@ -29,7 +29,7 @@ class ArchitectureBoundaryTest {
                             .allSatisfy(line -> assertThat(line)
                                     .matches(
                                             relative.startsWith("shared/error/")
-                                                    ? "import (static )?com\\.ecommerce\\.api\\.(shared\\..*|[^.]+\\.application\\.exception\\..*)"
+                                                    ? "import (static )?com\\.ecommerce\\.api\\.(shared\\..*|[^.]+\\.application\\.exception\\..*|product\\.exception\\..*)"
                                                     : "import (static )?com\\.ecommerce\\.api\\.shared\\..*"));
                 }
                 if (!composition

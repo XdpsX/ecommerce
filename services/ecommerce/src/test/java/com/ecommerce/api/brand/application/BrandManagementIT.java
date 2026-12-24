@@ -39,6 +39,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -72,6 +74,9 @@ class BrandManagementIT {
     @Autowired
     BrandService service;
 
+    @Autowired
+    PlatformTransactionManager transactionManager;
+
     @MockitoSpyBean
     BrandJpaRepository jpaRepository;
 
@@ -79,6 +84,128 @@ class BrandManagementIT {
     BrandMediaClient mediaClient;
 
     private final MutationBarrier barrier = new MutationBarrier();
+
+    @Test
+    void assignableBrandRequiresCallerTransactionAndAllowsActivePrivateBrand() {
+        UUID actor = UUID.randomUUID();
+        BrandView brand = create("Private assignable " + UUID.randomUUID(), "ACTIVE", "PRIVATE", null, null, actor);
+        assertThatThrownBy(() -> service.requireAssignable(brand.id()))
+                .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> service.requireAssignable(brand.id()));
+
+        BrandView inactive =
+                create("Inactive unassignable " + UUID.randomUUID(), "INACTIVE", "PUBLIC", null, null, actor);
+        assertThatThrownBy(() -> new TransactionTemplate(transactionManager)
+                        .executeWithoutResult(status -> service.requireAssignable(inactive.id())))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).code())
+                .isEqualTo("BRAND_NOT_ASSIGNABLE");
+    }
+
+    @Test
+    void lookupReturnsOnlyActiveBrandsWithLiteralSearchAndPagination() {
+        UUID actor = UUID.randomUUID();
+        UUID shopId = insertShop(actor);
+        BrandView privateBrand = create("Active private %", "ACTIVE", "PRIVATE", null, null, actor);
+        create("Inactive brand", "INACTIVE", "PUBLIC", null, null, actor);
+
+        var page = service.lookup(
+                shopId, actor, new com.ecommerce.api.brand.application.model.BrandLookupQuery(0, 1, null));
+        assertThat(page.getTotalElements()).isEqualTo(1);
+        assertThat(page.getContent()).extracting(item -> item.id()).containsExactly(privateBrand.id());
+
+        var literalPercent = service.lookup(
+                shopId, actor, new com.ecommerce.api.brand.application.model.BrandLookupQuery(0, 20, "%"));
+        assertThat(literalPercent.getContent()).extracting(item -> item.id()).containsExactly(privateBrand.id());
+        assertThatThrownBy(() -> service.lookup(
+                        shopId,
+                        UUID.randomUUID(),
+                        new com.ecommerce.api.brand.application.model.BrandLookupQuery(0, 20, null)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).code())
+                .isEqualTo("SHOP_NOT_FOUND");
+    }
+
+    @Test
+    void assignmentKeepsBrandShareLockUntilCallerTransactionEnds() throws Exception {
+        UUID actor = UUID.randomUUID();
+        BrandView brand = create("Brand lock held " + UUID.randomUUID(), "ACTIVE", "PUBLIC", null, null, actor);
+        var assignmentReturned = new CountDownLatch(1);
+        var releaseAssignment = new CountDownLatch(1);
+        var updateStarted = new CountDownLatch(1);
+
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var assignment =
+                    pool.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                        service.requireAssignable(brand.id());
+                        assignmentReturned.countDown();
+                        await(releaseAssignment);
+                    }));
+            assertThat(assignmentReturned.await(5, TimeUnit.SECONDS)).isTrue();
+
+            var update = pool.submit(() -> {
+                updateStarted.countDown();
+                return service.update(
+                        brand.id(),
+                        new BrandUpdateRequest(
+                                brand.name(),
+                                brand.slug(),
+                                brand.description(),
+                                BrandLogoAction.KEEP,
+                                null,
+                                Status.INACTIVE,
+                                Visibility.valueOf(brand.visibility()),
+                                brand.version()),
+                        actor);
+            });
+            assertThat(updateStarted.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThatThrownBy(() -> update.get(250, TimeUnit.MILLISECONDS))
+                    .isInstanceOf(java.util.concurrent.TimeoutException.class);
+            releaseAssignment.countDown();
+            assignment.get(5, TimeUnit.SECONDS);
+            assertThat(update.get(5, TimeUnit.SECONDS).status()).isEqualTo("INACTIVE");
+        } finally {
+            releaseAssignment.countDown();
+        }
+    }
+
+    @Test
+    void assignmentShareLockSerializesBrandDeleteAndDeletedBrandCannotBeAssigned() throws Exception {
+        UUID actor = UUID.randomUUID();
+        BrandView brand = create("Brand delete lock " + UUID.randomUUID(), "ACTIVE", "PUBLIC", null, null, actor);
+        var assignmentReturned = new CountDownLatch(1);
+        var releaseAssignment = new CountDownLatch(1);
+        var deleteStarted = new CountDownLatch(1);
+
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var assignment =
+                    pool.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                        service.requireAssignable(brand.id());
+                        assignmentReturned.countDown();
+                        await(releaseAssignment);
+                    }));
+            assertThat(assignmentReturned.await(5, TimeUnit.SECONDS)).isTrue();
+            var delete = pool.submit(() -> {
+                deleteStarted.countDown();
+                service.delete(brand.id(), brand.version());
+            });
+            assertThat(deleteStarted.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThatThrownBy(() -> delete.get(250, TimeUnit.MILLISECONDS))
+                    .isInstanceOf(java.util.concurrent.TimeoutException.class);
+            releaseAssignment.countDown();
+            assignment.get(5, TimeUnit.SECONDS);
+            delete.get(5, TimeUnit.SECONDS);
+        } finally {
+            releaseAssignment.countDown();
+        }
+
+        assertThatThrownBy(() -> new TransactionTemplate(transactionManager)
+                        .executeWithoutResult(status -> service.requireAssignable(brand.id())))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).code())
+                .isEqualTo("BRAND_NOT_ASSIGNABLE");
+    }
 
     @BeforeEach
     void installMutationBarriers() {
@@ -688,6 +815,33 @@ class BrandManagementIT {
                         status == null ? null : Status.valueOf(status),
                         visibility == null ? null : Visibility.valueOf(visibility)),
                 actor);
+    }
+
+    private UUID insertShop(UUID ownerId) {
+        UUID shopId = UUID.randomUUID();
+        Instant now = Instant.now();
+        jdbc.update(
+                "INSERT INTO shops (id, owner_id, name, slug, created_at, created_by, updated_at, updated_by) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                shopId,
+                ownerId,
+                "Brand Lookup Shop",
+                "brand-lookup-" + shopId,
+                java.sql.Timestamp.from(now),
+                ownerId,
+                java.sql.Timestamp.from(now),
+                ownerId);
+        return shopId;
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(5, TimeUnit.SECONDS))
+                throw new IllegalStateException("Timed out waiting for test release.");
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while waiting for test release.", exception);
+        }
     }
 
     private static BrandUpdateRequest update(
