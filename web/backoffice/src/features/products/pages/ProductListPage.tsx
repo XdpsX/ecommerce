@@ -5,6 +5,7 @@ import {
   productListParams,
   type ProductSearch,
 } from '../model/productSearch'
+import { formatVnd } from '../model/skuPrice'
 import { useSession } from '@/features/auth/session'
 import { useWorkspaceCapabilities } from '@/features/shops/components/useWorkspaceCapabilities'
 import { ApiError, getSessionGeneration } from '@/shared/api/client'
@@ -164,6 +165,14 @@ export function ProductListPage() {
           {t('values.DRAFT')}
         </span>
       ),
+    },
+    {
+      id: 'priceRange',
+      header: t('fields.priceRange'),
+      cell: (product) =>
+        product.priceRange
+          ? `${formatVnd(product.priceRange.min, i18n.language)} – ${formatVnd(product.priceRange.max, i18n.language)}`
+          : t('sku.unpriced'),
     },
     {
       id: 'updatedAt',

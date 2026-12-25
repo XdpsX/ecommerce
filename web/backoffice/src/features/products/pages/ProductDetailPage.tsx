@@ -1,4 +1,6 @@
 import { productDetailOptions } from '../api/products'
+import { ProductVariants } from '../components/ProductVariants'
+import { formatVnd } from '../model/skuPrice'
 import { useSession } from '@/features/auth/session'
 import { useWorkspaceCapabilities } from '@/features/shops/components/useWorkspaceCapabilities'
 import { ApiError, getSessionGeneration } from '@/shared/api/client'
@@ -17,16 +19,44 @@ export function ProductDetailPage() {
   const search = useSearch({ from: '/shops/$shopId/products/$productId' })
   const { t, i18n } = useTranslation('products')
   const [entry] = useState(() => crypto.randomUUID())
-  const query = useQuery(
-    productDetailOptions(
+  const query = useQuery({
+    ...productDetailOptions(
       getSessionGeneration(),
       subject,
       shopId,
       productId,
       entry,
     ),
-  )
+    enabled: Boolean(capabilities.data?.productRead && subject),
+  })
   const status = query.error instanceof ApiError ? query.error.status : 0
+
+  if (capabilities.isPending) return <p role="status">{t('detail.loading')}</p>
+  if (!capabilities.data?.productRead && capabilities.data?.productWrite)
+    return (
+      <section
+        className="grid min-w-0 gap-6"
+        aria-labelledby="product-detail-title"
+      >
+        <header className="grid gap-1.5">
+          <p className="text-sm text-muted-foreground">
+            {t('list.shopWorkspace')} / {t('list.title')}
+          </p>
+          <h1 id="product-detail-title" className="m-0 text-2xl font-semibold">
+            {t('sku.writeOnlyTitle')}
+          </h1>
+          <p className="m-0 text-sm text-muted-foreground">
+            {t('sku.writeOnly')}
+          </p>
+        </header>
+        <ProductVariants
+          key={`${getSessionGeneration()}:${subject}:${shopId}:${productId}`}
+          shopId={shopId}
+          productId={productId}
+          initialVersion={0}
+        />
+      </section>
+    )
 
   if (query.isPending) return <p role="status">{t('detail.loading')}</p>
   if (query.isError)
@@ -90,6 +120,12 @@ export function ProductDetailPage() {
         <span className="w-fit rounded-sm bg-muted px-2 py-1 text-xs font-medium">
           {t('values.DRAFT')}
         </span>
+        <p className="m-0 text-sm text-muted-foreground">
+          {t('fields.priceRange')}:{' '}
+          {product.priceRange
+            ? `${formatVnd(product.priceRange.min, i18n.language)} – ${formatVnd(product.priceRange.max, i18n.language)}`
+            : t('sku.unpriced')}
+        </p>
         {capabilities.data?.productWrite && (
           <Link
             className="mt-2 inline-flex min-h-10 w-fit items-center rounded-md border border-border px-3.5 text-sm font-medium hover:bg-hover"
@@ -176,6 +212,14 @@ export function ProductDetailPage() {
           <dd className="m-0 text-sm tabular-nums">{product.version}</dd>
         </div>
       </dl>
+      {capabilities.data?.productRead && (
+        <ProductVariants
+          key={`${getSessionGeneration()}:${subject}:${shopId}:${productId}`}
+          shopId={shopId}
+          productId={productId}
+          initialVersion={product.version}
+        />
+      )}
     </section>
   )
 }

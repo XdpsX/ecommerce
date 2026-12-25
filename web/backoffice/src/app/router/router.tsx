@@ -177,9 +177,7 @@ const productDetailRoute = createRoute({
     validateProductSearch(search),
   component: () => (
     <RequireAuth>
-      <WorkspaceAccess capability="productRead">
-        <ProductDetailRoute />
-      </WorkspaceAccess>
+      <ProductDetailRoute />
     </RequireAuth>
   ),
 })

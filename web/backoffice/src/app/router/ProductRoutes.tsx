@@ -55,7 +55,36 @@ export function ProductDetailRoute() {
     from: '/shops/$shopId/products/$productId',
   })
 
-  return <ProductDetailPage key={`${shopId}:${productId}`} />
+  return (
+    <ProductDetailAccess>
+      <ProductDetailPage key={`${shopId}:${productId}`} />
+    </ProductDetailAccess>
+  )
+}
+
+function ProductDetailAccess({ children }: { children: ReactNode }) {
+  const capabilities = useWorkspaceCapabilities()
+  const { t } = useTranslation('shops')
+  if (capabilities.isPending)
+    return <p role="status">{t('workspace.loading')}</p>
+  if (capabilities.isError)
+    return (
+      <section className="grid gap-3">
+        <p role="alert">{t('workspace.unavailable')}</p>
+        <Button className="w-fit" onClick={() => void capabilities.refetch()}>
+          {t('actions.retry')}
+        </Button>
+      </section>
+    )
+  if (!capabilities.data.productRead && !capabilities.data.productWrite)
+    return (
+      <section className="grid gap-2">
+        <h1 className="text-2xl font-semibold">{t('workspace.deniedTitle')}</h1>
+        <p role="status">{t('workspace.denied')}</p>
+      </section>
+    )
+
+  return children
 }
 
 export function ProductCreateRoute() {

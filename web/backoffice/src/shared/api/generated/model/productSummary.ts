@@ -7,6 +7,7 @@
  */
 import type { ProductBrandReference } from './productBrandReference'
 import type { ProductCategoryReference } from './productCategoryReference'
+import type { ProductPriceRange } from './productPriceRange'
 import type { ProductPublicationStatus } from './productPublicationStatus'
 
 export interface ProductSummary {
@@ -23,4 +24,6 @@ export interface ProductSummary {
   createdBy: string
   updatedAt: string
   updatedBy: string
+  /** Null when no current-compatible ACTIVE priced SKU exists. */
+  priceRange?: ProductPriceRange | null
 }
