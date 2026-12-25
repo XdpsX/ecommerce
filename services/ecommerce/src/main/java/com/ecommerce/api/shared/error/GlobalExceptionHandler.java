@@ -31,6 +31,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import com.ecommerce.api.brand.application.exception.BrandError;
 import com.ecommerce.api.category.application.exception.CategoryError;
 import com.ecommerce.api.product.exception.ProductError;
+import com.ecommerce.api.product.exception.SkuError;
 import com.ecommerce.api.shop.application.exception.OwnerDelegationRejectedException;
 import com.ecommerce.api.shop.application.exception.ShopError;
 import com.ecommerce.api.variantoption.application.exception.VariantOptionError;
@@ -121,6 +122,12 @@ public class GlobalExceptionHandler {
                 code = CategoryError.CATEGORY_NOT_ASSIGNABLE.code();
             } else if (productPath && constraint.equals("products_brand_fk")) {
                 code = BrandError.BRAND_NOT_ASSIGNABLE.code();
+            } else if (productPath && constraint.equals("skus_shop_code_unique")) {
+                code = SkuError.SKU_CODE_CONFLICT.code();
+            } else if (productPath && constraint.equals("skus_product_combination_unique")) {
+                code = SkuError.SKU_COMBINATION_EXISTS.code();
+            } else if (productPath && constraint.equals("skus_active_price_required")) {
+                code = SkuError.SKU_PRICE_REQUIRED.code();
             } else if (variantOptionPath && constraint.equals("variant_options_code_unique")) {
                 code = VariantOptionError.VARIANT_OPTION_CODE_CONFLICT.code();
             } else if (variantOptionPath && constraint.equals("variant_options_name_unique")) {

@@ -156,6 +156,55 @@ class EcommerceOpenApiContractTest {
     }
 
     @Test
+    void declaresScopedSkuConfigurationPricingAndLookupContracts() {
+        Path ecommerceContract = Path.of("../../contracts/openapi/ecommerce.yaml")
+                .toAbsolutePath()
+                .normalize();
+        Path bffContract = Path.of("../../contracts/openapi/backoffice-bff.yaml")
+                .toAbsolutePath()
+                .normalize();
+        ParseOptions options = new ParseOptions();
+        options.setResolve(true);
+        options.setResolveFully(true);
+        OpenAPI ecommerce = new OpenAPIV3Parser().read(ecommerceContract.toUri().toString(), null, options);
+        OpenAPI bff = new OpenAPIV3Parser().read(bffContract.toUri().toString(), null, options);
+
+        assertThat(ecommerce).isNotNull();
+        assertThat(bff).isNotNull();
+        assertThat(ecommerce.getPaths().keySet())
+                .contains(
+                        "/shops/{shopId}/products/{productId}/options",
+                        "/shops/{shopId}/products/{productId}/skus",
+                        "/shops/{shopId}/products/{productId}/skus/batch",
+                        "/shops/{shopId}/products/{productId}/skus/combinations/lookup",
+                        "/shops/{shopId}/products/{productId}/skus/{skuId}",
+                        "/shops/{shopId}/products/{productId}/skus/{skuId}/price",
+                        "/shops/{shopId}/skus/by-code",
+                        "/shops/{shopId}/catalog/variant-options",
+                        "/shops/{shopId}/catalog/variant-options/{optionId}/values");
+        assertThat(ecommerce.getComponents().getSchemas().get("SkuPriceRequest").getRequired())
+                .containsExactlyInAnyOrder("expectedVersion", "basePrice", "salePrice", "saleStartsAt", "saleEndsAt");
+        assertThat(ecommerce
+                        .getComponents()
+                        .getSchemas()
+                        .get("SkuCombinationLookupRequest")
+                        .getProperties())
+                .containsKey("combinationKeys");
+        Schema<?> amount = (Schema<?>) ecommerce.getComponents().getSchemas().get("PriceAmount");
+        assertThat(amount.getPattern()).isEqualTo("^(0|[1-9][0-9]{0,11})$");
+        assertThat(bff.getPaths()
+                        .get("/api/ecommerce/shops/{shopId}/products/{productId}/skus/batch")
+                        .getPost()
+                        .getExtensions())
+                .containsEntry("x-csrf-protected", true);
+        assertThat(bff.getPaths()
+                        .get("/api/ecommerce/shops/{shopId}/products/{productId}/skus/{skuId}/price")
+                        .getPut()
+                        .getExtensions())
+                .containsEntry("x-csrf-protected", true);
+    }
+
+    @Test
     void declaresVariantOptionAggregateOperationsOptionalCreateCodesAndBrowserReuse() {
         Path contract = Path.of("../../contracts/openapi/ecommerce.yaml")
                 .toAbsolutePath()

@@ -1,5 +1,6 @@
 package com.ecommerce.api.product.repository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,6 +18,32 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ProductRepository {
     private final EntityManager entityManager;
+
+    public Optional<LockedProduct> lockScoped(UUID shopId, UUID productId) {
+        List<?> rows = entityManager
+                .createNativeQuery(
+                        "SELECT version, publication_status FROM products WHERE shop_id = :shopId AND id = :productId FOR UPDATE")
+                .setParameter("shopId", shopId)
+                .setParameter("productId", productId)
+                .getResultList();
+        return rows.stream().findFirst().map(raw -> {
+            Object[] row = (Object[]) raw;
+            return new LockedProduct(((Number) row[0]).longValue(), (String) row[1]);
+        });
+    }
+
+    public Optional<Long> advanceVersion(UUID shopId, UUID productId, long expectedVersion, UUID actor, Instant now) {
+        int updated = entityManager
+                .createNativeQuery(
+                        "UPDATE products SET version = version + 1, updated_at = :now, updated_by = :actor WHERE shop_id = :shopId AND id = :productId AND version = :version")
+                .setParameter("now", now)
+                .setParameter("actor", actor)
+                .setParameter("shopId", shopId)
+                .setParameter("productId", productId)
+                .setParameter("version", expectedVersion)
+                .executeUpdate();
+        return updated == 1 ? Optional.of(expectedVersion + 1) : Optional.empty();
+    }
 
     public void setLocalWriteTimeouts() {
         entityManager.createNativeQuery("SET LOCAL lock_timeout = '2s'").executeUpdate();
@@ -60,4 +87,6 @@ public class ProductRepository {
                 .setParameter("candidates", candidates)
                 .getResultList();
     }
+
+    public record LockedProduct(long version, String publicationStatus) {}
 }

@@ -16,4 +16,5 @@ public record ProductView(
         Instant createdAt,
         UUID createdBy,
         Instant updatedAt,
-        UUID updatedBy) {}
+        UUID updatedBy,
+        ProductPriceRange priceRange) {}

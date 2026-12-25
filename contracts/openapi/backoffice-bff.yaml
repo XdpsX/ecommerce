@@ -953,6 +953,180 @@ paths:
         '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
         '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/products/{productId}/options:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getProductOptions
+      description: Requires Product read capability and current Shop ownership.
+      responses:
+        '200': { description: Product option configuration., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ProductOptionsView' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    put:
+      operationId: updateProductOptions
+      description: Requires Product write capability and current Shop ownership. BFF adds CSRF; unknown write outcomes are never automatically replayed.
+      x-csrf-protected: true
+      requestBody: { required: true, content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ProductOptionsRequest' } } } }
+      responses:
+        '200': { description: Updated or unchanged Product option configuration., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ProductOptionsView' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/products/{productId}/skus:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listProductSkus
+      description: Requires Product read capability and current Shop ownership. Exact-code recovery is distinct from literal substring search.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 128 } }
+        - { name: exactCode, in: query, schema: { type: string, minLength: 1, maxLength: 64, pattern: '^[A-Z0-9][A-Z0-9_-]{0,63}$' } }
+        - { name: status, in: query, schema: { type: string, enum: [ACTIVE, INACTIVE] } }
+      responses:
+        '200': { description: Product-scoped SKU history page., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/SkuPage' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/products/{productId}/skus/batch:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: createSkuBatch
+      description: Requires Product write capability and current Shop ownership. BFF adds CSRF and does not retry a request with an unknown outcome.
+      x-csrf-protected: true
+      requestBody: { required: true, content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/SkuBatchCreateRequest' } } } }
+      responses:
+        '201': { description: 'Atomically created inactive, unpriced SKUs.', content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/SkuBatchResult' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/products/{productId}/skus/combinations/lookup:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: lookupProductSkuCombinations
+      description: Requires Product read capability and current Shop ownership. Looks up up to 100 exact historical combination keys for a selective SKU matrix preview.
+      x-csrf-protected: true
+      requestBody: { required: true, content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/SkuCombinationLookupRequest' } } } }
+      responses:
+        '200': { description: Product-scoped SKU history matches., content: { application/json: { schema: { type: array, items: { $ref: 'ecommerce.yaml#/components/schemas/SkuView' } } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/products/{productId}/skus/{skuId}:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: skuId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getProductSku
+      description: Requires Product read capability and current Shop ownership.
+      responses:
+        '200': { description: Scoped SKU history detail., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/SkuView' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    put:
+      operationId: updateProductSku
+      description: Requires Product write capability and current Shop ownership. BFF adds CSRF and does not replay unknown outcomes.
+      x-csrf-protected: true
+      requestBody: { required: true, content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/SkuUpdateRequest' } } } }
+      responses:
+        '200': { description: Updated or unchanged SKU., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/SkuView' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/products/{productId}/skus/{skuId}/price:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: skuId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: updateProductSkuPrice
+      description: Requires Product write capability and current Shop ownership. Full price tuple replacement; unknown write outcomes are not replayed.
+      x-csrf-protected: true
+      requestBody: { required: true, content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/SkuPriceRequest' } } } }
+      responses:
+        '200': { description: Updated or unchanged SKU pricing., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/SkuView' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/skus/by-code:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: findShopSkuByCode
+      description: Requires Product read capability and current Shop ownership. Exact normalized code lookup is scoped to this Shop.
+      parameters:
+        - { name: code, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 64, pattern: '^[A-Z0-9][A-Z0-9_-]{0,63}$' } }
+      responses:
+        '200': { description: 'Matching SKU in this Shop, if present.', content: { application/json: { schema: { type: array, maxItems: 1, items: { $ref: 'ecommerce.yaml#/components/schemas/SkuView' } } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/catalog/variant-options:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listAssignableVariantOptions
+      description: Requires catalog lookup capability and current Shop ownership; returns active Option definitions only.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        '200': { description: Paginated active Option choices., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/VariantOptionLookupPage' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/catalog/variant-options/{optionId}/values:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: optionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listAssignableVariantValues
+      description: Requires catalog lookup capability and current Shop ownership; returns active values of an active Option only.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        '200': { description: Paginated active Value choices., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/VariantValueLookupPage' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/ecommerce/shops/{shopId}/catalog/categories:
     parameters:
       - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }

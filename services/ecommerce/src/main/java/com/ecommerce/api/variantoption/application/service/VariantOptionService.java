@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ecommerce.api.shared.error.BusinessException;
@@ -15,12 +16,16 @@ import com.ecommerce.api.shared.error.CommonError;
 import com.ecommerce.api.variantoption.adapter.persistence.VariantOptionRepository;
 import com.ecommerce.api.variantoption.application.model.VariantOptionCreateRequest;
 import com.ecommerce.api.variantoption.application.model.VariantOptionListQuery;
+import com.ecommerce.api.variantoption.application.model.VariantOptionLookupItem;
+import com.ecommerce.api.variantoption.application.model.VariantOptionLookupQuery;
 import com.ecommerce.api.variantoption.application.model.VariantOptionSummary;
 import com.ecommerce.api.variantoption.application.model.VariantOptionUpdateRequest;
 import com.ecommerce.api.variantoption.application.model.VariantOptionValueCreateRequest;
 import com.ecommerce.api.variantoption.application.model.VariantOptionValueReorderRequest;
 import com.ecommerce.api.variantoption.application.model.VariantOptionValueUpdateRequest;
 import com.ecommerce.api.variantoption.application.model.VariantOptionView;
+import com.ecommerce.api.variantoption.application.model.VariantSelection;
+import com.ecommerce.api.variantoption.application.model.VariantValueLookupItem;
 import com.ecommerce.api.variantoption.domain.VariantOptionCodePolicy;
 
 import lombok.RequiredArgsConstructor;
@@ -33,6 +38,26 @@ public class VariantOptionService {
     @Transactional(readOnly = true)
     public Page<VariantOptionSummary> list(VariantOptionListQuery input) {
         return repository.findPage(input);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<VariantOptionLookupItem> lookupOptions(VariantOptionLookupQuery query) {
+        return repository.findAssignableOptions(query);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<VariantValueLookupItem> lookupValues(UUID optionId, VariantOptionLookupQuery query) {
+        return repository.findAssignableValues(optionId, query);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockAssignableOptions(List<UUID> optionIds) {
+        return repository.lockAssignableOptions(optionIds);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockAssignableSelections(List<VariantSelection> selections) {
+        return repository.lockAssignableSelections(selections);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

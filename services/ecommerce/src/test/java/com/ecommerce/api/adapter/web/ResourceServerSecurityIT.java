@@ -1174,6 +1174,57 @@ class ResourceServerSecurityIT {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void skuAndLookupRoutesUseIndependentPermissionsBeforeTheGenericShopRules() throws Exception {
+        UUID shopId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        String productRead = "Bearer "
+                + token(
+                        ISSUER,
+                        "ecommerce-api",
+                        List.of("product:read"),
+                        "ecommerce.api",
+                        UUID.randomUUID().toString());
+        String productWrite = "Bearer "
+                + token(
+                        ISSUER,
+                        "ecommerce-api",
+                        List.of("product:write"),
+                        "ecommerce.api",
+                        UUID.randomUUID().toString());
+        String lookupRead = "Bearer "
+                + token(
+                        ISSUER,
+                        "ecommerce-api",
+                        List.of("catalog-lookup:read"),
+                        "ecommerce.api",
+                        UUID.randomUUID().toString());
+        String skuList = "/api/shops/" + shopId + "/products/" + productId + "/skus";
+        String skuBatch = skuList + "/batch";
+        String combinationLookup = skuList + "/combinations/lookup";
+        String lookup = "/api/shops/" + shopId + "/catalog/variant-options";
+        String exactCode = "/api/shops/" + shopId + "/skus/by-code?code=SKU-1";
+
+        mvc.perform(get(skuList).header("Authorization", productRead)).andExpect(status().isNotFound());
+        mvc.perform(get(skuList).header("Authorization", productWrite)).andExpect(status().isForbidden());
+        mvc.perform(post(skuBatch).header("Authorization", productWrite)).andExpect(status().isBadRequest());
+        mvc.perform(post(skuBatch).header("Authorization", productRead)).andExpect(status().isForbidden());
+        mvc.perform(post(combinationLookup)
+                        .header("Authorization", productRead)
+                        .contentType("application/json")
+                        .content("{\"combinationKeys\":[\"option=value\"]}"))
+                .andExpect(status().isNotFound());
+        mvc.perform(post(combinationLookup)
+                        .header("Authorization", productWrite)
+                        .contentType("application/json")
+                        .content("{\"combinationKeys\":[\"option=value\"]}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(lookup).header("Authorization", lookupRead)).andExpect(status().isNotFound());
+        mvc.perform(get(lookup).header("Authorization", productRead)).andExpect(status().isForbidden());
+        mvc.perform(get(exactCode).header("Authorization", productRead)).andExpect(status().isNotFound());
+        mvc.perform(get(exactCode).header("Authorization", lookupRead)).andExpect(status().isForbidden());
+    }
+
     private UUID insertProductShop(UUID owner, String slug) {
         UUID id = UUID.randomUUID();
         Timestamp now = Timestamp.from(Instant.now());

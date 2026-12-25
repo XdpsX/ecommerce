@@ -120,6 +120,7 @@ public class ProductQueryRepository {
                 row.get("created_at", java.time.OffsetDateTime.class).toInstant(),
                 row.get("created_by", UUID.class),
                 row.get("updated_at", java.time.OffsetDateTime.class).toInstant(),
-                row.get("updated_by", UUID.class));
+                row.get("updated_by", UUID.class),
+                null);
     }
 }

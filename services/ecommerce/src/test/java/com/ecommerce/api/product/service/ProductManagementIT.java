@@ -36,12 +36,19 @@ import com.ecommerce.api.category.application.service.CategoryService;
 import com.ecommerce.api.product.dto.ProductCreateRequest;
 import com.ecommerce.api.product.dto.ProductListQuery;
 import com.ecommerce.api.product.dto.ProductNameQuery;
+import com.ecommerce.api.product.dto.ProductOptionsRequest;
 import com.ecommerce.api.product.dto.ProductUpdateRequest;
+import com.ecommerce.api.product.dto.SkuBatchCreateRequest;
+import com.ecommerce.api.product.dto.SkuPriceRequest;
+import com.ecommerce.api.product.dto.SkuUpdateRequest;
 import com.ecommerce.api.product.exception.ProductError;
 import com.ecommerce.api.product.repository.ProductRepository;
 import com.ecommerce.api.shared.error.BusinessException;
 import com.ecommerce.api.shared.model.Status;
 import com.ecommerce.api.shared.model.Visibility;
+import com.ecommerce.api.variantoption.application.model.VariantOptionCreateRequest;
+import com.ecommerce.api.variantoption.application.model.VariantOptionUpdateRequest;
+import com.ecommerce.api.variantoption.application.service.VariantOptionService;
 
 @SpringBootTest
 @Testcontainers
@@ -54,6 +61,18 @@ class ProductManagementIT {
 
     @Autowired
     ProductService products;
+
+    @Autowired
+    ProductOptionsService productOptions;
+
+    @Autowired
+    SkuService skuService;
+
+    @Autowired
+    SkuPricingService skuPricing;
+
+    @Autowired
+    VariantOptionService variantOptions;
 
     @Autowired
     CategoryService categories;
@@ -73,11 +92,264 @@ class ProductManagementIT {
 
     @AfterEach
     void clearProductsBeforeCatalog() {
-        jdbc.update("DELETE FROM products");
-        jdbc.update("DELETE FROM brands");
-        jdbc.update("DELETE FROM categories");
-        jdbc.update("DELETE FROM shops");
+        jdbc.execute(
+                "TRUNCATE TABLE sku_option_values, skus, product_options, products, variant_option_values, variant_options, brands, categories, shops RESTART IDENTITY CASCADE");
         jdbc.update("UPDATE category_structure_state SET revision = 0 WHERE singleton_id = 1");
+    }
+
+    @Test
+    void configuresOrderedDimensionsRetainsInactiveDefinitionsAndBlocksChangesWithActiveSkus() {
+        Fixture fixture = fixture();
+        var product = products.create(
+                fixture.shopId(),
+                new ProductCreateRequest("Options product", "options-product", null, fixture.categoryId(), null),
+                fixture.ownerId());
+        UUID actor = fixture.ownerId();
+        var first = variantOptions.create(option("Color", Status.ACTIVE), actor);
+        var retainedInactive = variantOptions.create(option("Size", Status.ACTIVE), actor);
+
+        var configured = productOptions.update(
+                fixture.shopId(),
+                product.id(),
+                new ProductOptionsRequest(0L, List.of(first.id(), retainedInactive.id())),
+                actor);
+        assertThat(configured.version()).isEqualTo(1L);
+        assertThat(configured.options()).extracting("id").containsExactly(first.id(), retainedInactive.id());
+
+        variantOptions.update(
+                retainedInactive.id(), new VariantOptionUpdateRequest("Size", Status.INACTIVE, 0L), actor);
+        var unchanged = productOptions.update(
+                fixture.shopId(),
+                product.id(),
+                new ProductOptionsRequest(1L, List.of(first.id(), retainedInactive.id())),
+                actor);
+        assertThat(unchanged.version()).isEqualTo(1L);
+        var added = variantOptions.create(option("Material", Status.ACTIVE), actor);
+        var expanded = productOptions.update(
+                fixture.shopId(),
+                product.id(),
+                new ProductOptionsRequest(1L, List.of(first.id(), retainedInactive.id(), added.id())),
+                actor);
+        assertThat(expanded.version()).isEqualTo(2L);
+        assertThat(expanded.options()).extracting("id").containsExactly(first.id(), retainedInactive.id(), added.id());
+
+        Instant now = Instant.now();
+        UUID skuId = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO skus(id, shop_id, product_id, code, combination_key, status, base_price, created_at, created_by, updated_at, updated_by) VALUES (?, ?, ?, 'ACTIVE-SKU', '', 'ACTIVE', 100, ?, ?, ?, ?)",
+                skuId,
+                fixture.shopId(),
+                product.id(),
+                java.sql.Timestamp.from(now),
+                actor,
+                java.sql.Timestamp.from(now),
+                actor);
+        assertThatThrownBy(() -> productOptions.update(
+                        fixture.shopId(), product.id(), new ProductOptionsRequest(2L, List.of(first.id())), actor))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(error ->
+                        assertThat(((BusinessException) error).code()).isEqualTo("SKU_CONFIGURATION_CONFLICT"));
+        assertThat(productOptions
+                        .update(
+                                fixture.shopId(),
+                                product.id(),
+                                new ProductOptionsRequest(2L, List.of(first.id(), retainedInactive.id(), added.id())),
+                                actor)
+                        .version())
+                .isEqualTo(2L);
+    }
+
+    @Test
+    void createsSimpleSkuSetsExactPriceActivatesAndProjectsItsRange() {
+        Fixture fixture = fixture();
+        var product = products.create(
+                fixture.shopId(),
+                new ProductCreateRequest("Simple item", "simple-item", null, fixture.categoryId(), null),
+                fixture.ownerId());
+        var batch = skuService.createBatch(
+                fixture.shopId(),
+                product.id(),
+                new SkuBatchCreateRequest(
+                        0L, List.of(new SkuBatchCreateRequest.Item(" SKU-1 ", " 000012 ", List.of()))),
+                fixture.ownerId());
+
+        assertThat(batch.version()).isEqualTo(1L);
+        assertThat(batch.content()).singleElement().satisfies(sku -> {
+            assertThat(sku.code()).isEqualTo("SKU-1");
+            assertThat(sku.barcode()).isEqualTo("000012");
+            assertThat(sku.status()).isEqualTo(Status.INACTIVE);
+            assertThat(sku.basePrice()).isNull();
+        });
+        UUID skuId = batch.content().getFirst().id();
+        var priced = skuPricing.update(
+                fixture.shopId(),
+                product.id(),
+                skuId,
+                new SkuPriceRequest(1L, "0", null, null, null),
+                fixture.ownerId());
+        assertThat(priced.version()).isEqualTo(2L);
+        assertThat(priced.basePrice()).isEqualTo("0");
+        var active = skuService.update(
+                fixture.shopId(),
+                product.id(),
+                skuId,
+                new SkuUpdateRequest(2L, "000012", Status.ACTIVE),
+                fixture.ownerId());
+        assertThat(active.status()).isEqualTo(Status.ACTIVE);
+        assertThat(active.version()).isEqualTo(3L);
+        assertThat(products.get(fixture.shopId(), product.id(), fixture.ownerId())
+                        .priceRange())
+                .extracting("min", "max", "currency")
+                .containsExactly("0", "0", "VND");
+        Instant saleStart = Instant.now().minusSeconds(60).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        Instant saleEnd = Instant.now().plusSeconds(3600).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        var sale = skuPricing.update(
+                fixture.shopId(),
+                product.id(),
+                skuId,
+                new SkuPriceRequest(3L, "100", "50", saleStart, saleEnd),
+                fixture.ownerId());
+        assertThat(sale.version()).isEqualTo(4L);
+        assertThat(sale.effectivePrice()).isEqualTo("50");
+        assertThat(sale.saleState()).isEqualTo("ACTIVE");
+        assertThat(products.get(fixture.shopId(), product.id(), fixture.ownerId())
+                        .priceRange())
+                .extracting("min", "max")
+                .containsExactly("50", "50");
+        var saleRemoved = skuPricing.update(
+                fixture.shopId(),
+                product.id(),
+                skuId,
+                new SkuPriceRequest(4L, "100", null, null, null),
+                fixture.ownerId());
+        assertThat(saleRemoved.effectivePrice()).isEqualTo("100");
+        assertThat(saleRemoved.saleState()).isEqualTo("NONE");
+        assertThatThrownBy(() -> skuService.createBatch(
+                        fixture.shopId(),
+                        product.id(),
+                        new SkuBatchCreateRequest(
+                                5L, List.of(new SkuBatchCreateRequest.Item("SKU-1", null, List.of()))),
+                        fixture.ownerId()))
+                .isInstanceOfSatisfying(
+                        BusinessException.class,
+                        error -> assertThat(error.code()).isEqualTo("SKU_CODE_CONFLICT"));
+        assertThat(products.get(fixture.shopId(), product.id(), fixture.ownerId())
+                        .version())
+                .isEqualTo(5L);
+    }
+
+    @Test
+    void createsMultipleValuesForTheSameConfiguredOptionInOneBatch() {
+        Fixture fixture = fixture();
+        var product = products.create(
+                fixture.shopId(),
+                new ProductCreateRequest("Color item", "color-item", null, fixture.categoryId(), null),
+                fixture.ownerId());
+        var option = variantOptions.create(option("Color", Status.ACTIVE), fixture.ownerId());
+        var redRequest = value("Red", 0L);
+        redRequest.setStatus(Status.ACTIVE);
+        var blueRequest = value("Blue", 1L);
+        blueRequest.setStatus(Status.ACTIVE);
+        var red = variantOptions.createValue(option.id(), redRequest, fixture.ownerId());
+        var blue = variantOptions.createValue(option.id(), blueRequest, fixture.ownerId());
+        productOptions.update(
+                fixture.shopId(), product.id(), new ProductOptionsRequest(0L, List.of(option.id())), fixture.ownerId());
+
+        var batch = skuService.createBatch(
+                fixture.shopId(),
+                product.id(),
+                new SkuBatchCreateRequest(
+                        1L,
+                        List.of(
+                                new SkuBatchCreateRequest.Item(
+                                        "COLOR-RED",
+                                        null,
+                                        List.of(new SkuBatchCreateRequest.Selection(
+                                                option.id(),
+                                                red.values().getFirst().id()))),
+                                new SkuBatchCreateRequest.Item(
+                                        "COLOR-BLUE",
+                                        null,
+                                        List.of(new SkuBatchCreateRequest.Selection(
+                                                option.id(),
+                                                blue.values().getLast().id()))))),
+                fixture.ownerId());
+
+        assertThat(batch.content()).extracting("code").containsExactly("COLOR-RED", "COLOR-BLUE");
+        assertThat(batch.content()).extracting("combinationKey").doesNotHaveDuplicates();
+        assertThat(batch.version()).isEqualTo(2L);
+        assertThat(skuService.findCombinations(
+                        fixture.shopId(),
+                        product.id(),
+                        new com.ecommerce.api.product.dto.SkuCombinationLookupRequest(
+                                List.of(batch.content().getFirst().combinationKey())),
+                        fixture.ownerId()))
+                .extracting("code")
+                .containsExactly("COLOR-RED");
+    }
+
+    @Test
+    void concurrentBatchesWithOneProductVersionHaveOneWinnerAndNoPartialHistory() throws Exception {
+        Fixture fixture = fixture();
+        var product = products.create(
+                fixture.shopId(),
+                new ProductCreateRequest("Concurrent SKU", "concurrent-sku", null, fixture.categoryId(), null),
+                fixture.ownerId());
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        var request =
+                new SkuBatchCreateRequest(0L, List.of(new SkuBatchCreateRequest.Item("SKU-RACE", null, List.of())));
+
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> createSkuBatch(fixture, product.id(), request, ready, start));
+            var second = pool.submit(() -> createSkuBatch(fixture, product.id(), request, ready, start));
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            List<Object> outcomes = List.of(outcome(first), outcome(second));
+            assertThat(outcomes.stream().filter(com.ecommerce.api.product.dto.SkuBatchResult.class::isInstance))
+                    .hasSize(1);
+            assertThat(outcomes.stream().filter(BusinessException.class::isInstance))
+                    .singleElement()
+                    .extracting(error -> ((BusinessException) error).code())
+                    .isEqualTo(ProductError.PRODUCT_VERSION_CONFLICT.code());
+        } finally {
+            start.countDown();
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM skus WHERE product_id = ?", Integer.class, product.id()))
+                .isEqualTo(1);
+        assertThat(products.get(fixture.shopId(), product.id(), fixture.ownerId())
+                        .version())
+                .isEqualTo(1L);
+    }
+
+    private Object createSkuBatch(
+            Fixture fixture,
+            UUID productId,
+            SkuBatchCreateRequest request,
+            CountDownLatch ready,
+            CountDownLatch start) {
+        ready.countDown();
+        await(start);
+        try {
+            return skuService.createBatch(fixture.shopId(), productId, request, fixture.ownerId());
+        } catch (BusinessException exception) {
+            return exception;
+        }
+    }
+
+    private static VariantOptionCreateRequest option(String name, Status status) {
+        VariantOptionCreateRequest request = new VariantOptionCreateRequest();
+        request.setName(name);
+        request.setStatus(status);
+        return request;
+    }
+
+    private static com.ecommerce.api.variantoption.application.model.VariantOptionValueCreateRequest value(
+            String name, long expectedVersion) {
+        var request = new com.ecommerce.api.variantoption.application.model.VariantOptionValueCreateRequest();
+        request.setName(name);
+        request.setExpectedVersion(expectedVersion);
+        return request;
     }
 
     @Test

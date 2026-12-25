@@ -1,5 +1,6 @@
 package com.ecommerce.api.product.service;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -32,6 +33,7 @@ import com.ecommerce.api.product.entity.ProductEntity;
 import com.ecommerce.api.product.exception.ProductError;
 import com.ecommerce.api.product.repository.ProductQueryRepository;
 import com.ecommerce.api.product.repository.ProductRepository;
+import com.ecommerce.api.product.repository.SkuQueryRepository;
 import com.ecommerce.api.shared.error.BusinessException;
 import com.ecommerce.api.shared.text.SlugSupport;
 import com.ecommerce.api.shop.application.service.ShopService;
@@ -43,10 +45,12 @@ import lombok.RequiredArgsConstructor;
 public class ProductService {
     private final ProductRepository products;
     private final ProductQueryRepository queries;
+    private final SkuQueryRepository skuQueries;
     private final CategoryService categories;
     private final BrandService brands;
     private final ShopService shops;
     private final PlatformTransactionManager transactionManager;
+    private final Clock productClock;
 
     public ProductView create(UUID shopId, ProductCreateRequest input, UUID actor) {
         try {
@@ -105,17 +109,38 @@ public class ProductService {
         }
     }
 
-    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(
+            readOnly = true,
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public ProductView get(UUID shopId, UUID productId, UUID actor) {
         shops.ownedDetail(shopId, actor);
         ProductEntity product = products.findScoped(shopId, productId).orElseThrow(ProductService::notFound);
-        return view(product);
+        return view(product, productClock.instant());
     }
 
-    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    @org.springframework.transaction.annotation.Transactional(
+            readOnly = true,
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Page<ProductSummary> list(UUID shopId, ProductListQuery query, UUID actor) {
         shops.ownedDetail(shopId, actor);
-        return queries.findPage(shopId, query);
+        Instant asOf = productClock.instant();
+        Page<ProductSummary> page = queries.findPage(shopId, query);
+        var ranges = skuQueries.priceRanges(
+                page.getContent().stream().map(ProductSummary::id).toList(), asOf);
+        return page.map(item -> new ProductSummary(
+                item.id(),
+                item.shopId(),
+                item.name(),
+                item.slug(),
+                item.publicationStatus(),
+                item.category(),
+                item.brand(),
+                item.version(),
+                item.createdAt(),
+                item.createdBy(),
+                item.updatedAt(),
+                item.updatedBy(),
+                ranges.get(item.id())));
     }
 
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
@@ -147,6 +172,10 @@ public class ProductService {
     }
 
     private ProductView view(ProductEntity product) {
+        return view(product, productClock.instant());
+    }
+
+    private ProductView view(ProductEntity product, Instant asOf) {
         var category = categories.get(product.getCategoryId());
         var brand = product.getBrandId() == null ? null : brands.get(product.getBrandId());
         return new ProductView(
@@ -175,7 +204,8 @@ public class ProductService {
                 product.getCreatedAt(),
                 product.getCreatedBy(),
                 product.getUpdatedAt(),
-                product.getUpdatedBy());
+                product.getUpdatedBy(),
+                skuQueries.priceRanges(List.of(product.getId()), asOf).get(product.getId()));
     }
 
     private static BusinessException translate(DataIntegrityViolationException exception) {

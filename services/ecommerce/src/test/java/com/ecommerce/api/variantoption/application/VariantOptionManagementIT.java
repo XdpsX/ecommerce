@@ -13,14 +13,20 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import com.ecommerce.api.shared.error.BusinessException;
+import com.ecommerce.api.shared.model.Status;
 import com.ecommerce.api.variantoption.application.model.VariantOptionCreateRequest;
+import com.ecommerce.api.variantoption.application.model.VariantOptionUpdateRequest;
 import com.ecommerce.api.variantoption.application.model.VariantOptionValueCreateRequest;
 import com.ecommerce.api.variantoption.application.model.VariantOptionValueReorderRequest;
+import com.ecommerce.api.variantoption.application.model.VariantSelection;
 import com.ecommerce.api.variantoption.application.service.VariantOptionService;
 
 @SpringBootTest
@@ -34,6 +40,9 @@ class VariantOptionManagementIT {
 
     @Autowired
     VariantOptionService service;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
 
     @DynamicPropertySource
     static void datasourceProperties(DynamicPropertyRegistry registry) {
@@ -79,6 +88,40 @@ class VariantOptionManagementIT {
                 .satisfies(error ->
                         assertThat(((BusinessException) error).code()).isEqualTo("VARIANT_OPTION_VERSION_CONFLICT"));
         assertThat(service.get(option.id()).version()).isEqualTo(3L);
+    }
+
+    @Test
+    void selectionEligibilityRequiresAnOuterTransactionAndChecksTheExactActivePair() {
+        UUID actor = UUID.randomUUID();
+        var option = service.create(option("Color", Status.ACTIVE), actor);
+        var valueRequest = value("Red", 0L);
+        valueRequest.setStatus(Status.ACTIVE);
+        var value =
+                service.createValue(option.id(), valueRequest, actor).values().getFirst();
+        var transaction = new TransactionTemplate(transactionManager);
+
+        assertThatThrownBy(() -> service.lockAssignableOptions(List.of(option.id())))
+                .isInstanceOf(IllegalTransactionStateException.class);
+        Boolean optionAssignable = transaction.execute(status -> service.lockAssignableOptions(List.of(option.id())));
+        Boolean selectionAssignable = transaction.execute(
+                status -> service.lockAssignableSelections(List.of(new VariantSelection(option.id(), value.id()))));
+        Boolean foreignSelectionAssignable = transaction.execute(status ->
+                service.lockAssignableSelections(List.of(new VariantSelection(option.id(), UUID.randomUUID()))));
+        assertThat(optionAssignable).isTrue();
+        assertThat(selectionAssignable).isTrue();
+        assertThat(foreignSelectionAssignable).isFalse();
+
+        service.update(option.id(), new VariantOptionUpdateRequest("Color", Status.INACTIVE, 1L), actor);
+        Boolean inactiveSelectionAssignable = transaction.execute(
+                status -> service.lockAssignableSelections(List.of(new VariantSelection(option.id(), value.id()))));
+        assertThat(inactiveSelectionAssignable).isFalse();
+    }
+
+    private static VariantOptionCreateRequest option(String name, Status status) {
+        VariantOptionCreateRequest request = new VariantOptionCreateRequest();
+        request.setName(name);
+        request.setStatus(status);
+        return request;
     }
 
     private static VariantOptionValueCreateRequest value(String name, long expectedVersion) {
