@@ -69,7 +69,7 @@ Queries and editor lifetimes must include subject/session generation and Shop/wo
 
 ## Master data assignment and discovery
 
-The following are the approved **P3 consumer rules**. The Product and Category/Brand portions are implemented by #41; the Option/Value and SKU portions remain downstream boundaries. Category, Brand and Option/Value are Platform master data and keep global identity/constraints; do not add Shop IDs indiscriminately. Shop Owners receive no Platform dictionary write/delete permissions.
+The following are the approved **P3 consumer rules**. Product and Category/Brand behavior is implemented by #41; Product option/SKU/pricing behavior is implemented by #42. Category, Brand and Option/Value remain Platform master data with global identity/constraints; do not add Shop IDs indiscriminately. Shop Owners receive no Platform dictionary write/delete permissions.
 
 | Concern | Rule |
 | --- | --- |
@@ -84,17 +84,17 @@ The following are the approved **P3 consumer rules**. The Product and Category/B
 
 Master visibility governs master-data discovery, not Product publication. #41 adds Category/Brand Product-reference guards and assignment-versus-disable/delete coordination. Existing inactive references may be retained on unrelated edits, but changed/new references must satisfy eligibility.
 
-Issue #41 now implements read-only Category/Brand Lookup, the narrow `catalog-lookup:read` permission, Product contracts and generated clients, and the Product UI. See the [Product architecture](ecommerce-product.md) for the implemented boundary. Option/Value equivalents remain for #42. No Shop-side master-image preview was added; existing Platform image flows remain, and [Media](media-service.md#approved-media-ownership-direction) owns file policy.
+Issue #41 implements read-only Category/Brand Lookup and Product metadata. Issue #42 adds active-only Option/Value lookup and inline SKU/pricing workflows; its per-Shop SKU code rule follows the approved ownership boundary. No Shop-side master-image preview was added; existing Platform image flows remain, and [Media](media-service.md#approved-media-ownership-direction) owns file policy.
 
 ## Downstream business capabilities
 
 These approved boundaries guide later CRs; this document does not implement them or amend GitHub issue bodies.
 
 - **#41 Product (implemented):** one immutable Shop per Product; Product UUID global, slug unique per Shop. All business queries/mutations are Shop-scoped. DRAFT metadata does not require a SKU. See [Product architecture](ecommerce-product.md).
-- **#42 SKU:** UUID global; code unique per Shop; option combination unique per Product including inactive history. Do not assume globally unique barcode. SKU is the sole sellable unit, with explicit Product option selection and sparse combinations/history constraints.
-- **#43 Pricing:** belongs to SKU and uses Shop currency, initially VND. Preserve valid money/sale/time invariants; exact monetary bounds belong to its CR. Inactive dictionary references do not block price updates.
+- **#42 SKU and pricing:** UUID global; code unique per Shop; option combination unique per Product including inactive history. Barcode is not unique. SKU is the sole sellable unit, with explicit Product option selection and sparse combinations/history constraints. VND amounts are integer decimal strings from 0 through 999999999999; active SKUs require a base price. Inactive dictionary references do not block price updates.
+- **#43 Pricing:** consolidated into #42; no separate pricing capability is planned.
 - **#44 Gallery:** upload-only, same-Shop SHOP + READY Media, SKU image within its Product gallery. Current-association uniqueness and independent lifecycle are defined in [Media guidance](media-service.md#approved-media-ownership-direction); no gallery schema in P2.5.
 - **#45 Publication:** derived storefront visibility is **Product PUBLISHED AND Shop ACTIVE AND Shop PUBLIC**, with moderation only when introduced. Category/Brand status/visibility and Inventory are not visibility gates. Preserve valid metadata, active valid priced SKU requirements and last-active-SKU guards. Existing inactive master associations do not block publish/republish; no automatic publication cascades. Product visibility is distinct from SKU sellability, which later needs Inventory/checkout rules.
 - **P4–P7:** Inventory, Orders and Refunds inherit Shop/resource authorization from their first implementation; no unrelated business expansion is authorized here. Public delivery/customer journeys remain M2; marketplace expansion M3.
 
-Issue #41 was implemented on its P3 branch after the relevant foundation work; this does not declare the overall P2.5 acceptance or later #42–#45 complete. Keep those remaining phase gates separate. See [phase boundaries](../01-product/milestones/m1-phases.md) and [test evidence requirements](../06-development/testing.md#shop-isolation-and-evidence-boundaries).
+Issue #42 implementation adds no publication or gallery behavior. #44 remains the downstream gallery boundary; publication and other P3 scope must follow the current milestone plan rather than relying on this SKU handoff. Keep overall P2.5 acceptance and manual browser evidence separate. See [phase boundaries](../01-product/milestones/m1-phases.md) and [test evidence requirements](../06-development/testing.md#shop-isolation-and-evidence-boundaries).

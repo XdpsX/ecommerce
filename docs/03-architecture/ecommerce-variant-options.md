@@ -1,6 +1,6 @@
 # Ecommerce Variant Option definitions
 
-Issue #36 adds reusable option definitions to Ecommerce. The option aggregate owns its UUID, immutable canonical code, editable display name, independent status and optimistic version. It owns ordered values with separate immutable codes, names, statuses, positions and audit metadata. There is no Product association in this phase.
+Issue #36 adds reusable option definitions to Ecommerce. The option aggregate owns its UUID, immutable canonical code, editable display name, independent status and optimistic version. It owns ordered values with separate immutable codes, names, statuses, positions and audit metadata. Issue #42 adds Product-scoped ordered option configuration and immutable SKU selection history; the reusable definitions remain Platform-owned.
 
 ## Identity and allocation
 
@@ -12,7 +12,7 @@ Codes are lowercase ASCII snake_case, start with a letter and are at most 64 cha
 
 Options and values default to INACTIVE; their statuses are independent. The effective eligibility rule for future Product selection is option ACTIVE and value ACTIVE, but this issue does not create Product selection behavior. Option lists default to folded name ascending, then UUID; supported sorts are code, name, createdAt and updatedAt, with UUID tie-breaking. List items omit values. Detail returns one repeatable-read snapshot with all values, including inactive values, in position order.
 
-These are Platform master definitions. Approved [selection and existing-reference rules](ecommerce-shop.md#master-data-assignment-and-discovery) require active definitions for new combinations/selections and SKU reactivation, while preserving existing active SKUs and pricing/inventory operations after dictionary deactivation. Lookup/permissions/clients and actual SKU consumption are deferred to #42; no speculative lookup grant is part of P2.5.
+These are Platform master definitions. Approved [selection and existing-reference rules](ecommerce-shop.md#master-data-assignment-and-discovery) require active definitions for new combinations/selections and SKU reactivation, while preserving existing active SKUs and price edits after dictionary deactivation. #42 exposes active-only paginated lookup to Shop Owners and coordinates Product configuration/SKU writes with sorted Option root locks. Historical SKU selections remain visible after a definition is deactivated; removing a Product dimension does not delete SKU history.
 
 Every accepted mutation of an existing option performs one explicit root compare-and-set first, increments the option version exactly once and updates root audit metadata, including unchanged metadata PUTs and identical reorder requests. Child writes occur under that root transaction and lock. A stale version, invalid child ownership or incomplete order rolls back all changes. Value creation appends; reorder contains every current value exactly once and uses the deferred position-unique constraint for atomic swaps. There is no hard delete.
 
@@ -22,4 +22,4 @@ The producer contract is [`contracts/openapi/ecommerce.yaml`](../../contracts/op
 
 Identity V9 grants `variant-option:read` and `variant-option:write` to `SUPER_ADMIN` for the `ecommerce-api` audience. Ecommerce requires the matching permission and `ecommerce.api` scope for every route. Existing JWTs are permission snapshots and must be renewed after V9. There is no delete permission or endpoint.
 
-Deploy the Ecommerce V4 and Identity V9 migrations before clients use the new API; renew administrator tokens after V9. The V4 name indexes require the same PostgreSQL 18, UTF8 and `pg_unicode_fast` prerequisite as Brand V3. No applied migration, Category/Brand behavior or accepted ADR changes. Product-specific variations, SKU combinations, pricing, inventory, Product references and disable-versus-assignment coordination remain later-phase responsibilities.
+Deploy the Ecommerce V4 and Identity V9 migrations before clients use the existing Option API; renew administrator tokens after V9. The V4 name indexes require the same PostgreSQL 18, UTF8 and `pg_unicode_fast` prerequisite as Brand V3. SKU/Product persistence is added separately by Ecommerce V8; it does not change applied migrations or Option/Value identity and deletion rules.
