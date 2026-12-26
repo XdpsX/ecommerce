@@ -7,11 +7,14 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -189,6 +192,61 @@ class ProductMediaTokenFlowIT extends IdentityEcommerceFixture {
                 .isEqualTo(2);
         assertThat(mediaJdbc.queryForObject("SELECT status FROM media_assets WHERE id=?", String.class, replacement))
                 .isEqualTo("READY");
+    }
+
+    @Test
+    void issuedInventoryClaimsAuthorizeOnlyCurrentShopAndRequireFreshPermissions() throws Exception {
+        String owner = authorizeAndExchange("openid ecommerce.api", "cross-service.shop-owner", PASSWORD);
+        String admin = authorizeAndExchange("openid ecommerce.api", USERNAME, PASSWORD);
+        UUID shop = shop(shopOwnerId);
+        UUID sku = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO skus(id,shop_id,product_id,code,combination_key,status,created_at,created_by,updated_at,updated_by)
+            VALUES (?,?,?,'INV-1','','INACTIVE',now(),?,now(),?)
+            """, sku, shop, product(shop), shopOwnerId, shopOwnerId);
+        String base = ecommerceUri + "/api/shops/";
+        String path = "/inventory/" + sku;
+        String url = base + shop + path;
+        String body = """
+                {"adjustmentId":"%s","delta":10,"reason":"CORRECTION","expectedVersion":0}
+                """.formatted(UUID.randomUUID());
+        String claims = new String(Base64.getUrlDecoder().decode(owner.split("[.]")[1]), StandardCharsets.UTF_8);
+        assertThat(claims).contains("inventory:read", "inventory:write");
+        assertThat(request("POST", url + "/adjustments", body, owner).statusCode())
+                .isEqualTo(200);
+        var detail = request("GET", url, null, owner);
+        assertThat(detail.statusCode()).isEqualTo(200);
+        assertThat(JsonMapper.builder()
+                        .build()
+                        .readTree(detail.body())
+                        .path("onHand")
+                        .asInt())
+                .isEqualTo(10);
+        for (UUID other : List.of(shop(shopOwnerId), shop(UUID.randomUUID()))) {
+            assertThat(request("GET", base + other + path, null, owner).statusCode())
+                    .isEqualTo(404);
+            assertThat(request("POST", base + other + path + "/adjustments", body, owner)
+                            .statusCode())
+                    .isEqualTo(404);
+        }
+        assertThat(request("GET", url, null, admin).statusCode()).isEqualTo(403);
+        JdbcTemplate identity = new JdbcTemplate(new DriverManagerDataSource(jdbcUrl, dbUsername, dbPassword));
+        identity.update("""
+            DELETE FROM role_permissions WHERE role_id=(SELECT id FROM roles WHERE code='SHOP_OWNER')
+            AND permission_id=(SELECT id FROM permissions WHERE code='inventory:write' AND audience='ecommerce-api')
+            """);
+        try {
+            String readOnly = authorizeAndExchange("openid ecommerce.api", "cross-service.shop-owner", PASSWORD);
+            assertThat(request("GET", url, null, readOnly).statusCode()).isEqualTo(200);
+            assertThat(request("POST", url + "/adjustments", body, readOnly).statusCode())
+                    .isEqualTo(403);
+        } finally {
+            identity.update("""
+                INSERT INTO role_permissions(role_id,permission_id)
+                SELECT r.id,p.id FROM roles r CROSS JOIN permissions p
+                WHERE r.code='SHOP_OWNER' AND p.code='inventory:write' AND p.audience='ecommerce-api'
+                """);
+        }
     }
 
     private UUID shop(UUID owner) {

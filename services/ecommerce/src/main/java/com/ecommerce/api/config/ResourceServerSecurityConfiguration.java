@@ -214,6 +214,15 @@ public class ResourceServerSecurityConfiguration {
                 .requestMatchers(HttpMethod.POST, "/api/admin/shops/*/activate")
                 .access(shopDelegationPermission())
                 .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/shops/*/inventory",
+                        "/api/shops/*/inventory/*",
+                        "/api/shops/*/inventory/*/adjustments",
+                        "/api/shops/*/inventory/adjustments/*")
+                .access(ecommercePermission("inventory:read"))
+                .requestMatchers(HttpMethod.POST, "/api/shops/*/inventory/*/adjustments")
+                .access(ecommercePermission("inventory:write"))
+                .requestMatchers(
                         HttpMethod.GET, "/api/shops/*/products/*/gallery", "/api/shops/*/products/*/publication")
                 .access(ecommercePermission("product:read"))
                 .requestMatchers(

@@ -1090,6 +1090,37 @@ class ResourceServerSecurityIT {
     }
 
     @Test
+    void inventoryPermissionsAreIndependentOfProductAndShopRead() throws Exception {
+        UUID owner = UUID.randomUUID();
+        String list = "/api/shops/" + insertProductShop(owner, "inv-" + UUID.randomUUID()) + "/inventory";
+        String path = list + "/" + UUID.randomUUID() + "/adjustments";
+        for (int mask = 0; mask < 4; mask++) {
+            var perms = new java.util.ArrayList<>(List.of("product:read", "product:write"));
+            boolean read = (mask & 1) != 0;
+            boolean write = (mask & 2) != 0;
+            if (read) perms.add("inventory:read");
+            if (write) perms.add("inventory:write");
+            String auth = "Bearer " + token(ISSUER, "ecommerce-api", perms, "ecommerce.api", owner.toString());
+            var result = mvc.perform(get("/api/workspaces").header("Authorization", auth))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            assertThat(jsonValue(result, "$.inventoryRead")).isEqualTo(Boolean.toString(read));
+            assertThat(jsonValue(result, "$.inventoryWrite")).isEqualTo(Boolean.toString(write));
+            mvc.perform(get(list).header("Authorization", auth))
+                    .andExpect(read ? status().isOk() : status().isForbidden());
+            mvc.perform(get(path).header("Authorization", auth))
+                    .andExpect(read ? status().isNotFound() : status().isForbidden());
+            mvc.perform(post(path)
+                            .header("Authorization", auth)
+                            .contentType("application/json")
+                            .content("""
+                    {"adjustmentId":"%s","delta":1,"reason":"RESTOCK","expectedVersion":0}
+                    """.formatted(UUID.randomUUID())))
+                    .andExpect(write ? status().isNotFound() : status().isForbidden());
+        }
+    }
+
+    @Test
     void productCapabilitiesAreIndependentAndProductRoutesRemainShopScoped() throws Exception {
         for (int mask = 0; mask < 8; mask++) {
             List<String> permissions = new java.util.ArrayList<>();

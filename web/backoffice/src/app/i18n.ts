@@ -6,6 +6,8 @@ import categoriesEn from '@/features/categories/locales/en.json'
 import categoriesVi from '@/features/categories/locales/vi.json'
 import homeEn from '@/features/home/locales/en.json'
 import homeVi from '@/features/home/locales/vi.json'
+import inventoryEn from '@/features/inventory/locales/en.json'
+import inventoryVi from '@/features/inventory/locales/vi.json'
 import productsEn from '@/features/products/locales/en.json'
 import productsVi from '@/features/products/locales/vi.json'
 import shopsEn from '@/features/shops/locales/en.json'
@@ -26,6 +28,7 @@ const resources = {
     common: commonEn,
     auth: authEn,
     home: homeEn,
+    inventory: inventoryEn,
     shops: shopsEn,
     products: productsEn,
     categories: categoriesEn,
@@ -36,6 +39,7 @@ const resources = {
     common: commonVi,
     auth: authVi,
     home: homeVi,
+    inventory: inventoryVi,
     shops: shopsVi,
     products: productsVi,
     categories: categoriesVi,
@@ -89,6 +93,7 @@ void i18n.use(initReactI18next).init({
     'common',
     'auth',
     'home',
+    'inventory',
     'categories',
     'brands',
     'shops',

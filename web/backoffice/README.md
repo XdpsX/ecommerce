@@ -66,3 +66,5 @@ Ordinary FE integration tests mock HTTP and require no backend. BFF Maven IT ver
 ## Product gallery and publication
 
 Product detail composes ordered gallery, saved-gallery SKU image selection and explicit publication actions. Upload slots reuse Direct Upload with a two-upload limit; READY drafts attach only on Save gallery. Gallery/reference management is independent of upload capability. Reads consume Ecommerce's public snapshots without Media-management permissions. Versioned editors preserve dirty sibling sections and use explicit reviewed conflict/uncertain-write recovery; no automatic unsafe replay or Media deletion occurs. See [Product architecture](../../docs/03-architecture/ecommerce-product.md#gallery-and-publication-integrity) for capabilities and V9 rollout. Provider-disabled fixtures do not establish live delivery, browser/BFF or accessibility acceptance.
+
+[Shop Inventory](../../docs/03-architecture/ecommerce-inventory.md) is available at `/shops/{shopId}/inventory`. Renew the session for new permissions. A receipt describes an adjustment at commit time.

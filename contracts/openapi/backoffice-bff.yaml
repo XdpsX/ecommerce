@@ -869,6 +869,88 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+  /api/ecommerce/shops/{shopId}/inventory:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listInventory
+      description: Requires Shop ownership and inventory:read.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: productId, in: query, schema: { type: string, format: uuid } }
+        - { name: skuStatus, in: query, schema: { type: string, enum: [ACTIVE, INACTIVE] } }
+        - { name: stockState, in: query, schema: { type: string, enum: [IN_STOCK, OUT_OF_STOCK] } }
+        - { name: sortBy, in: query, schema: { type: string, enum: [skuCode, onHand, updatedAt], default: skuCode } }
+        - { name: sortDirection, in: query, schema: { type: string, enum: [asc, desc], default: asc } }
+      responses:
+        '200': { description: Shop inventory response; no-store., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/InventoryPage' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/inventory/{skuId}:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: skuId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getInventoryItem
+      description: Requires Shop ownership and inventory:read.
+      responses:
+        '200': { description: Shop inventory response; no-store., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/InventoryItem' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/inventory/{skuId}/adjustments:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: skuId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listInventoryAdjustments
+      description: Requires Shop ownership and inventory:read.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Shop inventory response; no-store., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/InventoryAdjustmentPage' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: adjustInventory
+      description: Requires Shop ownership and inventory:write. Replay the exact normalized command with its original UUID only on explicit retry. Returns a historical receipt.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/InventoryAdjustmentRequest' } } }
+      responses:
+        '200': { description: Shop inventory response; no-store., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/InventoryAdjustmentView' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/inventory/adjustments/{adjustmentId}:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: adjustmentId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getInventoryAdjustment
+      description: Requires Shop ownership and inventory:read.
+      responses:
+        '200': { description: Shop inventory response; no-store., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/InventoryAdjustmentView' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/ecommerce/shops/{shopId}/products:
     parameters:
       - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }

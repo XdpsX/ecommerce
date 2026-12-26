@@ -91,3 +91,5 @@ The Identity codegen script needs Docker and Java 25; Ecommerce integration test
 The [Product architecture](../../docs/03-architecture/ecommerce-product.md#gallery-and-publication-integrity) owns gallery commands, publication transitions, error codes and the root-lock/version protocol. After V9, regenerate jOOQ with `./tooling/scripts/codegen-ecommerce.ps1`. Drain every old Ecommerce writer before enabling publication; schema/backend precede browser UI. Never roll back to a writer lacking last-active-PUBLISHED guards.
 
 `ProductGalleryMigrationIT` rehearses populated V8 to V9. Gallery/publication ITs use real PostgreSQL. `ProductMediaTokenFlowIT` needs current packaged Identity **and Media** JARs and exercises actual Ecommerce?Media?Ecommerce with issued tokens and provider disabled. Use the service codegen scripts before packaging those producers after a clean checkout. These tests do not establish browser session or live Cloudinary readiness.
+
+Identity V13 and Ecommerce V10 precede Backoffice. Regenerate jOOQ after migration. See [Inventory](../../docs/03-architecture/ecommerce-inventory.md) for permissions, replay and opening counts.

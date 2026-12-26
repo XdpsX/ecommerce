@@ -47,6 +47,11 @@ import type {
   ForbiddenResponse,
   GetCsrf200,
   GetSession200,
+  InventoryAdjustmentPage,
+  InventoryAdjustmentRequest,
+  InventoryAdjustmentView,
+  InventoryItem,
+  InventoryPage,
   ListAssignableBrandsParams,
   ListAssignableCategoriesParams,
   ListAssignableVariantOptionsParams,
@@ -54,6 +59,8 @@ import type {
   ListBrandsParams,
   ListCategoriesParams,
   ListIdentityAdministratorsParams,
+  ListInventoryAdjustmentsParams,
+  ListInventoryParams,
   ListOwnedShopsParams,
   ListProductSkusParams,
   ListProductsParams,
@@ -6281,6 +6288,861 @@ export const useDeleteShopMedia = <
   TContext
 > => {
   return useMutation(getDeleteShopMediaMutationOptions(options), queryClient)
+}
+
+/**
+ * Requires Shop ownership and inventory:read.
+ */
+export const listInventory = (
+  shopId: string,
+  params?: ListInventoryParams,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<InventoryPage>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/inventory`,
+      method: 'GET',
+      params,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getListInventoryQueryKey = (
+  shopId: string,
+  params?: ListInventoryParams,
+) => {
+  return [
+    `/api/ecommerce/shops/${shopId}/inventory`,
+    ...(params ? [params] : []),
+  ] as const
+}
+
+export const getListInventoryQueryOptions = <
+  TData = Awaited<ReturnType<typeof listInventory>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListInventoryParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listInventory>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListInventoryQueryKey(shopId, params)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listInventory>>> = ({
+    signal,
+  }) => listInventory(shopId, params, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: shopId !== null && shopId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listInventory>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListInventoryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listInventory>>
+>
+export type ListInventoryQueryError =
+  Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useListInventory<
+  TData = Awaited<ReturnType<typeof listInventory>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params: undefined | ListInventoryParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listInventory>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listInventory>>,
+          TError,
+          Awaited<ReturnType<typeof listInventory>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListInventory<
+  TData = Awaited<ReturnType<typeof listInventory>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListInventoryParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listInventory>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listInventory>>,
+          TError,
+          Awaited<ReturnType<typeof listInventory>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListInventory<
+  TData = Awaited<ReturnType<typeof listInventory>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListInventoryParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listInventory>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useListInventory<
+  TData = Awaited<ReturnType<typeof listInventory>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListInventoryParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listInventory>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getListInventoryQueryOptions(shopId, params, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Requires Shop ownership and inventory:read.
+ */
+export const getInventoryItem = (
+  shopId: string,
+  skuId: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<InventoryItem>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/inventory/${skuId}`,
+      method: 'GET',
+      signal,
+    },
+    options,
+  )
+}
+
+export const getGetInventoryItemQueryKey = (shopId: string, skuId: string) => {
+  return [`/api/ecommerce/shops/${shopId}/inventory/${skuId}`] as const
+}
+
+export const getGetInventoryItemQueryOptions = <
+  TData = Awaited<ReturnType<typeof getInventoryItem>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  skuId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInventoryItem>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetInventoryItemQueryKey(shopId, skuId)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getInventoryItem>>
+  > = ({ signal }) => getInventoryItem(shopId, skuId, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      shopId !== null &&
+      shopId !== undefined &&
+      skuId !== null &&
+      skuId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getInventoryItem>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetInventoryItemQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getInventoryItem>>
+>
+export type GetInventoryItemQueryError =
+  Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useGetInventoryItem<
+  TData = Awaited<ReturnType<typeof getInventoryItem>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  skuId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInventoryItem>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryItem>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryItem>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetInventoryItem<
+  TData = Awaited<ReturnType<typeof getInventoryItem>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  skuId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInventoryItem>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryItem>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryItem>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetInventoryItem<
+  TData = Awaited<ReturnType<typeof getInventoryItem>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  skuId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInventoryItem>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetInventoryItem<
+  TData = Awaited<ReturnType<typeof getInventoryItem>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  skuId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInventoryItem>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetInventoryItemQueryOptions(shopId, skuId, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Requires Shop ownership and inventory:read.
+ */
+export const listInventoryAdjustments = (
+  shopId: string,
+  skuId: string,
+  params?: ListInventoryAdjustmentsParams,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<InventoryAdjustmentPage>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/inventory/${skuId}/adjustments`,
+      method: 'GET',
+      params,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getListInventoryAdjustmentsQueryKey = (
+  shopId: string,
+  skuId: string,
+  params?: ListInventoryAdjustmentsParams,
+) => {
+  return [
+    `/api/ecommerce/shops/${shopId}/inventory/${skuId}/adjustments`,
+    ...(params ? [params] : []),
+  ] as const
+}
+
+export const getListInventoryAdjustmentsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listInventoryAdjustments>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  skuId: string,
+  params?: ListInventoryAdjustmentsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listInventoryAdjustments>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getListInventoryAdjustmentsQueryKey(shopId, skuId, params)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listInventoryAdjustments>>
+  > = ({ signal }) =>
+    listInventoryAdjustments(shopId, skuId, params, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      shopId !== null &&
+      shopId !== undefined &&
+      skuId !== null &&
+      skuId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listInventoryAdjustments>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListInventoryAdjustmentsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listInventoryAdjustments>>
+>
+export type ListInventoryAdjustmentsQueryError =
+  Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useListInventoryAdjustments<
+  TData = Awaited<ReturnType<typeof listInventoryAdjustments>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  skuId: string,
+  params: undefined | ListInventoryAdjustmentsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listInventoryAdjustments>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listInventoryAdjustments>>,
+          TError,
+          Awaited<ReturnType<typeof listInventoryAdjustments>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListInventoryAdjustments<
+  TData = Awaited<ReturnType<typeof listInventoryAdjustments>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  skuId: string,
+  params?: ListInventoryAdjustmentsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listInventoryAdjustments>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listInventoryAdjustments>>,
+          TError,
+          Awaited<ReturnType<typeof listInventoryAdjustments>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListInventoryAdjustments<
+  TData = Awaited<ReturnType<typeof listInventoryAdjustments>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  skuId: string,
+  params?: ListInventoryAdjustmentsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listInventoryAdjustments>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useListInventoryAdjustments<
+  TData = Awaited<ReturnType<typeof listInventoryAdjustments>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  skuId: string,
+  params?: ListInventoryAdjustmentsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listInventoryAdjustments>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getListInventoryAdjustmentsQueryOptions(
+    shopId,
+    skuId,
+    params,
+    options,
+  )
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Requires Shop ownership and inventory:write. Replay the exact normalized command with its original UUID only on explicit retry. Returns a historical receipt.
+ */
+export const adjustInventory = (
+  shopId: string,
+  skuId: string,
+  inventoryAdjustmentRequest: InventoryAdjustmentRequest,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<InventoryAdjustmentView>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/inventory/${skuId}/adjustments`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: inventoryAdjustmentRequest,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getAdjustInventoryMutationKey = () => ['adjustInventory'] as const
+
+export const getAdjustInventoryMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof adjustInventory>>,
+    TError,
+    AdjustInventoryMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof adjustInventory>>,
+  TError,
+  AdjustInventoryMutationVariables,
+  TContext
+> => {
+  const mutationKey = getAdjustInventoryMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof adjustInventory>>,
+    AdjustInventoryMutationVariables
+  > = (props) => {
+    const { shopId, skuId, data } = props ?? {}
+
+    return adjustInventory(shopId, skuId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type AdjustInventoryMutationResult = NonNullable<
+  Awaited<ReturnType<typeof adjustInventory>>
+>
+export type AdjustInventoryMutationBody = InventoryAdjustmentRequest
+export type AdjustInventoryMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type AdjustInventoryMutationVariables = {
+  shopId: string
+  skuId: string
+  data: InventoryAdjustmentRequest
+}
+
+export const useAdjustInventory = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof adjustInventory>>,
+      TError,
+      AdjustInventoryMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof adjustInventory>>,
+  TError,
+  AdjustInventoryMutationVariables,
+  TContext
+> => {
+  return useMutation(getAdjustInventoryMutationOptions(options), queryClient)
+}
+
+/**
+ * Requires Shop ownership and inventory:read.
+ */
+export const getInventoryAdjustment = (
+  shopId: string,
+  adjustmentId: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<InventoryAdjustmentView>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/inventory/adjustments/${adjustmentId}`,
+      method: 'GET',
+      signal,
+    },
+    options,
+  )
+}
+
+export const getGetInventoryAdjustmentQueryKey = (
+  shopId: string,
+  adjustmentId: string,
+) => {
+  return [
+    `/api/ecommerce/shops/${shopId}/inventory/adjustments/${adjustmentId}`,
+  ] as const
+}
+
+export const getGetInventoryAdjustmentQueryOptions = <
+  TData = Awaited<ReturnType<typeof getInventoryAdjustment>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  adjustmentId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInventoryAdjustment>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetInventoryAdjustmentQueryKey(shopId, adjustmentId)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getInventoryAdjustment>>
+  > = ({ signal }) =>
+    getInventoryAdjustment(shopId, adjustmentId, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      shopId !== null &&
+      shopId !== undefined &&
+      adjustmentId !== null &&
+      adjustmentId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getInventoryAdjustment>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetInventoryAdjustmentQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getInventoryAdjustment>>
+>
+export type GetInventoryAdjustmentQueryError =
+  Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useGetInventoryAdjustment<
+  TData = Awaited<ReturnType<typeof getInventoryAdjustment>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  adjustmentId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInventoryAdjustment>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryAdjustment>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryAdjustment>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetInventoryAdjustment<
+  TData = Awaited<ReturnType<typeof getInventoryAdjustment>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  adjustmentId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInventoryAdjustment>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInventoryAdjustment>>,
+          TError,
+          Awaited<ReturnType<typeof getInventoryAdjustment>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetInventoryAdjustment<
+  TData = Awaited<ReturnType<typeof getInventoryAdjustment>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  adjustmentId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInventoryAdjustment>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetInventoryAdjustment<
+  TData = Awaited<ReturnType<typeof getInventoryAdjustment>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  adjustmentId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInventoryAdjustment>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetInventoryAdjustmentQueryOptions(
+    shopId,
+    adjustmentId,
+    options,
+  )
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
 }
 
 /**

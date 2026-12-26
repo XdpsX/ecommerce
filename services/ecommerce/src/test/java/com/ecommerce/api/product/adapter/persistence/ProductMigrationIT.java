@@ -48,7 +48,7 @@ class ProductMigrationIT {
         insertShop(jdbc, shop, actor, now);
         insertShop(jdbc, otherShop, actor, now);
         List<?> priorChecksums = jdbc.queryForList(
-                "SELECT version, checksum FROM flyway_schema_history WHERE success AND version < '7' ORDER BY installed_rank");
+                "SELECT version, checksum FROM flyway_schema_history WHERE success AND version IN ('1','2','3','4','5','6') ORDER BY installed_rank");
 
         Flyway latest = Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
@@ -60,7 +60,7 @@ class ProductMigrationIT {
 
         assertThat(
                         jdbc.queryForList(
-                                "SELECT version, checksum FROM flyway_schema_history WHERE success AND version < '7' ORDER BY installed_rank"))
+                                "SELECT version, checksum FROM flyway_schema_history WHERE success AND version IN ('1','2','3','4','5','6') ORDER BY installed_rank"))
                 .isEqualTo(priorChecksums);
         assertThat(jdbc.queryForObject("SELECT owner_id FROM shops WHERE id = ?", UUID.class, shop))
                 .isEqualTo(actor);

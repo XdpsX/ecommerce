@@ -42,7 +42,9 @@ public class WorkspaceController {
                 has(authorities, "product:write"),
                 has(authorities, "catalog-lookup:read"),
                 media(authorities, authentication, "shop-media:read"),
-                media(authorities, authentication, "shop-media:upload"));
+                media(authorities, authentication, "shop-media:upload"),
+                has(authorities, "inventory:read"),
+                has(authorities, "inventory:write"));
     }
 
     private static boolean media(Set<String> authorities, JwtAuthenticationToken authentication, String permission) {

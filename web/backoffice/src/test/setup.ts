@@ -44,6 +44,8 @@ function installDefaultHandlers() {
         shopProvision: false,
         shopRead: false,
         shopWrite: false,
+        inventoryRead: false,
+        inventoryWrite: false,
       }),
     ),
     http.get('*/api/ecommerce/shops', () =>

@@ -11,7 +11,7 @@ import type { ProductOptionsView } from '@/shared/api/generated/model'
 import type { SkuBatchResult } from '@/shared/api/generated/model'
 import { Button } from '@/shared/components/ui/button'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useBlocker } from '@tanstack/react-router'
+import { Link, useBlocker } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -610,6 +610,24 @@ export function ProductVariants({
                             <span className="block text-xs text-muted-foreground">
                               {sku.barcode || t('sku.noBarcode')}
                             </span>
+                            {(capabilities.data?.inventoryRead ||
+                              capabilities.data?.inventoryWrite) && (
+                              <Link
+                                className="text-sm text-primary underline underline-offset-2"
+                                to="/shops/$shopId/inventory/$skuId"
+                                params={{ shopId, skuId: sku.id }}
+                                search={{
+                                  page: 0,
+                                  size: 20,
+                                  sortBy: 'skuCode',
+                                  sortDirection: 'asc',
+                                  historyPage: 0,
+                                }}
+                              >
+                                {t('common:navigation.inventory')}
+                                <span className="sr-only"> {sku.code}</span>
+                              </Link>
+                            )}
                           </td>
                           <td className="max-w-sm p-3">
                             {sku.selections

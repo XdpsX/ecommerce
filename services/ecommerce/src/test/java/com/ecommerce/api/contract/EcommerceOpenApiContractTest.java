@@ -217,6 +217,21 @@ class EcommerceOpenApiContractTest {
 
         assertThat(ecommerce).isNotNull();
         assertThat(bff).isNotNull();
+
+        for (OpenAPI api : List.of(ecommerce, bff)) {
+            String root = (api == bff ? "/api/ecommerce" : "") + "/shops/{shopId}/inventory";
+            assertThat(api.getPaths().get(root).getGet().getOperationId()).isEqualTo("listInventory");
+            assertThat(api.getPaths().get(root + "/{skuId}").getGet().getOperationId())
+                    .isEqualTo("getInventoryItem");
+            var adjustments = api.getPaths().get(root + "/{skuId}/adjustments");
+            assertThat(adjustments.getPost().getResponses()).containsKeys("200", "409", "503");
+            assertThat(adjustments.getGet().getOperationId()).isEqualTo("listInventoryAdjustments");
+            assertThat(api.getPaths()
+                            .get(root + "/adjustments/{adjustmentId}")
+                            .getGet()
+                            .getOperationId())
+                    .isEqualTo("getInventoryAdjustment");
+        }
         assertThat(ecommerce.getPaths().keySet())
                 .contains(
                         "/shops/{shopId}/products/{productId}/options",

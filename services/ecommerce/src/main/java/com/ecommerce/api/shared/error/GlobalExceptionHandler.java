@@ -85,6 +85,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({DataIntegrityViolationException.class, ObjectOptimisticLockingFailureException.class})
     ResponseEntity<Object> persistenceConflict(RuntimeException exception, WebRequest request) {
         String requestPath = path(request);
+        if (isInventoryPath(requestPath)) {
+            logUnexpected(exception, request);
+            return response(ApiProblems.generic(HttpStatus.INTERNAL_SERVER_ERROR, requestPath), new HttpHeaders());
+        }
         boolean categoryPath = requestPath.contains("/api/admin/categories");
         boolean brandPath = requestPath.contains("/api/admin/brands");
         boolean productPath = requestPath.matches("/api/shops/[0-9a-fA-F-]{36}/products(?:/.*)?");
@@ -219,6 +223,18 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     ResponseEntity<Object> unexpected(Exception exception, WebRequest request) throws Exception {
         if (!isApi(request)) throw exception;
+        if (isInventoryPath(path(request))) {
+            if (hasContentionSqlState(exception)
+                    || exception instanceof org.springframework.transaction.TransactionTimedOutException) {
+                return business(new BusinessException(CommonError.WRITE_CONTENTION), request);
+            }
+            if (exception instanceof HttpMessageNotReadableException
+                    || exception instanceof TypeMismatchException
+                    || exception instanceof org.springframework.beans.BeanInstantiationException bean
+                            && bean.getCause() instanceof IllegalArgumentException) {
+                return business(new BusinessException(CommonError.VALIDATION_FAILED), request);
+            }
+        }
         if (path(request).matches("/api/shops/[0-9a-fA-F-]{36}/products(?:/.*)?") && isOptimisticFailure(exception)) {
             return response(
                     ApiProblems.create(
@@ -397,7 +413,11 @@ public class GlobalExceptionHandler {
     }
 
     private static boolean isShopPath(String path) {
-        return path.startsWith("/api/admin/shops") || path.startsWith("/api/shops");
+        return path.startsWith("/api/admin/shops") || (path.startsWith("/api/shops") && !isInventoryPath(path));
+    }
+
+    private static boolean isInventoryPath(String path) {
+        return path.matches("/api/shops/[^/]+/inventory(?:/.*)?");
     }
 
     private static boolean isCategoryUpdateEnumValidationError(Throwable exception, WebRequest request) {

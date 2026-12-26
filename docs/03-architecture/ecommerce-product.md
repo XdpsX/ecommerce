@@ -50,3 +50,5 @@ Publishing requires an ACTIVE compatible priced SKU; zero base price is valid. M
 ## V9 release boundary
 
 Rehearse populated V8 to V9, generate jOOQ, and deploy schema/backend before UI. Drain **all** pre-#44 Ecommerce writers before enabling publication: older writers cannot enforce the last-active-PUBLISHED invariant. Never resume them after PUBLISHED rows exist. On failure disable new publication writes and fix forward; do not drop gallery/history or roll back to an unenforcing writer. Direct Upload disabled leaves reads and local edits usable; new uploads remain unavailable. Live provider enablement requires its separate authorized security gates. Automated fixtures, real-token service paths and manual browser/provider acceptance are distinct evidence, as defined in [testing](../06-development/testing.md).
+
+[Inventory](ecommerce-inventory.md) references immutable SKUs and uses its own lock and version. Physical stock does not gate activation or publication.

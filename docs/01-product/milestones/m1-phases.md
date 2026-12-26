@@ -112,16 +112,9 @@ Four primary CRs form this delivery order:
 
 **Goal:** support reliable stock operations at SKU level.
 
-**Candidate scope**
+[Physical Inventory](../../03-architecture/ecommerce-inventory.md) implements SKU balances, explained adjustments, replay protection and history with separate Backoffice views. Integrated acceptance and owner review remain open.
 
-- Stock balance and availability semantics; adjustment operations with reason and audit information.
-- Concurrency protection, non-negative/oversell rules, and authorization.
-- Backoffice stock view and adjustment UI, connected to Product/SKU detail where appropriate.
-- Define the inventory reservation contract required by later checkout/order flows.
-
-**Exit criteria:** an authorized Shop Owner can inspect and adjust stock within an owned Shop; invalid or concurrent operations cannot silently corrupt balances; auditability and automated tests cover critical cases.
-
-**Open decisions:** reservation timing, release semantics, inventory ledger/history exposure, and whether separate inventory pages are necessary.
+Before P5 enables reservations, require reviewed opening counts and enforce the version-0 consumption and reserved-stock guards with concurrency tests. Reservation timing and fulfillment transitions remain P5 decisions.
 
 ### P5 — Order & Fulfillment Management
 

@@ -635,6 +635,97 @@ paths:
         '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
         '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
         '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/inventory:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listInventory
+      description: Requires Shop ownership and inventory:read.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: productId, in: query, schema: { type: string, format: uuid } }
+        - { name: skuStatus, in: query, schema: { type: string, enum: [ACTIVE, INACTIVE] } }
+        - { name: stockState, in: query, schema: { type: string, enum: [IN_STOCK, OUT_OF_STOCK] } }
+        - { name: sortBy, in: query, schema: { type: string, enum: [skuCode, onHand, updatedAt], default: skuCode } }
+        - { name: sortDirection, in: query, schema: { type: string, enum: [asc, desc], default: asc } }
+      responses:
+        '200': { description: Shop inventory response; no-store., content: { application/json: { schema: { $ref: '#/components/schemas/InventoryPage' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/inventory/{skuId}:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: skuId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getInventoryItem
+      description: Requires Shop ownership and inventory:read.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      responses:
+        '200': { description: Shop inventory response; no-store., content: { application/json: { schema: { $ref: '#/components/schemas/InventoryItem' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/inventory/{skuId}/adjustments:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: skuId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listInventoryAdjustments
+      description: Requires Shop ownership and inventory:read.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Shop inventory response; no-store., content: { application/json: { schema: { $ref: '#/components/schemas/InventoryAdjustmentPage' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+    post:
+      operationId: adjustInventory
+      description: Requires Shop ownership and inventory:write. Replay the exact normalized command with its original UUID only on explicit retry. Returns a historical receipt.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/InventoryAdjustmentRequest' } } }
+      responses:
+        '200': { description: Shop inventory response; no-store., content: { application/json: { schema: { $ref: '#/components/schemas/InventoryAdjustmentView' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/inventory/adjustments/{adjustmentId}:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: adjustmentId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getInventoryAdjustment
+      description: Requires Shop ownership and inventory:read.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      responses:
+        '200': { description: Shop inventory response; no-store., content: { application/json: { schema: { $ref: '#/components/schemas/InventoryAdjustmentView' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
   /shops/{shopId}/products:
     servers: [{ url: /api }]
     parameters:
@@ -1114,6 +1205,64 @@ components:
           properties:
             publicationBlockers: { type: array, items: { type: string, enum: [NO_ACTIVE_PRICED_SKU] } }
             description: { type: [string, 'null'], maxLength: 4000 }
+    InventoryItem:
+      type: object
+      required: [skuId, productId, skuCode, productName, skuStatus, onHand, version, updatedAt, updatedBy]
+      properties:
+        skuId: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        skuCode: { type: string }
+        productName: { type: string }
+        skuStatus: { type: string, enum: [ACTIVE, INACTIVE] }
+        onHand: { type: integer, minimum: 0, maximum: 2147483647 }
+        version: { type: integer, format: int64, minimum: 0, description: Zero means opening stock has not been verified. }
+        updatedAt: { type: [string, 'null'], format: date-time }
+        updatedBy: { type: [string, 'null'], format: uuid }
+    InventoryReason:
+      type: string
+      enum: [RESTOCK, DAMAGE, LOSS, CORRECTION]
+    InventoryAdjustmentRequest:
+      type: object
+      additionalProperties: false
+      required: [adjustmentId, expectedVersion, delta, reason]
+      properties:
+        adjustmentId: { type: string, format: uuid }
+        expectedVersion: { type: integer, format: int64, minimum: 0 }
+        delta: { type: integer, minimum: -2147483647, maximum: 2147483647, description: Positive for RESTOCK and negative for DAMAGE or LOSS. Zero only for initial counted CORRECTION. }
+        reason: { $ref: '#/components/schemas/InventoryReason' }
+        note: { type: [string, 'null'], maxLength: 500, description: Trim and NFC normalize before counting code points. Blank becomes null. }
+    InventoryAdjustmentView:
+      type: object
+      required: [id, skuId, delta, reason, note, quantityBefore, quantityAfter, versionAfter, createdAt, createdBy]
+      properties:
+        id: { type: string, format: uuid }
+        skuId: { type: string, format: uuid }
+        delta: { type: integer }
+        reason: { $ref: '#/components/schemas/InventoryReason' }
+        note: { type: [string, 'null'] }
+        quantityBefore: { type: integer, minimum: 0 }
+        quantityAfter: { type: integer, minimum: 0 }
+        versionAfter: { type: integer, format: int64, minimum: 1 }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string, format: uuid }
+    InventoryPage:
+      type: object
+      required: [content, totalElements, totalPages, number, size]
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/InventoryItem' } }
+        totalElements: { type: integer, minimum: 0 }
+        totalPages: { type: integer, minimum: 0 }
+        number: { type: integer, minimum: 0 }
+        size: { type: integer, minimum: 1, maximum: 100 }
+    InventoryAdjustmentPage:
+      type: object
+      required: [content, totalElements, totalPages, number, size]
+      properties:
+        content: { type: array, items: { $ref: '#/components/schemas/InventoryAdjustmentView' } }
+        totalElements: { type: integer, minimum: 0 }
+        totalPages: { type: integer, minimum: 0 }
+        number: { type: integer, minimum: 0 }
+        size: { type: integer, minimum: 1, maximum: 100 }
     ProductPage:
       type: object
       required: [content, totalElements, totalPages, number, size]
@@ -1390,6 +1539,8 @@ components:
         catalogLookupRead: { type: boolean }
         shopMediaRead: { type: boolean }
         shopMediaUpload: { type: boolean }
+        inventoryRead: { type: boolean }
+        inventoryWrite: { type: boolean }
     CreateShop:
       type: object
       required: [ownerId, name, slug]

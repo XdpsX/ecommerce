@@ -5,6 +5,7 @@ import { WorkspaceSwitcher } from '@/features/shops/components/WorkspaceSwitcher
 import { cn } from '@/shared/utils'
 import { Link, useRouterState } from '@tanstack/react-router'
 import {
+  Boxes,
   ChevronDown,
   LayoutDashboard,
   List,
@@ -291,6 +292,34 @@ export function PrimaryNavigation({
             />
             <span className={collapsed ? 'hidden' : undefined}>
               {t('navigation.products')}
+            </span>
+          </Link>
+        )}
+      {selectedShopId &&
+        (capabilities.data?.inventoryRead ||
+          capabilities.data?.inventoryWrite) && (
+          <Link
+            activeOptions={{ exact: false }}
+            activeProps={{ className: activeNavLinkClass }}
+            className={navLinkClass}
+            onClick={trackNavigation}
+            aria-label={t('navigation.inventory')}
+            title={collapsed ? t('navigation.inventory') : undefined}
+            to="/shops/$shopId/inventory"
+            params={{ shopId: selectedShopId }}
+            search={{
+              page: 0,
+              size: 20,
+              sortBy: 'skuCode',
+              sortDirection: 'asc',
+            }}
+          >
+            <Boxes
+              className="size-[1.125rem] shrink-0 stroke-[1.8]"
+              aria-hidden="true"
+            />
+            <span className={collapsed ? 'hidden' : undefined}>
+              {t('navigation.inventory')}
             </span>
           </Link>
         )}
