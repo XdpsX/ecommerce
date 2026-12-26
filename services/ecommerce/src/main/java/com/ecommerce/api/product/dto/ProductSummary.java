@@ -16,4 +16,6 @@ public record ProductSummary(
         UUID createdBy,
         Instant updatedAt,
         UUID updatedBy,
-        ProductPriceRange priceRange) {}
+        ProductPriceRange priceRange,
+        boolean effectivelyVisible,
+        com.ecommerce.api.shared.model.PublicMediaImage coverImage) {}

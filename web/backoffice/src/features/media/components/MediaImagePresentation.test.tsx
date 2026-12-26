@@ -115,21 +115,33 @@ describe('Media image presentation', () => {
     globalThis.fetch = originalFetch
   })
 
-  it('shows a placeholder after the public CDN image fails and does not retry it', () => {
-    render(
-      <MediaImageThumbnail
-        image={image}
-        label="Category"
-        alt="Category image"
-        unavailable="Unavailable"
-        loading="Loading"
-        empty="Empty"
-      />,
-    )
+  it('keeps failed URLs as placeholders but loads a replacement image', () => {
+    const props = {
+      image,
+      label: 'Category',
+      alt: 'Category image',
+      unavailable: 'Unavailable',
+      loading: 'Loading',
+      empty: 'Empty',
+    }
+    const { rerender } = render(<MediaImageThumbnail {...props} />)
     const thumbnail = screen.getByRole('img', { name: 'Category image' })
     expect(thumbnail).toHaveClass('object-cover')
     fireEvent.error(thumbnail)
     expect(screen.getByRole('img', { name: 'Unavailable' })).toBeInTheDocument()
+    rerender(<MediaImageThumbnail {...props} />)
+    expect(
+      screen.queryByRole('img', { name: 'Category image' }),
+    ).not.toBeInTheDocument()
+    const replacement = {
+      ...image,
+      thumbnailUrl: `${image.thumbnailUrl}?replacement`,
+    }
+    rerender(<MediaImageThumbnail {...props} image={replacement} />)
+    expect(screen.getByRole('img', { name: 'Category image' })).toHaveAttribute(
+      'src',
+      replacement.thumbnailUrl,
+    )
   })
 
   it('exposes compatibility upload only for Platform and sends bytes only after explicit selection', async () => {

@@ -160,10 +160,19 @@ export function ProductListPage() {
     {
       id: 'publicationStatus',
       header: t('fields.status'),
-      cell: () => (
-        <span className="inline-flex rounded-sm bg-muted px-2 py-1 text-xs font-medium">
-          {t('values.DRAFT')}
-        </span>
+      cell: (product) => (
+        <div className="grid justify-items-start gap-1">
+          <span className="inline-flex rounded-sm bg-muted px-2 py-1 text-xs font-medium">
+            {t(`publication.states.${product.publicationStatus}`)}
+          </span>
+          <span className="text-xs text-muted-foreground">
+            {t(
+              product.effectivelyVisible
+                ? 'publication.visible'
+                : 'publication.hidden',
+            )}
+          </span>
+        </div>
       ),
     },
     {

@@ -14,4 +14,6 @@ public record WorkspaceCapabilities(
         boolean shopWrite,
         boolean productRead,
         boolean productWrite,
-        boolean catalogLookupRead) {}
+        boolean catalogLookupRead,
+        boolean shopMediaRead,
+        boolean shopMediaUpload) {}

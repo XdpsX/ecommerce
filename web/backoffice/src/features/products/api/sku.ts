@@ -9,6 +9,7 @@ import {
   lookupProductSkuCombinations,
   updateProductOptions,
   updateProductSku,
+  updateProductSkuImage,
   updateProductSkuPrice,
 } from '@/shared/api/generated/backoffice'
 import type {
@@ -19,6 +20,7 @@ import type {
   ProductOptionsRequest,
   SkuBatchCreateRequest,
   SkuCombinationLookupRequest,
+  SkuImageRequest,
   SkuPriceRequest,
   SkuUpdateRequest,
 } from '@/shared/api/generated/model'
@@ -91,6 +93,12 @@ export const skuKeys = {
 }
 
 export const skuApi = {
+  updateImage: (
+    shopId: string,
+    productId: string,
+    skuId: string,
+    body: SkuImageRequest,
+  ) => updateProductSkuImage(shopId, productId, skuId, body),
   options: (shopId: string, productId: string, signal?: AbortSignal) =>
     getProductOptions(shopId, productId, undefined, signal),
   list: (

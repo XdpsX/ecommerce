@@ -197,6 +197,11 @@ public class SkuService {
             checkVersion(locked.version(), input.expectedVersion());
             var sku = skus.findScoped(shopId, productId, skuId)
                     .orElseThrow(() -> new BusinessException(SkuError.SKU_NOT_FOUND));
+            if ("PUBLISHED".equals(locked.publicationStatus())
+                    && "ACTIVE".equals(sku.getStatus())
+                    && input.status() == com.ecommerce.api.shared.model.Status.INACTIVE
+                    && !products.hasActiveCompatiblePricedSku(productId, skuId))
+                throw new BusinessException(ProductError.PRODUCT_LAST_ACTIVE_SKU);
             if (input.status() == com.ecommerce.api.shared.model.Status.ACTIVE
                     && !com.ecommerce.api.shared.model.Status.ACTIVE.name().equals(sku.getStatus())) {
                 if (sku.getBasePrice() == null) throw new BusinessException(SkuError.SKU_PRICE_REQUIRED);

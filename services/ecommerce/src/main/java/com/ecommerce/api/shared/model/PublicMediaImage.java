@@ -11,11 +11,24 @@ public record PublicMediaImage(UUID id, String url, String thumbnailUrl, String 
             "^/[A-Za-z0-9_-]{1,128}/image/upload/(?:c_limit,h_(?:96|480),w_(?:96|480)/)?[A-Za-z0-9_/%.-]+\\.(?:jpg|png)$");
 
     public static PublicMediaImage fromVerifiedMetadata(UUID assetId, JsonNode metadata) {
+        return fromVerifiedMetadata(null, assetId, metadata);
+    }
+
+    public static PublicMediaImage fromVerifiedShopMetadata(UUID shopId, UUID assetId, JsonNode metadata) {
+        if (shopId == null) throw new IllegalArgumentException("Media asset is not assignable.");
+        return fromVerifiedMetadata(shopId, assetId, metadata);
+    }
+
+    private static PublicMediaImage fromVerifiedMetadata(UUID shopId, UUID assetId, JsonNode metadata) {
         JsonNode image = metadata.get("image");
         if (!assetId.toString().equals(metadata.path("id").stringValue())
                 || !"READY".equals(metadata.path("status").stringValue())
-                || !"PLATFORM".equals(metadata.path("scope").stringValue())
-                || !metadata.path("shopId").isNull()
+                || !(shopId == null
+                        ? "PLATFORM".equals(metadata.path("scope").stringValue())
+                                && metadata.path("shopId").isNull()
+                        : "SHOP".equals(metadata.path("scope").stringValue())
+                                && shopId.toString()
+                                        .equals(metadata.path("shopId").stringValue()))
                 || image == null
                 || !image.isObject()
                 || !assetId.toString().equals(image.path("id").stringValue())) {

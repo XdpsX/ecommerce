@@ -11,4 +11,6 @@ export type ProductPublicationStatus =
 
 export const ProductPublicationStatus = {
   DRAFT: 'DRAFT',
+  PUBLISHED: 'PUBLISHED',
+  ARCHIVED: 'ARCHIVED',
 } as const

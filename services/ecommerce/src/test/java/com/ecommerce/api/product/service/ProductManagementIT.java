@@ -648,7 +648,7 @@ class ProductManagementIT {
     }
 
     @Test
-    void noOpUpdateConflictsWhenAnotherUpdateCommitsBeforeVersionVerification() throws Exception {
+    void noOpUpdateConflictsWhenAnotherUpdateCommitsBeforeRootLock() throws Exception {
         Fixture fixture = fixture();
         var created = products.create(
                 fixture.shopId(),
@@ -663,7 +663,7 @@ class ProductManagementIT {
                 })
                 .doCallRealMethod()
                 .when(productRepository)
-                .verifyNoOpVersion(org.mockito.ArgumentMatchers.any());
+                .lockScoped(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
 
         try (var pool = Executors.newFixedThreadPool(1)) {
             var noOp = pool.submit(() -> {

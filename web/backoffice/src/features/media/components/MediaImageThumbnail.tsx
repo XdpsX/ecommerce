@@ -23,7 +23,7 @@ export function MediaImageThumbnail({
   const [visible, setVisible] = useState(
     () => typeof IntersectionObserver === 'undefined',
   )
-  const [failed, setFailed] = useState(false)
+  const [failedSource, setFailedSource] = useState<string>()
   useEffect(() => {
     const target = container.current
     if (!target || typeof IntersectionObserver === 'undefined') return
@@ -42,6 +42,7 @@ export function MediaImageThumbnail({
   }, [])
 
   const source = image?.thumbnailUrl
+  const failed = Boolean(source && failedSource === source)
   const fitClass = fit === 'contain' ? 'object-contain' : 'object-cover'
 
   return (
@@ -57,7 +58,7 @@ export function MediaImageThumbnail({
           alt={alt}
           loading="lazy"
           referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
+          onError={() => setFailedSource(source)}
         />
       ) : image && !visible ? (
         <LoaderCircle

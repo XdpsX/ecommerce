@@ -66,8 +66,10 @@ public class ProductQueryRepository {
                                 + "SELECT p.id, p.shop_id, p.name, p.slug, p.publication_status, p.category_id, c.name AS category_name, "
                                 + "c.status AS category_status, c.visibility AS category_visibility, p.brand_id, b.name AS brand_name, "
                                 + "b.status AS brand_status, b.visibility AS brand_visibility, COALESCE(cs.assignable, false) AS category_assignable, cs.path AS category_path, "
-                                + "p.version, p.created_at, p.created_by, p.updated_at, p.updated_by "
-                                + "FROM products p JOIN categories c ON c.id = p.category_id "
+                                + "p.version, p.created_at, p.created_by, p.updated_at, p.updated_by, "
+                                + "(p.publication_status = 'PUBLISHED' AND sh.status = 'ACTIVE' AND sh.visibility = 'PUBLIC') AS effectively_visible, "
+                                + "g.media_id, g.url, g.thumbnail_url, g.preview_url "
+                                + "FROM products p JOIN shops sh ON sh.id = p.shop_id LEFT JOIN product_gallery_entries g ON g.product_id = p.id AND g.position = 0 JOIN categories c ON c.id = p.category_id "
                                 + "JOIN category_states cs ON cs.id = c.id LEFT JOIN brands b ON b.id = p.brand_id WHERE "
                                 + where
                                 + " ORDER BY "
@@ -78,6 +80,14 @@ public class ProductQueryRepository {
                         pageBindings.toArray())
                 .map(ProductQueryRepository::summary);
         return new PageImpl<>(content, pageable, total);
+    }
+
+    public boolean effectivelyVisible(UUID shopId, UUID productId) {
+        return Boolean.TRUE.equals(dsl.fetchOne(
+                        "SELECT p.publication_status = 'PUBLISHED' AND s.status = 'ACTIVE' AND s.visibility = 'PUBLIC' FROM products p JOIN shops s ON s.id = p.shop_id WHERE p.shop_id = ? AND p.id = ?",
+                        shopId,
+                        productId)
+                .get(0, Boolean.class));
     }
 
     public List<String> existingSlugs(UUID shopId, List<String> candidates) {
@@ -121,6 +131,12 @@ public class ProductQueryRepository {
                 row.get("created_by", UUID.class),
                 row.get("updated_at", java.time.OffsetDateTime.class).toInstant(),
                 row.get("updated_by", UUID.class),
-                null);
+                null,
+                Boolean.TRUE.equals(row.get("effectively_visible", Boolean.class)),
+                row.get("media_id") == null
+                        ? null
+                        : new com.ecommerce.api.shared.model.PublicMediaImage(
+                                row.get("media_id", UUID.class), row.get("url", String.class),
+                                row.get("thumbnail_url", String.class), row.get("preview_url", String.class)));
     }
 }

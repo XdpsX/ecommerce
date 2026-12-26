@@ -3,6 +3,7 @@ package com.ecommerce.api.shared.media;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
@@ -71,6 +72,16 @@ public class MediaMetadataTransport implements AutoCloseable {
     }
 
     public Response get(UUID assetId, String bearerToken) {
+        return get("/api/admin/media/" + assetId, assetId, bearerToken, Duration.ofSeconds(3));
+    }
+
+    public Response getShop(UUID shopId, UUID assetId, String bearerToken, Duration remainingDeadline) {
+        if (shopId == null) throw new IllegalArgumentException("Media metadata request is invalid.");
+        return get("/api/shops/" + shopId + "/media/" + assetId, assetId, bearerToken, remainingDeadline);
+    }
+
+    private Response get(String path, UUID assetId, String bearerToken, Duration remainingDeadline) {
+        long started = System.nanoTime();
         if (assetId == null
                 || bearerToken == null
                 || bearerToken.isBlank()
@@ -78,8 +89,14 @@ public class MediaMetadataTransport implements AutoCloseable {
                 || bearerToken.indexOf('\n') >= 0) {
             throw new IllegalArgumentException("Media metadata request is invalid.");
         }
+        if (remainingDeadline == null || remainingDeadline.isZero() || remainingDeadline.isNegative()) {
+            throw new MediaDependencyException();
+        }
+        long timeoutNanos = remainingDeadline.compareTo(Duration.ofSeconds(3)) < 0
+                ? remainingDeadline.toNanos()
+                : TimeUnit.SECONDS.toNanos(3);
         if (!admitted.tryAcquire()) throw new MediaDependencyException();
-        HttpGet request = new HttpGet(origin.resolve("/api/admin/media/" + assetId));
+        HttpGet request = new HttpGet(origin.resolve(path));
         request.setHeader("Authorization", "Bearer " + bearerToken);
         AtomicReference<HttpGet> active = new AtomicReference<>(request);
         FutureTask<Response> task = new FutureTask<>(() -> {
@@ -109,7 +126,7 @@ public class MediaMetadataTransport implements AutoCloseable {
             throw new MediaDependencyException();
         }
         try {
-            return task.get(3, TimeUnit.SECONDS);
+            return task.get(Math.max(0, timeoutNanos - (System.nanoTime() - started)), TimeUnit.NANOSECONDS);
         } catch (InterruptedException exception) {
             cancel(task, active.get());
             Thread.currentThread().interrupt();

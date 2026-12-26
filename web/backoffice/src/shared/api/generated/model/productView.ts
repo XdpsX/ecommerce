@@ -6,8 +6,10 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { ProductSummary } from './productSummary'
+import type { ProductViewPublicationBlockersItem } from './productViewPublicationBlockersItem'
 
 export type ProductView = ProductSummary & {
+  publicationBlockers?: ProductViewPublicationBlockersItem[]
   /**
    * @maxLength 4000
    * @nullable

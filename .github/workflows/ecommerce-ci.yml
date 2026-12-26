@@ -81,13 +81,18 @@ jobs:
           done
           exit 1
       - name: Verify Maven Wrapper
-        run: chmod +x services/ecommerce/mvnw services/identity/mvnw
+        run: chmod +x services/ecommerce/mvnw services/identity/mvnw services/media/mvnw
       - name: Clean Identity output
         run: services/identity/mvnw -B --no-transfer-progress -f services/identity/pom.xml clean
       - name: Generate Identity jOOQ sources
         run: services/identity/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Dit.test=IdentityJooqCodegenIT -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/identity/target/generated-sources/jooq
       - name: Build Identity producer
         run: services/identity/mvnw -B --no-transfer-progress -f services/identity/pom.xml -DskipTests package
+      - name: Generate Media jOOQ sources
+        run: |
+          services/media/mvnw -B -f services/media/pom.xml clean
+          services/media/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Dit.test=MediaJooqCodegenIT -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/media/target/generated-sources/jooq
+          services/media/mvnw -B --no-transfer-progress -f services/media/pom.xml -DskipTests package
       - name: Assert clean generated-source directory
         run: |
           services/ecommerce/mvnw -B -f services/ecommerce/pom.xml clean

@@ -17,4 +17,7 @@ public record ProductView(
         UUID createdBy,
         Instant updatedAt,
         UUID updatedBy,
-        ProductPriceRange priceRange) {}
+        ProductPriceRange priceRange,
+        boolean effectivelyVisible,
+        com.ecommerce.api.shared.model.PublicMediaImage coverImage,
+        java.util.List<String> publicationBlockers) {}

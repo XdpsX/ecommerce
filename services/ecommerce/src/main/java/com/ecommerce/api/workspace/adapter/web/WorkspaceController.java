@@ -40,7 +40,15 @@ public class WorkspaceController {
                 has(authorities, "shop:write"),
                 has(authorities, "product:read"),
                 has(authorities, "product:write"),
-                has(authorities, "catalog-lookup:read"));
+                has(authorities, "catalog-lookup:read"),
+                media(authorities, authentication, "shop-media:read"),
+                media(authorities, authentication, "shop-media:upload"));
+    }
+
+    private static boolean media(Set<String> authorities, JwtAuthenticationToken authentication, String permission) {
+        return authorities.contains("SCOPE_media.api")
+                && authorities.contains("PERM_" + permission)
+                && authentication.getToken().getAudience().contains("media-api");
     }
 
     private static boolean has(Set<String> authorities, String permission) {

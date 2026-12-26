@@ -6,6 +6,7 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { PriceAmount } from './priceAmount'
+import type { PublicMediaImage } from './publicMediaImage'
 import type { SkuStatus } from './skuStatus'
 import type { SkuViewSaleState } from './skuViewSaleState'
 import type { SkuViewSelectionsItem } from './skuViewSelectionsItem'
@@ -17,6 +18,10 @@ export interface SkuView {
   code: string
   combinationKey: string
   selections: SkuViewSelectionsItem[]
+  /** @nullable */
+  imageGalleryEntryId?: string | null
+  /** Explicit entry snapshot or cover only when pointer is null; broken bytes use a placeholder. */
+  image?: PublicMediaImage | null
   /** @nullable */
   barcode: string | null
   status: SkuStatus

@@ -46,6 +46,7 @@ public class ProductService {
     private final ProductRepository products;
     private final ProductQueryRepository queries;
     private final SkuQueryRepository skuQueries;
+    private final com.ecommerce.api.product.repository.ProductGalleryRepository gallery;
     private final CategoryService categories;
     private final BrandService brands;
     private final ShopService shops;
@@ -82,9 +83,10 @@ public class ProductService {
             return writeTransaction().execute(status -> {
                 products.setLocalWriteTimeouts();
                 shops.ownedDetail(shopId, actor);
-                ProductEntity product = products.findScoped(shopId, productId).orElseThrow(ProductService::notFound);
-                if (!java.util.Objects.equals(product.getVersion(), input.expectedVersion()))
+                var locked = products.lockScoped(shopId, productId).orElseThrow(ProductService::notFound);
+                if (locked.version() != input.expectedVersion())
                     throw new BusinessException(ProductError.PRODUCT_VERSION_CONFLICT);
+                ProductEntity product = products.refreshManaged(productId);
                 if (!product.getCategoryId().equals(input.categoryId()))
                     categories.requireAssignable(input.categoryId());
                 if (!java.util.Objects.equals(product.getBrandId(), input.brandId()) && input.brandId() != null)
@@ -140,7 +142,9 @@ public class ProductService {
                 item.createdBy(),
                 item.updatedAt(),
                 item.updatedBy(),
-                ranges.get(item.id())));
+                ranges.get(item.id()),
+                item.effectivelyVisible(),
+                item.coverImage()));
     }
 
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
@@ -176,6 +180,7 @@ public class ProductService {
     }
 
     private ProductView view(ProductEntity product, Instant asOf) {
+        var images = gallery.find(product.getId());
         var category = categories.get(product.getCategoryId());
         var brand = product.getBrandId() == null ? null : brands.get(product.getBrandId());
         return new ProductView(
@@ -205,7 +210,12 @@ public class ProductService {
                 product.getCreatedBy(),
                 product.getUpdatedAt(),
                 product.getUpdatedBy(),
-                skuQueries.priceRanges(List.of(product.getId()), asOf).get(product.getId()));
+                skuQueries.priceRanges(List.of(product.getId()), asOf).get(product.getId()),
+                queries.effectivelyVisible(product.getShopId(), product.getId()),
+                images.isEmpty() ? null : images.getFirst().image(),
+                products.hasActiveCompatiblePricedSku(product.getId(), null)
+                        ? List.of()
+                        : List.of("NO_ACTIVE_PRICED_SKU"));
     }
 
     private static BusinessException translate(DataIntegrityViolationException exception) {

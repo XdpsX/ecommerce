@@ -18,6 +18,14 @@ function install(capabilities: {
   catalogLookupRead: boolean
 }) {
   server.use(
+    http.get('*/api/ecommerce/shops/:shopId/products/:productId/gallery', () =>
+      HttpResponse.json({
+        productId: product,
+        version: 1,
+        entries: [],
+        clearedSkuImageCount: 0,
+      }),
+    ),
     http.get('*/bff/session', () => HttpResponse.json({ subject: owner })),
     http.get('*/api/ecommerce/shops/:shopId', () =>
       HttpResponse.json({
@@ -1346,4 +1354,138 @@ it('retries the failed price operation after using the latest SKU following a de
   )
   await waitFor(() => expect(priceCalls).toBe(2))
   expect(detailCalls).toBe(1)
+})
+
+it('saves a gallery selection without dropping unsaved details or price', async () => {
+  const user = userEvent.setup()
+  let version = 1
+  const rowVisible = true
+  let imageBody: unknown
+  const sku = {
+    id: '66666666-6666-4666-8666-666666666666',
+    shopId: shop,
+    productId: product,
+    code: 'SIMPLE-1',
+    combinationKey: '',
+    selections: [],
+    barcode: null,
+    status: 'INACTIVE',
+    basePrice: null,
+    salePrice: null,
+    saleStartsAt: null,
+    saleEndsAt: null,
+    effectivePrice: null,
+    saleState: 'NONE',
+    compatible: true,
+    version,
+    currency: 'VND',
+    asOf: '2026-12-25T00:00:00Z',
+    createdAt: '2026-12-25T00:00:00Z',
+    createdBy: owner,
+    updatedAt: '2026-12-25T00:00:00Z',
+    updatedBy: owner,
+  }
+  server.use(
+    http.get('*/api/ecommerce/shops/:shopId/products/:productId', () =>
+      HttpResponse.json({
+        id: product,
+        shopId: shop,
+        name: 'Coffee',
+        slug: 'coffee',
+        description: null,
+        publicationStatus: 'DRAFT',
+        category: {
+          id: option,
+          name: 'Coffee',
+          breadcrumb: ['Coffee'],
+          status: 'ACTIVE',
+          visibility: 'PRIVATE',
+          assignable: true,
+        },
+        brand: null,
+        version,
+        createdAt: sku.createdAt,
+        createdBy: owner,
+        updatedAt: sku.updatedAt,
+        updatedBy: owner,
+        priceRange: null,
+      }),
+    ),
+    http.get('*/api/ecommerce/shops/:shopId/products/:productId/options', () =>
+      HttpResponse.json({ productId: product, version, options: [] }),
+    ),
+    http.get('*/api/ecommerce/shops/:shopId/products/:productId/skus', () =>
+      HttpResponse.json({
+        content: rowVisible
+          ? [
+              {
+                ...sku,
+                version,
+                basePrice: version > 1 ? '100' : null,
+                effectivePrice: version > 1 ? '100' : null,
+              },
+            ]
+          : [],
+        totalElements: rowVisible ? 1 : 0,
+        totalPages: 1,
+        number: 0,
+        size: 20,
+        version,
+        asOf: '2026-12-25T00:00:00Z',
+      }),
+    ),
+    http.get('*/api/ecommerce/shops/:shopId/products/:productId/gallery', () =>
+      HttpResponse.json({
+        productId: product,
+        version,
+        entries: [
+          {
+            id: option,
+            mediaId: value,
+            position: 0,
+            skuReferenceCount: 0,
+            image: {
+              id: value,
+              url: 'https://example.test/image',
+              thumbnailUrl: 'https://example.test/thumb',
+              previewUrl: 'https://example.test/preview',
+            },
+          },
+        ],
+        clearedSkuImageCount: 0,
+      }),
+    ),
+    http.put(
+      '*/api/ecommerce/shops/:shopId/products/:productId/skus/:skuId/image',
+      async ({ request }) => {
+        imageBody = await request.json()
+        version = 2
+
+        return HttpResponse.json({
+          ...sku,
+          version,
+          imageGalleryEntryId: option,
+        })
+      },
+    ),
+  )
+  render(<AppProvider initialPath={`/shops/${shop}/products/${product}`} />)
+  await user.click(await screen.findByRole('button', { name: 'SIMPLE-1' }))
+  await user.type(
+    screen.getAllByRole('textbox', { name: 'Barcode' }).at(-1)!,
+    'draft-barcode',
+  )
+  const price = screen.getByRole('textbox', { name: 'Base price (whole VND)' })
+  await user.type(price, '150')
+  await user.selectOptions(
+    screen.getByRole('combobox', { name: 'SKU image' }),
+    option,
+  )
+  await user.click(screen.getByRole('button', { name: 'Save SKU image' }))
+  expect(await screen.findByText('SKU image saved.')).toBeInTheDocument()
+  expect(imageBody).toEqual({ expectedVersion: 1, galleryEntryId: option })
+  expect(price).toHaveValue('150')
+  expect(
+    screen.getAllByRole('textbox', { name: 'Barcode' }).at(-1),
+  ).toHaveValue('draft-barcode')
 })

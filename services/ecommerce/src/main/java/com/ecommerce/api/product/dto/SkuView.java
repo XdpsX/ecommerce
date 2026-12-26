@@ -28,7 +28,9 @@ public record SkuView(
         Instant createdAt,
         UUID createdBy,
         Instant updatedAt,
-        UUID updatedBy) {
+        UUID updatedBy,
+        UUID imageGalleryEntryId,
+        com.ecommerce.api.shared.model.PublicMediaImage image) {
     public SkuView {
         selections = List.copyOf(selections);
     }

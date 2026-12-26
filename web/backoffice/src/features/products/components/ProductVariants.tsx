@@ -3,6 +3,7 @@ import { formatVnd } from '../model/skuPrice'
 import { SkuBatchEditor } from './SkuBatchEditor'
 import { SkuEditorPanel } from './SkuEditorPanel'
 import { useSession } from '@/features/auth/session'
+import { MediaImageThumbnail } from '@/features/media'
 import { useWorkspaceCapabilities } from '@/features/shops/components/useWorkspaceCapabilities'
 import { getSessionGeneration } from '@/shared/api/client'
 import type { SkuView } from '@/shared/api/generated/model'
@@ -502,11 +503,12 @@ export function ProductVariants({
               shopId={shopId}
               productId={productId}
               sku={sku}
-              onCanonicalChange={(saved) =>
+              onCanonicalChange={(saved) => {
+                setWriteVersion(String(saved.version))
                 setWriteRows((rows) =>
                   rows.map((row) => (row.id === saved.id ? saved : row)),
                 )
-              }
+              }}
             />
           ))}
           {message && <p role="status">{message}</p>}
@@ -589,6 +591,15 @@ export function ProductVariants({
                       {list.data.content.map((sku: SkuView) => (
                         <tr key={sku.id} className="border-t border-border">
                           <td className="p-3">
+                            <MediaImageThumbnail
+                              key={sku.image?.thumbnailUrl ?? 'empty'}
+                              image={sku.image}
+                              label={t('image.title')}
+                              alt={sku.code}
+                              unavailable={t('image.unavailable')}
+                              loading={t('image.loading')}
+                              empty={t('image.empty')}
+                            />
                             <button
                               type="button"
                               className="font-medium underline underline-offset-2"

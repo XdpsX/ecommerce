@@ -10,6 +10,7 @@ import jakarta.persistence.LockModeType;
 
 import org.springframework.stereotype.Repository;
 
+import com.ecommerce.api.product.dto.ProductPublicationStatus;
 import com.ecommerce.api.product.entity.ProductEntity;
 
 import lombok.RequiredArgsConstructor;
@@ -42,7 +43,50 @@ public class ProductRepository {
                 .setParameter("productId", productId)
                 .setParameter("version", expectedVersion)
                 .executeUpdate();
+        if (updated == 1) refreshManaged(productId);
         return updated == 1 ? Optional.of(expectedVersion + 1) : Optional.empty();
+    }
+
+    public ProductEntity refreshManaged(UUID productId) {
+        ProductEntity product = entityManager.find(ProductEntity.class, productId);
+        entityManager.refresh(product);
+        return product;
+    }
+
+    public Optional<Long> transitionPublication(
+            UUID shopId,
+            UUID productId,
+            long expectedVersion,
+            ProductPublicationStatus target,
+            UUID actor,
+            Instant now) {
+        int updated = entityManager
+                .createNativeQuery(
+                        "UPDATE products SET publication_status = :target, version = version + 1, updated_at = :now, updated_by = :actor WHERE shop_id = :shopId AND id = :productId AND version = :version")
+                .setParameter("target", target.name())
+                .setParameter("now", now)
+                .setParameter("actor", actor)
+                .setParameter("shopId", shopId)
+                .setParameter("productId", productId)
+                .setParameter("version", expectedVersion)
+                .executeUpdate();
+        if (updated == 1) refreshManaged(productId);
+        return updated == 1 ? Optional.of(expectedVersion + 1) : Optional.empty();
+    }
+
+    public boolean hasActiveCompatiblePricedSku(UUID productId, UUID excludedSkuId) {
+        String exclusion = excludedSkuId == null ? "" : " AND s.id <> :excludedSkuId";
+        var query = entityManager
+                .createNativeQuery(
+                        "SELECT EXISTS (SELECT 1 FROM skus s WHERE s.product_id = :productId AND s.status = 'ACTIVE' AND s.base_price IS NOT NULL "
+                                + exclusion
+                                + " AND (SELECT count(*) FROM product_options po WHERE po.product_id = s.product_id) = "
+                                + "(SELECT count(*) FROM sku_option_values sov WHERE sov.sku_id = s.id) AND NOT EXISTS "
+                                + "(SELECT 1 FROM sku_option_values sov WHERE sov.sku_id = s.id AND NOT EXISTS "
+                                + "(SELECT 1 FROM product_options po WHERE po.product_id = s.product_id AND po.option_id = sov.option_id)))")
+                .setParameter("productId", productId);
+        if (excludedSkuId != null) query.setParameter("excludedSkuId", excludedSkuId);
+        return (Boolean) query.getSingleResult();
     }
 
     public void setLocalWriteTimeouts() {

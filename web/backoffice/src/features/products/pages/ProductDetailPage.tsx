@@ -1,4 +1,6 @@
 import { productDetailOptions } from '../api/products'
+import { ProductGallery } from '../components/ProductGallery'
+import { ProductPublicationActions } from '../components/ProductPublicationActions'
 import { ProductVariants } from '../components/ProductVariants'
 import { formatVnd } from '../model/skuPrice'
 import { useSession } from '@/features/auth/session'
@@ -49,6 +51,11 @@ export function ProductDetailPage() {
             {t('sku.writeOnly')}
           </p>
         </header>
+        <ProductPublicationActions
+          key={`publication:${getSessionGeneration()}:${subject}:${shopId}:${productId}`}
+          shopId={shopId}
+          productId={productId}
+        />
         <ProductVariants
           key={`${getSessionGeneration()}:${subject}:${shopId}:${productId}`}
           shopId={shopId}
@@ -117,9 +124,18 @@ export function ProductDetailPage() {
         >
           {product.name}
         </h1>
-        <span className="w-fit rounded-sm bg-muted px-2 py-1 text-xs font-medium">
-          {t('values.DRAFT')}
-        </span>
+        <ProductPublicationActions
+          key={`publication:${getSessionGeneration()}:${subject}:${shopId}:${productId}`}
+          shopId={shopId}
+          productId={productId}
+          initial={{
+            productId,
+            version: product.version,
+            publicationStatus: product.publicationStatus,
+            effectivelyVisible: product.effectivelyVisible ?? false,
+            publicationBlockers: product.publicationBlockers ?? [],
+          }}
+        />
         <p className="m-0 text-sm text-muted-foreground">
           {t('fields.priceRange')}:{' '}
           {product.priceRange
@@ -212,6 +228,11 @@ export function ProductDetailPage() {
           <dd className="m-0 text-sm tabular-nums">{product.version}</dd>
         </div>
       </dl>
+      <ProductGallery
+        key={`gallery:${getSessionGeneration()}:${subject}:${shopId}:${productId}`}
+        shopId={shopId}
+        productId={productId}
+      />
       {capabilities.data?.productRead && (
         <ProductVariants
           key={`${getSessionGeneration()}:${subject}:${shopId}:${productId}`}

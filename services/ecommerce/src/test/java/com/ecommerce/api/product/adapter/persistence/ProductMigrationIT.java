@@ -155,7 +155,7 @@ class ProductMigrationIT {
                         jdbc.update("UPDATE products SET created_by = ? WHERE id = ?", UUID.randomUUID(), product))
                 .isInstanceOf(RuntimeException.class);
         assertThatThrownBy(
-                        () -> jdbc.update("UPDATE products SET publication_status = 'PUBLISHED' WHERE id = ?", product))
+                        () -> jdbc.update("UPDATE products SET publication_status = 'INVALID' WHERE id = ?", product))
                 .isInstanceOf(RuntimeException.class);
     }
 

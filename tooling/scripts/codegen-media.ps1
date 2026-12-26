@@ -21,6 +21,15 @@ try {
     & $identityMaven -B --no-transfer-progress -f $identityPom -DskipTests package
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+    & $mediaMaven -B -f $mediaPom clean
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    & $mediaMaven -B --no-transfer-progress -f $codegenPom verify "-Dit.test=MediaJooqCodegenIT" "-Djooq.codegen.repoRoot=$repoRoot" "-Djooq.codegen.outputDir=$mediaOutput"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    & $mediaMaven -B --no-transfer-progress -f $mediaPom -DskipTests package
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
     & $ecommerceMaven -B -f $ecommercePom clean
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -31,12 +40,6 @@ try {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     & $ecommerceMaven -B --no-transfer-progress -f $ecommercePom -DskipTests package
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-    & $mediaMaven -B -f $mediaPom clean
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-    & $mediaMaven -B --no-transfer-progress -f $codegenPom verify "-Dit.test=MediaJooqCodegenIT" "-Djooq.codegen.repoRoot=$repoRoot" "-Djooq.codegen.outputDir=$mediaOutput"
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     & $mediaMaven -B --no-transfer-progress -f $mediaPom verify

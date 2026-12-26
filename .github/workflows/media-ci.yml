@@ -94,6 +94,12 @@ jobs:
       - name: Build Identity producer
         working-directory: .
         run: services/identity/mvnw -B --no-transfer-progress -f services/identity/pom.xml -DskipTests package
+      - name: Generate Media jOOQ sources
+        working-directory: .
+        run: |
+          services/media/mvnw -B -f services/media/pom.xml clean
+          services/media/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Dit.test=MediaJooqCodegenIT -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/media/target/generated-sources/jooq
+          services/media/mvnw -B --no-transfer-progress -f services/media/pom.xml -DskipTests package
       - name: Generate and verify Ecommerce fixture
         working-directory: .
         run: |
@@ -101,11 +107,6 @@ jobs:
           services/ecommerce/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Dit.test=EcommerceJooqCodegenIT -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/ecommerce/target/generated-sources/jooq
           services/ecommerce/mvnw -B --no-transfer-progress -f services/ecommerce/pom.xml verify
           services/ecommerce/mvnw -B --no-transfer-progress -f services/ecommerce/pom.xml -DskipTests package
-      - name: Generate Media jOOQ sources
-        working-directory: .
-        run: |
-          services/media/mvnw -B -f services/media/pom.xml clean
-          services/media/mvnw -B --no-transfer-progress -f tooling/jooq-codegen/pom.xml verify -Dit.test=MediaJooqCodegenIT -Djooq.codegen.repoRoot=$GITHUB_WORKSPACE -Djooq.codegen.outputDir=$GITHUB_WORKSPACE/services/media/target/generated-sources/jooq
       - name: Build and test (includes Spotless check)
         run: ./mvnw -B --no-transfer-progress verify
       - name: Upload test reports

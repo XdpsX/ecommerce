@@ -7,7 +7,10 @@ public enum ProductError implements BusinessError {
     PRODUCT_NOT_FOUND(ErrorCategory.NOT_FOUND),
     PRODUCT_VERSION_CONFLICT(ErrorCategory.CONFLICT),
     PRODUCT_SLUG_CONFLICT(ErrorCategory.CONFLICT),
-    PRODUCT_SLUG_SUGGESTION_UNAVAILABLE(ErrorCategory.CONFLICT);
+    PRODUCT_SLUG_SUGGESTION_UNAVAILABLE(ErrorCategory.CONFLICT),
+    PRODUCT_PUBLICATION_TRANSITION_INVALID(ErrorCategory.CONFLICT),
+    PRODUCT_PUBLICATION_BLOCKED(ErrorCategory.CONFLICT),
+    PRODUCT_LAST_ACTIVE_SKU(ErrorCategory.CONFLICT);
 
     private final ErrorCategory category;
 

@@ -1,10 +1,10 @@
 # Ecommerce Product metadata
 
-**Status:** Issue #41 implements Shop-scoped Product metadata. Issue #42 adds Shop-owned SKU configuration and VND pricing in Ecommerce and Backoffice. Real browser-to-BFF acceptance remains a separate evidence gate; gallery, publication, inventory and storefront behavior remain outside #42.
+**Status:** Issue #41 implements Shop-scoped Product metadata. Issue #42 adds Shop-owned SKU configuration and VND pricing in Ecommerce and Backoffice. Real browser-to-BFF acceptance remains a separate evidence gate; gallery and publication are implemented by #44; inventory and storefront remain outside these changes.
 
 ## Ownership and lifecycle
 
-Ecommerce owns Product records and enforces current Shop ownership for every read and mutation. A Product has one immutable Shop, a globally unique UUID and a slug unique within that Shop. The initial lifecycle is DRAFT only. Create does not require a SKU; a Product is metadata and is not a sellable unit. Explicitly created SKUs are the sellable units.
+Ecommerce owns Product records and enforces current Shop ownership for every read and mutation. A Product has one immutable Shop, a globally unique UUID and a slug unique within that Shop. Products start DRAFT; explicit publication commands support DRAFT, PUBLISHED and ARCHIVED. Create does not require a SKU; a Product is metadata and is not a sellable unit. Explicitly created SKUs are the sellable units.
 
 List/detail projection, field constraints, assignment eligibility, concurrency and downstream boundaries are defined by the canonical [Shop architecture](ecommerce-shop.md#master-data-assignment-and-discovery) and the [P3 milestone](../01-product/milestones/m1-phases.md#p3--product-sku--pricing-management). Product changes must preserve those rules.
 
@@ -27,3 +27,26 @@ Issue #42 adds Product option configuration and SKU commands under `/api/shops/{
 Deploy and migrate Identity and Ecommerce before deploying the Backoffice that calls these APIs. Identity V12 grants `product:read`, `product:write` and `catalog-lookup:read` to `SHOP_OWNER`; permissions are independent. Existing access tokens are snapshots, so Owners need a fresh authorization/token after the migration. No OAuth client registration or scope change is needed. Existing P2 APIs and data remain in place; Product references use database constraints and existing Category/Brand checks.
 
 Do not roll back by dropping Product data or removing reference guards without an approved, verified recovery procedure. Prefer an application rollback that remains compatible with the migrated schema; otherwise restore a verified backup under the approved database recovery process. Follow [Identity](../../services/identity/README.md), [Ecommerce](../../services/ecommerce/README.md), and the [Shop architecture](ecommerce-shop.md) for operational detail.
+
+## Gallery and publication integrity
+
+V9 adds `product_gallery_entries`: zero to ten contiguous ordered entries, first as cover, stable entry UUIDs, replaceable Media UUIDs and verified public delivery URL snapshots. Media UUID uniqueness applies to current associations globally; releasing one allows later reassignment. A SKU's nullable same-Product gallery pointer falls back to cover only when null. Broken delivery uses a placeholder. Product reads use local snapshots and need no Media permissions or remote calls.
+
+`PUT .../gallery` replaces the bounded full state with the original Product version and explicit `clearSkuImageEntryIds`. Removing a referenced entry fails with `PRODUCT_GALLERY_ENTRY_IN_USE` unless every pointer to it is explicitly cleared atomically. Replacement retains the entry ID and its SKU pointers. Cross-Product Media claims yield generic `PRODUCT_GALLERY_MEDIA_IN_USE`. No command deletes Media. New/replaced images require same-Shop SHOP/READY metadata using the caller's validated token, outside the database transaction, under one five-second preflight budget and the existing finite transport pool. Retain/reorder/remove/no-op operations remain remote-free. The local write rechecks ownership/version under the Product root lock.
+
+All metadata, options, SKU, price, image, gallery and publication writes lock the Product root before children and share its version. Changed commands advance version/audit once; current no-ops preserve both, stale no-ops conflict. SKU-image changes are separate commands and cannot overwrite details or prices.
+
+| Current | Explicit targets |
+| --- | --- |
+| DRAFT | PUBLISHED, ARCHIVED |
+| PUBLISHED | DRAFT, ARCHIVED |
+| ARCHIVED | DRAFT (restore before republish) |
+| Any | Same target is a version-checked no-op |
+
+Publishing requires an ACTIVE compatible priced SKU; zero base price is valid. Missing prerequisites expose `NO_ACTIVE_PRICED_SKU` and reject with `PRODUCT_PUBLICATION_BLOCKED`; invalid transitions use `PRODUCT_PUBLICATION_TRANSITION_INVALID`. While PUBLISHED, deactivating the last qualifying SKU fails with `PRODUCT_LAST_ACTIVE_SKU`. Archive retains all data and Media. Existing inactive Category/Brand/dictionary references do not invalidate publication, and gallery is optional.
+
+`effectivelyVisible` is derived in a local read snapshot from Product PUBLISHED and Shop ACTIVE/PUBLIC. Shop/master/Media changes never mutate stored Product state or version. These owner-approved rules supersede historical #44 wording about private delivery and Category/Brand visibility gates; GitHub metadata is unchanged.
+
+## V9 release boundary
+
+Rehearse populated V8 to V9, generate jOOQ, and deploy schema/backend before UI. Drain **all** pre-#44 Ecommerce writers before enabling publication: older writers cannot enforce the last-active-PUBLISHED invariant. Never resume them after PUBLISHED rows exist. On failure disable new publication writes and fix forward; do not drop gallery/history or roll back to an unenforcing writer. Direct Upload disabled leaves reads and local edits usable; new uploads remain unavailable. Live provider enablement requires its separate authorized security gates. Automated fixtures, real-token service paths and manual browser/provider acceptance are distinct evidence, as defined in [testing](../06-development/testing.md).

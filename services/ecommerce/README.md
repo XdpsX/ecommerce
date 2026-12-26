@@ -74,9 +74,7 @@ If the JVM timezone is `Asia/Saigon`, PostgreSQL 18 rejects it during JDBC conne
 $previousJavaToolOptions = $env:JAVA_TOOL_OPTIONS
 $env:JAVA_TOOL_OPTIONS = '-Duser.timezone=UTC'
 try {
-  & .\tooling\scripts\codegen-identity.ps1
-  & .\services\identity\mvnw.cmd -f services/identity/pom.xml -B --no-transfer-progress -DskipTests package
-  & .\services\ecommerce\mvnw.cmd -f services/ecommerce/pom.xml -B --no-transfer-progress verify
+  & .\tooling\scripts\codegen-ecommerce.ps1
 } finally {
   if ($null -eq $previousJavaToolOptions) {
     Remove-Item Env:JAVA_TOOL_OPTIONS -ErrorAction SilentlyContinue
@@ -87,3 +85,9 @@ try {
 ```
 
 The Identity codegen script needs Docker and Java 25; Ecommerce integration tests need Docker. Ecommerce CI generates Identity's jOOQ sources before packaging the producer. See the [code organization convention](../../docs/06-development/code-organization.md) and [HTTP error contract](../../docs/04-contracts/http-errors.md) for package and REST error rules.
+
+## Product gallery and publication (V9)
+
+The [Product architecture](../../docs/03-architecture/ecommerce-product.md#gallery-and-publication-integrity) owns gallery commands, publication transitions, error codes and the root-lock/version protocol. After V9, regenerate jOOQ with `./tooling/scripts/codegen-ecommerce.ps1`. Drain every old Ecommerce writer before enabling publication; schema/backend precede browser UI. Never roll back to a writer lacking last-active-PUBLISHED guards.
+
+`ProductGalleryMigrationIT` rehearses populated V8 to V9. Gallery/publication ITs use real PostgreSQL. `ProductMediaTokenFlowIT` needs current packaged Identity **and Media** JARs and exercises actual Ecommerce?Media?Ecommerce with issued tokens and provider disabled. Use the service codegen scripts before packaging those producers after a clean checkout. These tests do not establish browser session or live Cloudinary readiness.

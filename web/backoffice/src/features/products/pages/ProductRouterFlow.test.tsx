@@ -19,6 +19,14 @@ const otherShopId = '55555555-5555-4555-8555-555555555555'
 
 function install(capability: Record<string, boolean> = {}) {
   server.use(
+    http.get('*/api/ecommerce/shops/:shopId/products/:productId/gallery', () =>
+      HttpResponse.json({
+        productId,
+        version: 1,
+        entries: [],
+        clearedSkuImageCount: 0,
+      }),
+    ),
     http.get('*/bff/session', () => HttpResponse.json({ subject: owner })),
     http.get('*/api/ecommerce/workspaces', () =>
       HttpResponse.json({

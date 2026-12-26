@@ -933,7 +933,7 @@ paths:
       operationId: getProduct
       description: Requires Product read capability and current Shop ownership. Product is always scoped to both path IDs.
       responses:
-        '200': { description: DRAFT Product detail., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ProductView' } } } }
+        '200': { description: Product detail., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ProductView' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
@@ -946,13 +946,87 @@ paths:
         required: true
         content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ProductUpdateRequest' } } }
       responses:
-        '200': { description: Updated or unchanged DRAFT Product., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ProductView' } } } }
+        '200': { description: Updated or unchanged Product., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ProductView' } } } }
         '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
         '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
         '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/products/{productId}/gallery:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getProductGallery
+      description: Requires product:read and current Shop ownership. Ordered gallery. New/replaced images require same-Shop READY Media verification; retained images, reorder and removal are remote-free. Explicit clearSkuImageEntryIds clears every SKU pointer to removed entries atomically; no Media deletion. Changed writes advance Product version once; current no-ops preserve audit/version, stale no-ops conflict.
+      responses:
+        '200': { description: Authoritative Product-version snapshot; no-store., headers: { Cache-Control: { schema: { type: string, const: no-store } } }, content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ProductGalleryView' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+    put:
+      x-csrf-protected: true
+      operationId: updateProductGallery
+      description: Requires product:write and current Shop ownership. Ordered gallery. New/replaced images require same-Shop READY Media verification; retained images, reorder and removal are remote-free. Explicit clearSkuImageEntryIds clears every SKU pointer to removed entries atomically; no Media deletion. Changed writes advance Product version once; current no-ops preserve audit/version, stale no-ops conflict.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ProductGalleryRequest' } } } }
+      responses:
+        '200': { description: Authoritative Product-version snapshot; no-store., headers: { Cache-Control: { schema: { type: string, const: no-store } } }, content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ProductGalleryView' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+  /api/ecommerce/shops/{shopId}/products/{productId}/publication:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getProductPublication
+      description: Requires product:read and current Shop ownership. Explicit publication transition. PUBLISHED needs an ACTIVE compatible priced SKU; zero price is valid. Shop ACTIVE/PUBLIC derives effective visibility independently. Archive preserves data; restore to DRAFT before republish. Changed writes advance Product version once; current no-ops preserve audit/version, stale no-ops conflict.
+      responses:
+        '200': { description: Authoritative Product-version snapshot; no-store., headers: { Cache-Control: { schema: { type: string, const: no-store } } }, content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ProductPublicationView' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+    put:
+      x-csrf-protected: true
+      operationId: updateProductPublication
+      description: Requires product:write and current Shop ownership. Explicit publication transition. PUBLISHED needs an ACTIVE compatible priced SKU; zero price is valid. Shop ACTIVE/PUBLIC derives effective visibility independently. Archive preserves data; restore to DRAFT before republish. Changed writes advance Product version once; current no-ops preserve audit/version, stale no-ops conflict.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ProductPublicationRequest' } } } }
+      responses:
+        '200': { description: Authoritative Product-version snapshot; no-store., headers: { Cache-Control: { schema: { type: string, const: no-store } } }, content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ProductPublicationView' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+  /api/ecommerce/shops/{shopId}/products/{productId}/skus/{skuId}/image:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: skuId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      x-csrf-protected: true
+      operationId: updateProductSkuImage
+      description: Requires product:write and current Shop ownership. Assign a saved same-Product gallery entry or null for cover fallback. Does not change details/prices. No Media request. Changed writes advance Product version once; current no-ops preserve audit/version, stale no-ops conflict.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/SkuImageRequest' } } } }
+      responses:
+        '200': { description: Authoritative Product-version snapshot; no-store., headers: { Cache-Control: { schema: { type: string, const: no-store } } }, content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/SkuView' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
   /api/ecommerce/shops/{shopId}/products/{productId}/options:
     parameters:
       - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }

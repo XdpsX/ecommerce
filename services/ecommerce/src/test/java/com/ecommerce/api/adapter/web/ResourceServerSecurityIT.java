@@ -77,6 +77,38 @@ import com.sun.net.httpserver.HttpServer;
 @Testcontainers
 class ResourceServerSecurityIT {
     @Test
+    void productGalleryPublicationAndSkuImageEnforceIndependentPermissionsAndIngressValidation() throws Exception {
+        String root = "/api/shops/" + UUID.randomUUID() + "/products/" + UUID.randomUUID();
+        String read = "Bearer " + token(ISSUER, "ecommerce-api", List.of("product:read"), "ecommerce.api");
+        String write = "Bearer " + token(ISSUER, "ecommerce-api", List.of("product:write"), "ecommerce.api");
+        for (String suffix : List.of("/gallery", "/publication")) {
+            mvc.perform(get(root + suffix)).andExpect(status().isUnauthorized());
+            mvc.perform(get(root + suffix).header("Authorization", write)).andExpect(status().isForbidden());
+            mvc.perform(get(root + suffix).header("Authorization", read)).andExpect(status().isNotFound());
+        }
+        String image = "/skus/" + UUID.randomUUID() + "/image";
+        mvc.perform(put(root + image)
+                        .header("Authorization", write)
+                        .contentType("application/json")
+                        .content("{\"expectedVersion\":0}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+        for (String suffix : List.of("/gallery", "/publication", image)) {
+            mvc.perform(put(root + suffix)
+                            .header("Authorization", read)
+                            .contentType("application/json")
+                            .content("{}"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(put(root + suffix)
+                            .header("Authorization", write)
+                            .contentType("application/json")
+                            .content(suffix.equals(image) ? "{\"galleryEntryId\":null}" : "{}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        }
+    }
+
+    @Test
     void workspaceCapabilitiesRequireEcommerceScopeAndReflectDelegatedPermissions() throws Exception {
         mvc.perform(get("/api/workspaces")
                         .header(

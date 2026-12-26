@@ -9,6 +9,7 @@ import type { ProductBrandReference } from './productBrandReference'
 import type { ProductCategoryReference } from './productCategoryReference'
 import type { ProductPriceRange } from './productPriceRange'
 import type { ProductPublicationStatus } from './productPublicationStatus'
+import type { PublicMediaImage } from './publicMediaImage'
 
 export interface ProductSummary {
   id: string
@@ -16,6 +17,9 @@ export interface ProductSummary {
   name: string
   slug: string
   publicationStatus: ProductPublicationStatus
+  /** PUBLISHED and Shop ACTIVE/PUBLIC; Category and Brand do not affect visibility. */
+  effectivelyVisible?: boolean
+  coverImage?: PublicMediaImage | null
   category: ProductCategoryReference
   brand: ProductBrandReference | null
   /** @minimum 0 */

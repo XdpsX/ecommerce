@@ -66,9 +66,13 @@ import type {
   ParentCandidatePage,
   Problem,
   ProductCreateRequest,
+  ProductGalleryRequest,
+  ProductGalleryView,
   ProductOptionsRequest,
   ProductOptionsView,
   ProductPage,
+  ProductPublicationRequest,
+  ProductPublicationView,
   ProductUpdateRequest,
   ProductView,
   RateLimitedResponse,
@@ -79,6 +83,7 @@ import type {
   SkuBatchCreateRequest,
   SkuBatchResult,
   SkuCombinationLookupRequest,
+  SkuImageRequest,
   SkuPage,
   SkuPriceRequest,
   SkuUpdateRequest,
@@ -7009,6 +7014,677 @@ export const useUpdateProduct = <
   TContext
 > => {
   return useMutation(getUpdateProductMutationOptions(options), queryClient)
+}
+
+/**
+ * Requires product:read and current Shop ownership. Ordered gallery. New/replaced images require same-Shop READY Media verification; retained images, reorder and removal are remote-free. Explicit clearSkuImageEntryIds clears every SKU pointer to removed entries atomically; no Media deletion. Changed writes advance Product version once; current no-ops preserve audit/version, stale no-ops conflict.
+ */
+export const getProductGallery = (
+  shopId: string,
+  productId: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<ProductGalleryView>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/products/${productId}/gallery`,
+      method: 'GET',
+      signal,
+    },
+    options,
+  )
+}
+
+export const getGetProductGalleryQueryKey = (
+  shopId: string,
+  productId: string,
+) => {
+  return [
+    `/api/ecommerce/shops/${shopId}/products/${productId}/gallery`,
+  ] as const
+}
+
+export const getGetProductGalleryQueryOptions = <
+  TData = Awaited<ReturnType<typeof getProductGallery>>,
+  TError = Problem,
+>(
+  shopId: string,
+  productId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProductGallery>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetProductGalleryQueryKey(shopId, productId)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getProductGallery>>
+  > = ({ signal }) =>
+    getProductGallery(shopId, productId, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      shopId !== null &&
+      shopId !== undefined &&
+      productId !== null &&
+      productId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getProductGallery>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetProductGalleryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getProductGallery>>
+>
+export type GetProductGalleryQueryError = Problem
+
+export function useGetProductGallery<
+  TData = Awaited<ReturnType<typeof getProductGallery>>,
+  TError = Problem,
+>(
+  shopId: string,
+  productId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProductGallery>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProductGallery>>,
+          TError,
+          Awaited<ReturnType<typeof getProductGallery>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetProductGallery<
+  TData = Awaited<ReturnType<typeof getProductGallery>>,
+  TError = Problem,
+>(
+  shopId: string,
+  productId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProductGallery>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProductGallery>>,
+          TError,
+          Awaited<ReturnType<typeof getProductGallery>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetProductGallery<
+  TData = Awaited<ReturnType<typeof getProductGallery>>,
+  TError = Problem,
+>(
+  shopId: string,
+  productId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProductGallery>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetProductGallery<
+  TData = Awaited<ReturnType<typeof getProductGallery>>,
+  TError = Problem,
+>(
+  shopId: string,
+  productId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProductGallery>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetProductGalleryQueryOptions(
+    shopId,
+    productId,
+    options,
+  )
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Requires product:write and current Shop ownership. Ordered gallery. New/replaced images require same-Shop READY Media verification; retained images, reorder and removal are remote-free. Explicit clearSkuImageEntryIds clears every SKU pointer to removed entries atomically; no Media deletion. Changed writes advance Product version once; current no-ops preserve audit/version, stale no-ops conflict.
+ */
+export const updateProductGallery = (
+  shopId: string,
+  productId: string,
+  productGalleryRequest: ProductGalleryRequest,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<ProductGalleryView>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/products/${productId}/gallery`,
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      data: productGalleryRequest,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getUpdateProductGalleryMutationKey = () =>
+  ['updateProductGallery'] as const
+
+export const getUpdateProductGalleryMutationOptions = <
+  TError = Problem,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateProductGallery>>,
+    TError,
+    UpdateProductGalleryMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateProductGallery>>,
+  TError,
+  UpdateProductGalleryMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateProductGalleryMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateProductGallery>>,
+    UpdateProductGalleryMutationVariables
+  > = (props) => {
+    const { shopId, productId, data } = props ?? {}
+
+    return updateProductGallery(shopId, productId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type UpdateProductGalleryMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateProductGallery>>
+>
+export type UpdateProductGalleryMutationBody = ProductGalleryRequest
+export type UpdateProductGalleryMutationError = Problem
+export type UpdateProductGalleryMutationVariables = {
+  shopId: string
+  productId: string
+  data: ProductGalleryRequest
+}
+
+export const useUpdateProductGallery = <TError = Problem, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateProductGallery>>,
+      TError,
+      UpdateProductGalleryMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateProductGallery>>,
+  TError,
+  UpdateProductGalleryMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getUpdateProductGalleryMutationOptions(options),
+    queryClient,
+  )
+}
+
+/**
+ * Requires product:read and current Shop ownership. Explicit publication transition. PUBLISHED needs an ACTIVE compatible priced SKU; zero price is valid. Shop ACTIVE/PUBLIC derives effective visibility independently. Archive preserves data; restore to DRAFT before republish. Changed writes advance Product version once; current no-ops preserve audit/version, stale no-ops conflict.
+ */
+export const getProductPublication = (
+  shopId: string,
+  productId: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<ProductPublicationView>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/products/${productId}/publication`,
+      method: 'GET',
+      signal,
+    },
+    options,
+  )
+}
+
+export const getGetProductPublicationQueryKey = (
+  shopId: string,
+  productId: string,
+) => {
+  return [
+    `/api/ecommerce/shops/${shopId}/products/${productId}/publication`,
+  ] as const
+}
+
+export const getGetProductPublicationQueryOptions = <
+  TData = Awaited<ReturnType<typeof getProductPublication>>,
+  TError = Problem,
+>(
+  shopId: string,
+  productId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProductPublication>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetProductPublicationQueryKey(shopId, productId)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getProductPublication>>
+  > = ({ signal }) =>
+    getProductPublication(shopId, productId, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      shopId !== null &&
+      shopId !== undefined &&
+      productId !== null &&
+      productId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getProductPublication>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetProductPublicationQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getProductPublication>>
+>
+export type GetProductPublicationQueryError = Problem
+
+export function useGetProductPublication<
+  TData = Awaited<ReturnType<typeof getProductPublication>>,
+  TError = Problem,
+>(
+  shopId: string,
+  productId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProductPublication>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProductPublication>>,
+          TError,
+          Awaited<ReturnType<typeof getProductPublication>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetProductPublication<
+  TData = Awaited<ReturnType<typeof getProductPublication>>,
+  TError = Problem,
+>(
+  shopId: string,
+  productId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProductPublication>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProductPublication>>,
+          TError,
+          Awaited<ReturnType<typeof getProductPublication>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetProductPublication<
+  TData = Awaited<ReturnType<typeof getProductPublication>>,
+  TError = Problem,
+>(
+  shopId: string,
+  productId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProductPublication>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetProductPublication<
+  TData = Awaited<ReturnType<typeof getProductPublication>>,
+  TError = Problem,
+>(
+  shopId: string,
+  productId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProductPublication>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetProductPublicationQueryOptions(
+    shopId,
+    productId,
+    options,
+  )
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Requires product:write and current Shop ownership. Explicit publication transition. PUBLISHED needs an ACTIVE compatible priced SKU; zero price is valid. Shop ACTIVE/PUBLIC derives effective visibility independently. Archive preserves data; restore to DRAFT before republish. Changed writes advance Product version once; current no-ops preserve audit/version, stale no-ops conflict.
+ */
+export const updateProductPublication = (
+  shopId: string,
+  productId: string,
+  productPublicationRequest: ProductPublicationRequest,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<ProductPublicationView>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/products/${productId}/publication`,
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      data: productPublicationRequest,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getUpdateProductPublicationMutationKey = () =>
+  ['updateProductPublication'] as const
+
+export const getUpdateProductPublicationMutationOptions = <
+  TError = Problem,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateProductPublication>>,
+    TError,
+    UpdateProductPublicationMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateProductPublication>>,
+  TError,
+  UpdateProductPublicationMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateProductPublicationMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateProductPublication>>,
+    UpdateProductPublicationMutationVariables
+  > = (props) => {
+    const { shopId, productId, data } = props ?? {}
+
+    return updateProductPublication(shopId, productId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type UpdateProductPublicationMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateProductPublication>>
+>
+export type UpdateProductPublicationMutationBody = ProductPublicationRequest
+export type UpdateProductPublicationMutationError = Problem
+export type UpdateProductPublicationMutationVariables = {
+  shopId: string
+  productId: string
+  data: ProductPublicationRequest
+}
+
+export const useUpdateProductPublication = <
+  TError = Problem,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateProductPublication>>,
+      TError,
+      UpdateProductPublicationMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateProductPublication>>,
+  TError,
+  UpdateProductPublicationMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getUpdateProductPublicationMutationOptions(options),
+    queryClient,
+  )
+}
+
+/**
+ * Requires product:write and current Shop ownership. Assign a saved same-Product gallery entry or null for cover fallback. Does not change details/prices. No Media request. Changed writes advance Product version once; current no-ops preserve audit/version, stale no-ops conflict.
+ */
+export const updateProductSkuImage = (
+  shopId: string,
+  productId: string,
+  skuId: string,
+  skuImageRequest: SkuImageRequest,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<SkuView>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/products/${productId}/skus/${skuId}/image`,
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      data: skuImageRequest,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getUpdateProductSkuImageMutationKey = () =>
+  ['updateProductSkuImage'] as const
+
+export const getUpdateProductSkuImageMutationOptions = <
+  TError = Problem,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateProductSkuImage>>,
+    TError,
+    UpdateProductSkuImageMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateProductSkuImage>>,
+  TError,
+  UpdateProductSkuImageMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateProductSkuImageMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateProductSkuImage>>,
+    UpdateProductSkuImageMutationVariables
+  > = (props) => {
+    const { shopId, productId, skuId, data } = props ?? {}
+
+    return updateProductSkuImage(shopId, productId, skuId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type UpdateProductSkuImageMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateProductSkuImage>>
+>
+export type UpdateProductSkuImageMutationBody = SkuImageRequest
+export type UpdateProductSkuImageMutationError = Problem
+export type UpdateProductSkuImageMutationVariables = {
+  shopId: string
+  productId: string
+  skuId: string
+  data: SkuImageRequest
+}
+
+export const useUpdateProductSkuImage = <TError = Problem, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateProductSkuImage>>,
+      TError,
+      UpdateProductSkuImageMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateProductSkuImage>>,
+  TError,
+  UpdateProductSkuImageMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getUpdateProductSkuImageMutationOptions(options),
+    queryClient,
+  )
 }
 
 /**

@@ -31,6 +31,52 @@ import io.swagger.v3.parser.core.models.ParseOptions;
 
 class EcommerceOpenApiContractTest {
     @Test
+    void declaresGalleryPublicationAndSkuImageContractsWithoutMediaPermissionsOnReads() {
+        Path contract = Path.of("../../contracts/openapi/ecommerce.yaml")
+                .toAbsolutePath()
+                .normalize();
+        ParseOptions options = new ParseOptions();
+        options.setResolve(true);
+        options.setResolveFully(true);
+        OpenAPI api = new OpenAPIV3Parser().read(contract.toUri().toString(), null, options);
+        var schemas = api.getComponents().getSchemas();
+        assertEquals(
+                List.of("DRAFT", "PUBLISHED", "ARCHIVED"),
+                schemas.get("ProductPublicationStatus").getEnum());
+        Schema<?> gallery = schemas.get("ProductGalleryRequest");
+        assertThat(gallery.getRequired())
+                .containsExactlyInAnyOrder("expectedVersion", "entries", "clearSkuImageEntryIds");
+        assertEquals(
+                10,
+                ((Schema<?>) schemas.get("ProductGalleryRequest")
+                                .getProperties()
+                                .get("entries"))
+                        .getMaxItems());
+        assertThat(schemas.get("ProductSummary").getProperties()).containsKeys("coverImage", "effectivelyVisible");
+        assertThat(schemas.get("SkuView").getProperties()).containsKeys("imageGalleryEntryId", "image");
+        assertThat(api.getPaths().keySet())
+                .contains(
+                        "/shops/{shopId}/products/{productId}/gallery",
+                        "/shops/{shopId}/products/{productId}/publication",
+                        "/shops/{shopId}/products/{productId}/skus/{skuId}/image");
+        OpenAPI bff = new OpenAPIV3Parser()
+                .read(
+                        Path.of("../../contracts/openapi/backoffice-bff.yaml")
+                                .toAbsolutePath()
+                                .normalize()
+                                .toUri()
+                                .toString(),
+                        null,
+                        options);
+        for (String suffix : List.of("gallery", "publication", "skus/{skuId}/image")) {
+            var operation = bff.getPaths()
+                    .get("/api/ecommerce/shops/{shopId}/products/{productId}/" + suffix)
+                    .getPut();
+            assertThat(operation.getExtensions()).containsEntry("x-csrf-protected", true);
+        }
+    }
+
+    @Test
     void shopOperationsResolveToRuntimeUrls() {
         Path contract = Path.of("../../contracts/openapi/ecommerce.yaml")
                 .toAbsolutePath()

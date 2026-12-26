@@ -167,6 +167,15 @@ public class SkuQueryRepository {
                                 row.get("value_code", String.class),
                                 row.get("value_name", String.class),
                                 row.get("active", Boolean.class))));
+        Map<UUID, org.jooq.Record> images = new HashMap<>();
+        dsl.fetch(
+                        "SELECT s.id AS sku_id, s.image_gallery_entry_id, g.media_id, g.url, g.thumbnail_url, g.preview_url "
+                                + "FROM skus s LEFT JOIN product_gallery_entries g ON g.product_id = s.product_id AND "
+                                + "((s.image_gallery_entry_id IS NOT NULL AND g.id = s.image_gallery_entry_id) OR "
+                                + "(s.image_gallery_entry_id IS NULL AND g.position = 0)) WHERE s.id IN ("
+                                + placeholders + ")",
+                        bindings.toArray())
+                .forEach(row -> images.put(row.get("sku_id", UUID.class), row));
         Set<UUID> dimensions = Set.copyOf(configuredOptions);
         return rows.stream()
                 .map(row -> {
@@ -183,6 +192,7 @@ public class SkuQueryRepository {
                     String effectivePrice = row.basePrice() == null
                             ? null
                             : "ACTIVE".equals(saleState) ? amount(row.salePrice()) : amount(row.basePrice());
+                    var image = images.get(row.id());
                     return new SkuView(
                             row.id(),
                             row.shopId(),
@@ -205,7 +215,14 @@ public class SkuQueryRepository {
                             row.createdAt(),
                             row.createdBy(),
                             row.updatedAt(),
-                            row.updatedBy());
+                            row.updatedBy(),
+                            image == null ? null : image.get("image_gallery_entry_id", UUID.class),
+                            image == null || image.get("media_id") == null
+                                    ? null
+                                    : new com.ecommerce.api.shared.model.PublicMediaImage(
+                                            image.get("media_id", UUID.class), image.get("url", String.class),
+                                            image.get("thumbnail_url", String.class),
+                                                    image.get("preview_url", String.class)));
                 })
                 .toList();
     }

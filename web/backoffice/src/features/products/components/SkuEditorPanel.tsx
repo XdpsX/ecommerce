@@ -1,14 +1,16 @@
+import { galleryQuery } from '../api/gallery'
 import { skuApi, skuKeys } from '../api/sku'
 import { formatVnd, isSkuAmount, validSaleTuple } from '../model/skuPrice'
 import { useSession } from '@/features/auth/session'
+import { MediaImageThumbnail } from '@/features/media'
 import { useWorkspaceCapabilities } from '@/features/shops/components/useWorkspaceCapabilities'
 import { ApiError } from '@/shared/api/client'
 import { getSessionGeneration } from '@/shared/api/client'
 import type { SkuView } from '@/shared/api/generated/model'
 import { Button } from '@/shared/components/ui/button'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useBlocker } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 export function SkuEditorPanel({
@@ -26,6 +28,16 @@ export function SkuEditorPanel({
 }) {
   const { subject } = useSession()
   const generation = getSessionGeneration()
+  const mounted = useRef(true)
+  const [checking, setChecking] = useState(false)
+  useEffect(() => {
+    mounted.current = true
+
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  const active = () => mounted.current && generation === getSessionGeneration()
   const capabilities = useWorkspaceCapabilities()
   const client = useQueryClient()
   const { t, i18n } = useTranslation('products')
@@ -37,13 +49,22 @@ export function SkuEditorPanel({
   const [sale, setSale] = useState(sku.salePrice ?? '')
   const [starts, setStarts] = useState(sku.saleStartsAt ?? '')
   const [ends, setEnds] = useState(sku.saleEndsAt ?? '')
+  const [imageEntryId, setImageEntryId] = useState(
+    sku.imageGalleryEntryId ?? '',
+  )
   const [message, setMessage] = useState('')
   const [failedOperation, setFailedOperation] = useState<
-    'details' | 'price' | null
+    'details' | 'price' | 'image' | null
   >(null)
   const [baseline, setBaseline] = useState(sku)
   const [currentVersion, setCurrentVersion] = useState(sku.version)
   const [latest, setLatest] = useState<SkuView | null>(null)
+  const [imageReview, setImageReview] = useState<SkuView | null>(null)
+  const gallery = useQuery({
+    ...galleryQuery(generation, subject, shopId, productId),
+    enabled: canRead && Boolean(subject),
+  })
+  const imageDirty = imageEntryId !== (baseline.imageGalleryEntryId ?? '')
   const [priceReview, setPriceReview] = useState<{
     original: SkuView
     latest: SkuView
@@ -63,6 +84,7 @@ export function SkuEditorPanel({
     baseline.compatible &&
     baseline.selections.every((selection) => selection.active)
   const dirty =
+    imageDirty ||
     barcode !== (baseline.barcode ?? '') ||
     status !== baseline.status ||
     base !== (baseline.basePrice ?? '') ||
@@ -104,6 +126,13 @@ export function SkuEditorPanel({
         saleEndsAt: ends.trim() || null,
       }),
     onSuccess: (saved) => {
+      if (!active()) return
+      if (
+        imageDirty &&
+        saved.imageGalleryEntryId !== baseline.imageGalleryEntryId
+      )
+        setImageReview(saved)
+      if (!imageDirty) setImageEntryId(saved.imageGalleryEntryId ?? '')
       const serverDetailsChanged =
         saved.barcode !== baseline.barcode || saved.status !== baseline.status
       if (detailsDirty && serverDetailsChanged) {
@@ -127,6 +156,7 @@ export function SkuEditorPanel({
       invalidate()
     },
     onError: () => {
+      if (!active()) return
       setFailedOperation('price')
       setMessage(t('sku.priceInvalidOrConflict'))
     },
@@ -139,6 +169,13 @@ export function SkuEditorPanel({
         status,
       }),
     onSuccess: (saved) => {
+      if (!active()) return
+      if (
+        imageDirty &&
+        saved.imageGalleryEntryId !== baseline.imageGalleryEntryId
+      )
+        setImageReview(saved)
+      if (!imageDirty) setImageEntryId(saved.imageGalleryEntryId ?? '')
       const serverPriceChanged =
         saved.basePrice !== baseline.basePrice ||
         saved.salePrice !== baseline.salePrice ||
@@ -164,7 +201,18 @@ export function SkuEditorPanel({
       setMessage(t('sku.saved'))
       invalidate()
     },
-    onError: () => {
+    onError: (error) => {
+      if (!active()) return
+      if (
+        error instanceof ApiError &&
+        error.code === 'PRODUCT_LAST_ACTIVE_SKU'
+      ) {
+        setLatest(null)
+        setFailedOperation(null)
+        setMessage(t('sku.lastActive'))
+
+        return
+      }
       setFailedOperation('details')
       setMessage(t('sku.saveFailed'))
     },
@@ -173,6 +221,59 @@ export function SkuEditorPanel({
     (base === '' || isSkuAmount(base)) &&
     validSaleTuple(base, sale, starts, ends) &&
     !(status === 'ACTIVE' && base === '')
+  const imageMutation = useMutation({
+    mutationFn: (expectedVersion: number) =>
+      skuApi.updateImage(shopId, productId, sku.id, {
+        expectedVersion,
+        galleryEntryId: imageEntryId || null,
+      }),
+    onSuccess: (saved) => {
+      if (!active()) return
+      if (
+        detailsDirty &&
+        (saved.barcode !== baseline.barcode || saved.status !== baseline.status)
+      )
+        setDetailsReview({ original: baseline, latest: saved })
+      if (
+        priceDirty &&
+        (saved.basePrice !== baseline.basePrice ||
+          saved.salePrice !== baseline.salePrice ||
+          saved.saleStartsAt !== baseline.saleStartsAt ||
+          saved.saleEndsAt !== baseline.saleEndsAt)
+      )
+        setPriceReview({ original: baseline, latest: saved })
+      if (!detailsDirty) {
+        setBarcode(saved.barcode ?? '')
+        setStatus(saved.status)
+      }
+      if (!priceDirty) {
+        setBase(saved.basePrice ?? '')
+        setSale(saved.salePrice ?? '')
+        setStarts(saved.saleStartsAt ?? '')
+        setEnds(saved.saleEndsAt ?? '')
+      }
+      setImageEntryId(saved.imageGalleryEntryId ?? '')
+      setImageReview(null)
+      setBaseline(saved)
+      setCurrentVersion(saved.version)
+      setLatest(null)
+      setFailedOperation(null)
+      setMessage(t('image.saved'))
+      onCanonicalChange?.(saved)
+      invalidate()
+    },
+    onError: () => {
+      if (!active()) return
+      setFailedOperation('image')
+      setMessage(t('image.failed'))
+    },
+  })
+  const busy =
+    checking ||
+    detailMutation.isPending ||
+    priceMutation.isPending ||
+    imageMutation.isPending
+  const failed = failedOperation !== null
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
   return (
@@ -216,8 +317,126 @@ export function SkuEditorPanel({
           </dd>
         </div>
       </dl>
+      <div className="flex items-center gap-3">
+        <MediaImageThumbnail
+          key={sku.image?.thumbnailUrl ?? 'empty'}
+          image={sku.image}
+          label={t('image.title')}
+          alt={sku.code}
+          unavailable={t('image.unavailable')}
+          loading={t('image.loading')}
+          empty={t('image.empty')}
+        />
+        <span className="text-sm text-muted-foreground">
+          {sku.imageGalleryEntryId ? t('image.explicit') : t('image.fallback')}
+        </span>
+      </div>
       {canWrite ? (
-        <>
+        <fieldset className="contents" disabled={busy}>
+          <div className="grid gap-3 rounded-md border border-border p-3">
+            <label className="grid gap-1 text-sm">
+              {t('image.title')}
+              <select
+                className="min-h-10 rounded-md border border-border bg-background px-3"
+                value={imageEntryId}
+                disabled={!canRead || gallery.isPending || gallery.isError}
+                onChange={(event) => setImageEntryId(event.target.value)}
+              >
+                <option value="">{t('image.fallback')}</option>
+                {imageEntryId &&
+                  !gallery.data?.entries.some(
+                    (entry) => entry.id === imageEntryId,
+                  ) && (
+                    <option value={imageEntryId}>{t('image.retained')}</option>
+                  )}
+                {canRead &&
+                  gallery.data?.entries.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {t('image.entry', { position: entry.position + 1 })}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            {canRead && (
+              <div className="flex flex-wrap gap-2">
+                {gallery.data?.entries.map((entry) => (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    key={entry.id}
+                    aria-label={t('image.choose', {
+                      position: entry.position + 1,
+                    })}
+                    aria-pressed={imageEntryId === entry.id}
+                    onClick={() => setImageEntryId(entry.id)}
+                  >
+                    <MediaImageThumbnail
+                      image={entry.image}
+                      label={t('image.entry', { position: entry.position + 1 })}
+                      alt={t('image.entry', { position: entry.position + 1 })}
+                      unavailable={t('image.unavailable')}
+                      loading={t('image.loading')}
+                      empty={t('image.empty')}
+                    />
+                  </Button>
+                ))}
+              </div>
+            )}
+            {gallery.isError && canRead && (
+              <p role="alert" className="m-0 text-sm">
+                {t('image.loadFailed')}
+              </p>
+            )}
+            {!canRead && (
+              <p className="m-0 text-sm text-muted-foreground">
+                {t('image.noRead')}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                className="w-fit"
+                disabled={imageReview !== null}
+                onClick={() => imageMutation.mutate(currentVersion)}
+              >
+                {t('image.save')}
+              </Button>
+              {imageEntryId && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setImageEntryId('')}
+                >
+                  {t('image.clear')}
+                </Button>
+              )}
+            </div>
+            {imageReview && (
+              <div
+                role="alert"
+                className="grid justify-items-start gap-2 text-sm"
+              >
+                <p className="m-0">{t('image.review')}</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setImageEntryId(imageReview.imageGalleryEntryId ?? '')
+                    setImageReview(null)
+                  }}
+                >
+                  {t('image.useCurrent')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setImageReview(null)}
+                >
+                  {t('image.keepDraft')}
+                </Button>
+              </div>
+            )}
+          </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1 text-sm">
               {t('sku.barcode')}
@@ -420,36 +639,39 @@ export function SkuEditorPanel({
               </div>
             </div>
           )}
-        </>
+        </fieldset>
       ) : (
         <p className="m-0 text-sm text-muted-foreground">{t('sku.readOnly')}</p>
       )}
       {message && (
-        <p
-          role={
-            detailMutation.isError || priceMutation.isError ? 'alert' : 'status'
-          }
-          className="m-0 text-sm"
-        >
+        <p role={failed ? 'alert' : 'status'} className="m-0 text-sm">
           {message}
         </p>
       )}
-      {(detailMutation.isError || priceMutation.isError) && canRead && (
+      {failed && canRead && (
         <Button
           type="button"
           variant="outline"
           className="w-fit"
+          disabled={busy}
           onClick={() => {
+            setChecking(true)
+            setLatest(null)
             void (async () => {
               try {
-                setLatest(await skuApi.get(shopId, productId, sku.id))
+                const result = await skuApi.get(shopId, productId, sku.id)
+                if (!active()) return
+                setLatest(result)
                 setMessage(t('sku.currentLoaded'))
               } catch (error) {
+                if (!active()) return
                 setMessage(
                   error instanceof ApiError && error.status === 403
                     ? t('sku.recoveryForbidden')
                     : t('sku.reconcileFailed'),
                 )
+              } finally {
+                if (active()) setChecking(false)
               }
             })()
           }}
@@ -494,10 +716,20 @@ export function SkuEditorPanel({
               })}
             </p>
           )}
+          {failedOperation === 'image' && (
+            <p className="m-0">
+              {t('image.comparison', {
+                original: baseline.imageGalleryEntryId ?? t('image.fallback'),
+                draft: imageEntryId || t('image.fallback'),
+                current: latest.imageGalleryEntryId ?? t('image.fallback'),
+              })}
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               variant="outline"
+              disabled={busy}
               onClick={() => {
                 setBaseline(latest)
                 setCurrentVersion(latest.version)
@@ -507,10 +739,15 @@ export function SkuEditorPanel({
                 setSale(latest.salePrice ?? '')
                 setStarts(latest.saleStartsAt ?? '')
                 setEnds(latest.saleEndsAt ?? '')
+                setImageEntryId(latest.imageGalleryEntryId ?? '')
+                setImageReview(null)
+                setPriceReview(null)
+                setDetailsReview(null)
                 setLatest(null)
                 onCanonicalChange?.(latest)
                 detailMutation.reset()
                 priceMutation.reset()
+                imageMutation.reset()
                 setFailedOperation(null)
                 setMessage('')
               }}
@@ -520,14 +757,13 @@ export function SkuEditorPanel({
             <Button
               type="button"
               variant="outline"
-              disabled={
-                !dirty || detailMutation.isPending || priceMutation.isPending
-              }
+              disabled={!dirty || busy}
               onClick={() => {
                 if (window.confirm(t('sku.retryConfirm'))) {
-                  setCurrentVersion(latest.version)
                   if (failedOperation === 'details')
                     detailMutation.mutate(latest.version)
+                  else if (failedOperation === 'image')
+                    imageMutation.mutate(latest.version)
                   else priceMutation.mutate(latest.version)
                 }
               }}

@@ -21,4 +21,6 @@ export interface WorkspaceCapabilities {
   productRead: boolean
   productWrite: boolean
   catalogLookupRead: boolean
+  shopMediaRead?: boolean
+  shopMediaUpload?: boolean
 }

@@ -18,6 +18,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.validation.method.MethodValidationException;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -202,6 +203,11 @@ public class GlobalExceptionHandler {
             current = current.getCause();
         }
         return "unknown";
+    }
+
+    @ExceptionHandler(BadCredentialsException.class)
+    ResponseEntity<Object> unauthorized(BadCredentialsException exception, WebRequest request) {
+        return response(ApiProblems.generic(HttpStatus.UNAUTHORIZED, path(request)), new HttpHeaders());
     }
 
     @ExceptionHandler(AccessDeniedException.class)
