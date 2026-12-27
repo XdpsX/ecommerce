@@ -31,6 +31,24 @@ import io.swagger.v3.parser.core.models.ParseOptions;
 
 class EcommerceOpenApiContractTest {
     @Test
+    void publicDiscoveryExposesOnlyAnonymousReads() {
+        var file = Path.of("../../contracts/openapi/storefront.yaml")
+                .toAbsolutePath()
+                .normalize();
+        var result = new OpenAPIV3Parser().readLocation(file.toString(), null, new ParseOptions());
+        assertThat(result.getMessages()).isEmpty();
+        var api = result.getOpenAPI();
+        assertThat(api.getServers()).extracting("url").containsExactlyInAnyOrder("/api/public", "/api/storefront");
+        assertThat(api.getSecurity()).isNullOrEmpty();
+        assertThat(api.getPaths().keySet())
+                .containsExactlyInAnyOrder("/products", "/shops", "/shops/{shopId}/products/{productId}");
+        api.getPaths().values().forEach(path -> {
+            assertThat(path.readOperations()).containsExactly(path.getGet());
+            assertThat(path.getGet().getSecurity()).isNullOrEmpty();
+        });
+    }
+
+    @Test
     void declaresGalleryPublicationAndSkuImageContractsWithoutMediaPermissionsOnReads() {
         Path contract = Path.of("../../contracts/openapi/ecommerce.yaml")
                 .toAbsolutePath()

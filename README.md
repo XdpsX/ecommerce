@@ -11,9 +11,9 @@ Ecommerce monorepo with Identity/BFF authentication, Media workflows, Platform C
 | `services/notification/` | Notification service | Spring Boot skeleton |
 | `services/media/` | Media service | Private image upload, metadata, signed download links and durable deletion |
 | `services/backoffice-bff/` | Backoffice browser gateway | OIDC/PKCE, Redis sessions, CSRF and server-side token relay |
-| `services/storefront-bff/` | Reserved Storefront BFF | Placeholder |
+| `services/storefront-bff/` | [Storefront BFF](services/storefront-bff/README.md) | Public discovery on port 8182 |
 | `web/backoffice/` | React admin application | Shop, Product metadata, Category, Brand and Variant Option screens; English/Vietnamese UI |
-| `web/storefront/` | Storefront | Placeholder |
+| `web/storefront/` | [Storefront](web/storefront/README.md) | Next.js public discovery |
 | `contracts/` | API and event contracts | Checked-in OpenAPI contracts; event schemas remain reserved |
 | `infra/compose/` | Local infrastructure configuration | PostgreSQL, Redis and optional containerized development dependencies |
 | `.agents/skills/` | Repository-specific agent skills | Skills and references |

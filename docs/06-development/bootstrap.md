@@ -44,7 +44,7 @@ A workflow definition does not prove a successful run. Consult GitHub Actions fo
 ## Current limitations
 
 - Business modules have not been migrated.
-- Storefront and its BFF remain placeholders; Backoffice BFF is implemented.
+- [Storefront](../../web/storefront/README.md) runs on Next.js at port 3100. Start Ecommerce and the separate [Storefront BFF](../../services/storefront-bff/README.md) on port 8182 for product discovery.
 - PostgreSQL and Redis are provisioned with Docker Compose; see [local infrastructure](../../infra/README.md). Application containers have not yet been added.
 - OpenAPI contracts are checked in; event contracts remain reserved.
 

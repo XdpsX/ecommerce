@@ -142,6 +142,12 @@ public class ResourceServerSecurityConfiguration {
                 .authorizeHttpRequests(authorize -> {
                     authorizationRules.orderedStream().forEach(rule -> rule.customize(authorize));
                     authorize
+                            .requestMatchers(
+                                    HttpMethod.GET,
+                                    "/api/public/shops",
+                                    "/api/public/products",
+                                    "/api/public/shops/*/products/*")
+                            .permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/workspaces")
                             .access((authentication, context) ->
                                     new AuthorizationDecision(authentication.get().getAuthorities().stream()

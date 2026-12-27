@@ -95,3 +95,13 @@ Xem [Media README](../../services/media/README.md) và [security/operations](../
 | `MEDIA_CLEANUP_ENABLED` | Bật worker cleanup của luồng Media hiện có. Không phải công tắc xóa mọi READY asset chưa được Category tham chiếu, cũng không thay thế direct-upload reconciliation. |
 
 Direct upload has no frontend environment flag. The Backoffice shows the upload action after explicit file selection; Media backend controls and release gates decide availability. Errors are localized and recoverable, and Category metadata can still be saved without changing the image.
+
+## Storefront
+
+| Biến | Nơi cấu hình và giá trị mặc định |
+| --- | --- |
+| `STOREFRONT_BFF_URL` | Chỉ phía server Next.js, trong môi trường hoặc web/storefront/.env.local. Mặc định `http://127.0.0.1:8182`. |
+| `STOREFRONT_BFF_PORT` | Cổng của Storefront BFF, mặc định `8182`. |
+| `STOREFRONT_ECOMMERCE_URI` | Địa chỉ Ecommerce mà Storefront BFF gọi, mặc định `http://127.0.0.1:8080`. |
+
+Xem [Storefront BFF](../../services/storefront-bff/README.md) để cấu hình khi Windows giữ cổng 8080.

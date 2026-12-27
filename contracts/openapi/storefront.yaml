@@ -1,0 +1,115 @@
+openapi: 3.1.0
+info:
+  title: Ecommerce public discovery
+  version: 1.0.0
+servers:
+  - url: /api/public
+    description: Ecommerce upstream, called by Storefront BFF
+  - url: /api/storefront
+    description: Storefront BFF, called by Next.js
+security: []
+paths:
+  /shops:
+    get:
+      operationId: publicShops
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+      responses:
+        '200':
+          description: Active public Shops in name and UUID order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, hasNext]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Shop'}}
+                  hasNext: {type: boolean}
+        '400': {description: Invalid page}
+  /products:
+    get:
+      operationId: publicProducts
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {name: q, in: query, description: Literal case-insensitive Product or Shop name substring, schema: {type: string, maxLength: 160}}
+        - {name: shopId, in: query, schema: {type: string, format: uuid}}
+        - {name: inStock, in: query, schema: {type: boolean, default: false}}
+      responses:
+        '200':
+          description: Published products in name and UUID order. Shop is null for global discovery.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [shop, products]
+                properties:
+                  shop:
+                    oneOf:
+                      - {$ref: '#/components/schemas/Shop'}
+                      - {type: 'null'}
+                  products:
+                    type: object
+                    required: [items, hasNext]
+                    properties:
+                      items: {type: array, items: {$ref: '#/components/schemas/Card'}}
+                      hasNext: {type: boolean}
+        '400': {description: Invalid query}
+        '404': {description: Shop unavailable}
+  /shops/{shopId}/products/{productId}:
+    get:
+      operationId: publicProduct
+      parameters:
+        - {name: shopId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: productId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Active priced compatible variants. In-stock variants first then ascending effective price and UUID. No reservation.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [shop, name, description, gallery, variants]
+                properties:
+                  shop: {$ref: '#/components/schemas/Shop'}
+                  name: {type: string}
+                  description: {type: [string, 'null']}
+                  gallery: {type: array, maxItems: 10, items: {type: string, format: uri}}
+                  variants:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, label, price, available, imageIndex]
+                      properties:
+                        id: {type: string, format: uuid}
+                        label: {type: [string, 'null']}
+                        price: {type: string, pattern: '^[0-9]+$', description: Current whole VND}
+                        available: {type: boolean}
+                        imageIndex: {type: [integer, 'null'], minimum: 0, maximum: 9}
+        '400': {description: Invalid identifier}
+        '404': {description: Unavailable or mismatched resource}
+components:
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: Zero-based page of 24 items.
+      schema: {type: integer, format: int32, minimum: 0, default: 0}
+  schemas:
+    Shop:
+      type: object
+      required: [id, name, description]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        description: {type: [string, 'null']}
+    Card:
+      type: object
+      required: [id, shopId, shopName, name, cover, price, available]
+      properties:
+        id: {type: string, format: uuid}
+        shopId: {type: string, format: uuid}
+        shopName: {type: string}
+        name: {type: string}
+        cover: {type: [string, 'null'], format: uri}
+        price: {type: [string, 'null'], pattern: '^[0-9]+$', description: Lowest available effective VND price or lowest eligible price when sold out. Null without eligible variants.}
+        available: {type: boolean}

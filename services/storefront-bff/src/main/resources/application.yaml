@@ -1,0 +1,7 @@
+spring:
+  application:
+    name: storefront-bff
+server:
+  port: ${STOREFRONT_BFF_PORT:8182}
+storefront:
+  ecommerce-uri: ${STOREFRONT_ECOMMERCE_URI:http://127.0.0.1:8080}

@@ -54,3 +54,9 @@ Rehearse populated V8 to V9, generate jOOQ, and deploy schema/backend before UI.
 [Inventory](ecommerce-inventory.md) references immutable SKUs and uses its own lock and version. Physical stock does not gate activation or publication.
 
 [Order placement](ecommerce-order.md) checks sale eligibility and freezes labels and prices under Product root locks without changing Product version.
+
+## Public product discovery
+
+The [Storefront read contract](../../contracts/openapi/storefront.yaml) exposes three anonymous GET operations under /api/public. Only ACTIVE PUBLIC Shops and their PUBLISHED Products qualify. Shop mismatch and hidden resources return the same 404. Master-data associations, management identifiers such as owner IDs, stock counts, SKU codes, audit fields and sale schedules stay off the wire. Public display names, descriptions and gallery previews must be suitable for anonymous readers.
+
+A repeatable-read transaction keeps each response consistent. Variant eligibility follows the Order sale catalog. Stock additionally requires an opening balance and positive on-hand less reserved. Listing prices prefer eligible variants in stock and fall back to eligible sold-out variants. Search and pagination use stable name and UUID ordering. Discovery neither locks for placement nor reserves inventory. Recheck all facts before purchase.
