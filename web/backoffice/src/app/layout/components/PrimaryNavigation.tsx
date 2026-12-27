@@ -16,6 +16,7 @@ import {
   Store,
   Tag,
   Tags,
+  Undo2,
 } from 'lucide-react'
 import type { MouseEvent } from 'react'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -348,6 +349,34 @@ export function PrimaryNavigation({
             />
             <span className={collapsed ? 'hidden' : undefined}>
               {t('navigation.orders')}
+            </span>
+          </Link>
+        )}
+      {selectedShopId &&
+        (capabilities.data?.afterSalesRead ||
+          capabilities.data?.afterSalesWrite) && (
+          <Link
+            activeOptions={{ exact: false, includeSearch: false }}
+            activeProps={{ className: activeNavLinkClass }}
+            className={navLinkClass}
+            onClick={trackNavigation}
+            aria-label={t('navigation.afterSales')}
+            title={collapsed ? t('navigation.afterSales') : undefined}
+            to="/shops/$shopId/after-sales"
+            params={{ shopId: selectedShopId }}
+            search={{
+              page: 0,
+              size: 20,
+              sort: 'createdAt',
+              direction: 'desc',
+            }}
+          >
+            <Undo2
+              className="size-[1.125rem] shrink-0 stroke-[1.8]"
+              aria-hidden="true"
+            />
+            <span className={collapsed ? 'hidden' : undefined}>
+              {t('navigation.afterSales')}
             </span>
           </Link>
         )}

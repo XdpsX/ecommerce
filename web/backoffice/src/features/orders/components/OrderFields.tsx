@@ -49,3 +49,17 @@ export function OrderError({
     </div>
   )
 }
+
+export function ReturnDisposition({ order }: { order: OrderSummary }) {
+  const { t } = useTranslation('orders')
+  const disposition = order.afterSales
+  if (!disposition) return null
+  if (disposition.state === 'CLOSED') {
+    const refunded =
+      disposition.kind === 'CUSTOMER_RETURN' && order.total !== '0'
+
+    return <p>{t(refunded ? 'afterSales.refunded' : 'afterSales.noRefund')}</p>
+  }
+
+  return <p>{t('afterSales.' + disposition.state)}</p>
+}

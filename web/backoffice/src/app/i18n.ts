@@ -1,3 +1,5 @@
+import afterSalesEn from '@/features/after-sales/locales/en.json'
+import afterSalesVi from '@/features/after-sales/locales/vi.json'
 import authEn from '@/features/auth/locales/en.json'
 import authVi from '@/features/auth/locales/vi.json'
 import brandsEn from '@/features/brands/locales/en.json'
@@ -31,6 +33,7 @@ const resources = {
     auth: authEn,
     home: homeEn,
     inventory: inventoryEn,
+    afterSales: afterSalesEn,
     orders: ordersEn,
     shops: shopsEn,
     products: productsEn,
@@ -43,6 +46,7 @@ const resources = {
     auth: authVi,
     home: homeVi,
     inventory: inventoryVi,
+    afterSales: afterSalesVi,
     orders: ordersVi,
     shops: shopsVi,
     products: productsVi,
@@ -98,6 +102,7 @@ void i18n.use(initReactI18next).init({
     'auth',
     'home',
     'inventory',
+    'afterSales',
     'orders',
     'categories',
     'brands',

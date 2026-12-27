@@ -12,4 +12,5 @@ export type InventoryActivitySource =
 export const InventoryActivitySource = {
   MANUAL: 'MANUAL',
   ORDER: 'ORDER',
+  RETURN: 'RETURN',
 } as const

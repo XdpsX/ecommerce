@@ -24,7 +24,7 @@ export function WorkspaceSwitcher({
   const [selectionError, setSelectionError] = useState(false)
   const selectionGeneration = useRef(0)
   const currentShopId = location.pathname.match(
-    /^\/shops\/([^/]+)\/(?:profile|(?:products|inventory|orders)(?:\/|$))/,
+    /^\/shops\/([^/]+)\/(?:profile|(?:products|inventory|orders|after-sales)(?:\/|$))/,
   )?.[1]
   const list = useQuery({
     ...ownedShopListOptions(subject, page, 20),

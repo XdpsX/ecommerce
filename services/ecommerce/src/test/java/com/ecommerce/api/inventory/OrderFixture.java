@@ -80,6 +80,7 @@ abstract class OrderFixture {
         token("read", owner, "order:read");
         token("write", owner, "order:write");
         token("foreign", UUID.randomUUID(), "order:create", "order:read", "order:write");
+        token("as", owner, "after-sales:read", "after-sales:write");
         token("stock", owner, "inventory:write");
         sku = stock("ONE", 5);
         jdbc.update("UPDATE shops SET status='ACTIVE',visibility='PUBLIC' WHERE id=?", shop);
@@ -103,6 +104,28 @@ abstract class OrderFixture {
     void cleanup() {
         jdbc.execute("DROP FUNCTION IF EXISTS pause_order_commit() CASCADE");
         jdbc.execute("TRUNCATE shops,categories CASCADE");
+    }
+
+    String cases() {
+        return root.replace("/orders", "/after-sales");
+    }
+
+    String open(UUID id, UUID order, boolean failed) {
+        return """
+{"caseId":"%s","orderId":"%s","expectedOrderVersion":%d,"reason":"return"%s}
+""".formatted(id, order, failed ? 2 : 3, failed ? ",\"noCodCollectedConfirmed\":true" : "");
+    }
+
+    UUID shipped(String... lines) throws Exception {
+        UUID order = UUID.randomUUID();
+        ok(write("", place(order, lines)));
+        ok(write("/" + order + "/confirm", action(0, "")));
+        ok(write("/" + order + "/ship", action(1, ",\"handoverConfirmed\":true")));
+        return order;
+    }
+
+    String delivery() {
+        return action(2, ",\"deliveryAndCollectionConfirmed\":true");
     }
 
     String line(UUID id, int qty) {
@@ -144,5 +167,26 @@ abstract class OrderFixture {
 
     void error(ResultActions response, int statusCode, String code) throws Exception {
         response.andExpect(status().is(statusCode)).andExpect(jsonPath("$.code").value(code));
+    }
+
+    String receive(UUID skuId, int qty, boolean failed) {
+        return action(
+                0,
+                ",\"allUnitsReceived\":true,\"inspectionNote\":\"checked\",\"lines\":[{\"skuId\":\"" + skuId
+                        + "\",\"restockQuantity\":" + qty + "}]" + (failed ? ",\"noCodCollectedConfirmed\":true" : ""));
+    }
+
+    UUID returned(boolean failed) throws Exception {
+        var order = shipped(line(sku, 2));
+        if (!failed) ok(write("/" + order + "/deliver", delivery()));
+        var id = UUID.randomUUID();
+        ok(send(cases(), "as", open(id, order, failed)));
+        return id;
+    }
+
+    String refund(UUID command) {
+        return """
+{"commandId":"%s","expectedVersion":1,"refundCompleted":true,"externalReference":" REF "}
+""".formatted(command);
     }
 }

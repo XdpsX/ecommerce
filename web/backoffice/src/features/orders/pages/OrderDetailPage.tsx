@@ -1,10 +1,15 @@
 import { orderQueries } from '../api/orders'
 import { OrderActionDialog } from '../components/OrderActionDialog'
-import { OrderError, PlacedAt } from '../components/OrderFields'
+import {
+  OrderError,
+  PlacedAt,
+  ReturnDisposition,
+} from '../components/OrderFields'
 import { type Action, actions } from '../model/command'
 import { money } from '../model/money'
 import { useSession } from '@/features/auth/session'
 import { invalidateInventory } from '@/features/inventory/api/inventory'
+import { useWorkspaceCapabilities } from '@/features/shops/components/useWorkspaceCapabilities'
 import { getSessionGeneration } from '@/shared/api/client'
 import type { OrderDetail } from '@/shared/api/generated/model'
 import { Button } from '@/shared/components/ui/button'
@@ -117,6 +122,7 @@ export function OrderDetailPage({
   inventoryRead,
 }: Props) {
   const { t, i18n } = useTranslation('orders')
+  const { data: rights } = useWorkspaceCapabilities()
   const { subject } = useSession()
   const search = useSearch({ from: '/shops/$shopId/orders/$orderId' })
   const generation = getSessionGeneration()
@@ -187,7 +193,44 @@ export function OrderDetailPage({
                 {t('version')} {order.version}
               </p>
             </div>
-            {order.status === 'SHIPPED' && <p>{t('shippedHelp')}</p>}
+            {(rights?.afterSalesRead || rights?.afterSalesWrite) &&
+              (order.afterSales
+                ? rights.afterSalesRead && (
+                    <Link
+                      className="text-primary underline"
+                      to="/shops/$shopId/after-sales/$caseId"
+                      params={{ shopId, caseId: order.afterSales.caseId }}
+                      search={{
+                        page: 0,
+                        size: 20,
+                        sort: 'createdAt',
+                        direction: 'desc',
+                      }}
+                    >
+                      {t('afterSales:title')}
+                    </Link>
+                  )
+                : (order.status === 'DELIVERED' ||
+                    order.status === 'SHIPPED') && (
+                    <Link
+                      className="text-primary underline"
+                      to="/shops/$shopId/after-sales"
+                      params={{ shopId }}
+                      search={{
+                        orderId,
+                        page: 0,
+                        size: 20,
+                        sort: 'createdAt',
+                        direction: 'desc',
+                      }}
+                    >
+                      {t('afterSales:title')}
+                    </Link>
+                  ))}
+            {order.afterSales && <ReturnDisposition order={order} />}
+            {!order.afterSales && order.status === 'SHIPPED' && (
+              <p>{t('shippedHelp')}</p>
+            )}
             {(order.status === 'PLACED' || order.status === 'CONFIRMED') && (
               <p>{t('holds')}</p>
             )}
@@ -197,7 +240,12 @@ export function OrderDetailPage({
       )}
       {write && (!read || order) && (
         <div className="flex flex-wrap gap-2">
-          {(order ? actions[order.status] : knownActions).map((action) => (
+          {(order?.afterSales
+            ? []
+            : order
+              ? actions[order.status]
+              : knownActions
+          ).map((action) => (
             <Button
               key={action}
               variant={action === 'CANCEL' || !read ? 'outline' : 'default'}

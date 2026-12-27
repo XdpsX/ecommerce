@@ -95,3 +95,5 @@ The [Product architecture](../../docs/03-architecture/ecommerce-product.md#galle
 Identity V13 and Ecommerce V10 precede Backoffice. Regenerate jOOQ after migration. See [Inventory](../../docs/03-architecture/ecommerce-inventory.md) for permissions, replay and opening counts.
 
 [COD order processing](../../docs/03-architecture/ecommerce-order.md) requires Identity V14 and Ecommerce V11–V12. Drain P4 writers and verify opening counts before accepting reservations.
+
+[After-sales](../../docs/03-architecture/ecommerce-after-sales.md) — Drain legacy Order writers before enabling V13 case commands. Renew Identity V15 grants.

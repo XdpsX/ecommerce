@@ -25,9 +25,14 @@ import type {
   ActivateShop,
   AdministratorDetail,
   AdministratorPage,
+  AfterSalesContext,
+  AfterSalesDetail,
+  AfterSalesPage,
+  AfterSalesReceipt,
   Brand,
   BrandLookupPage,
   BrandPage,
+  CancelAfterSalesRequest,
   CancelOrderRequest,
   Category,
   CategoryLookupPage,
@@ -57,6 +62,7 @@ import type {
   InventoryAdjustmentView,
   InventoryItem,
   InventoryPage,
+  ListAfterSalesParams,
   ListAssignableBrandsParams,
   ListAssignableCategoriesParams,
   ListAssignableVariantOptionsParams,
@@ -77,6 +83,7 @@ import type {
   LogoutCallbackParams,
   MediaAsset,
   MoveCategoryBody,
+  OpenAfterSalesRequest,
   OrderDetail,
   OrderPage,
   OrderReceipt,
@@ -93,6 +100,8 @@ import type {
   ProductUpdateRequest,
   ProductView,
   RateLimitedResponse,
+  ReceiveAfterSalesRequest,
+  RefundAfterSalesRequest,
   ReorderCategorySiblingsBody,
   ReorderVariantValues,
   ShipOrderRequest,
@@ -7571,6 +7580,1240 @@ export const useCancelOrder = <
   TContext
 > => {
   return useMutation(getCancelOrderMutationOptions(options), queryClient)
+}
+
+/**
+ * Requires ownership and after-sales:write. Retry only with identical command ID and payload.
+ */
+export const openAfterSales = (
+  shopId: string,
+  openAfterSalesRequest: OpenAfterSalesRequest,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<AfterSalesReceipt>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/after-sales`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: openAfterSalesRequest,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getOpenAfterSalesMutationKey = () => ['openAfterSales'] as const
+
+export const getOpenAfterSalesMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof openAfterSales>>,
+    TError,
+    OpenAfterSalesMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof openAfterSales>>,
+  TError,
+  OpenAfterSalesMutationVariables,
+  TContext
+> => {
+  const mutationKey = getOpenAfterSalesMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof openAfterSales>>,
+    OpenAfterSalesMutationVariables
+  > = (props) => {
+    const { shopId, data } = props ?? {}
+
+    return openAfterSales(shopId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type OpenAfterSalesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof openAfterSales>>
+>
+export type OpenAfterSalesMutationBody = OpenAfterSalesRequest
+export type OpenAfterSalesMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type OpenAfterSalesMutationVariables = {
+  shopId: string
+  data: OpenAfterSalesRequest
+}
+
+export const useOpenAfterSales = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof openAfterSales>>,
+      TError,
+      OpenAfterSalesMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof openAfterSales>>,
+  TError,
+  OpenAfterSalesMutationVariables,
+  TContext
+> => {
+  return useMutation(getOpenAfterSalesMutationOptions(options), queryClient)
+}
+
+/**
+ * Requires ownership and after-sales:read.
+ */
+export const listAfterSales = (
+  shopId: string,
+  params?: ListAfterSalesParams,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<AfterSalesPage>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/after-sales`,
+      method: 'GET',
+      params,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getListAfterSalesQueryKey = (
+  shopId: string,
+  params?: ListAfterSalesParams,
+) => {
+  return [
+    `/api/ecommerce/shops/${shopId}/after-sales`,
+    ...(params ? [params] : []),
+  ] as const
+}
+
+export const getListAfterSalesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAfterSales>>,
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListAfterSalesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listAfterSales>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListAfterSalesQueryKey(shopId, params)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listAfterSales>>> = ({
+    signal,
+  }) => listAfterSales(shopId, params, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: shopId !== null && shopId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAfterSales>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAfterSalesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAfterSales>>
+>
+export type ListAfterSalesQueryError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+
+export function useListAfterSales<
+  TData = Awaited<ReturnType<typeof listAfterSales>>,
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+>(
+  shopId: string,
+  params: undefined | ListAfterSalesParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listAfterSales>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAfterSales>>,
+          TError,
+          Awaited<ReturnType<typeof listAfterSales>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListAfterSales<
+  TData = Awaited<ReturnType<typeof listAfterSales>>,
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListAfterSalesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listAfterSales>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAfterSales>>,
+          TError,
+          Awaited<ReturnType<typeof listAfterSales>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListAfterSales<
+  TData = Awaited<ReturnType<typeof listAfterSales>>,
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListAfterSalesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listAfterSales>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useListAfterSales<
+  TData = Awaited<ReturnType<typeof listAfterSales>>,
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListAfterSalesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listAfterSales>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getListAfterSalesQueryOptions(shopId, params, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Requires ownership and after-sales:write. Retry only with identical command ID and payload.
+ */
+export const cancelAfterSales = (
+  shopId: string,
+  caseId: string,
+  cancelAfterSalesRequest: CancelAfterSalesRequest,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<AfterSalesReceipt>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/after-sales/${caseId}/cancel`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: cancelAfterSalesRequest,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getCancelAfterSalesMutationKey = () =>
+  ['cancelAfterSales'] as const
+
+export const getCancelAfterSalesMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof cancelAfterSales>>,
+    TError,
+    CancelAfterSalesMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof cancelAfterSales>>,
+  TError,
+  CancelAfterSalesMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCancelAfterSalesMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof cancelAfterSales>>,
+    CancelAfterSalesMutationVariables
+  > = (props) => {
+    const { shopId, caseId, data } = props ?? {}
+
+    return cancelAfterSales(shopId, caseId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type CancelAfterSalesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof cancelAfterSales>>
+>
+export type CancelAfterSalesMutationBody = CancelAfterSalesRequest
+export type CancelAfterSalesMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type CancelAfterSalesMutationVariables = {
+  shopId: string
+  caseId: string
+  data: CancelAfterSalesRequest
+}
+
+export const useCancelAfterSales = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof cancelAfterSales>>,
+      TError,
+      CancelAfterSalesMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof cancelAfterSales>>,
+  TError,
+  CancelAfterSalesMutationVariables,
+  TContext
+> => {
+  return useMutation(getCancelAfterSalesMutationOptions(options), queryClient)
+}
+
+/**
+ * Requires ownership and after-sales:write. Retry only with identical command ID and payload.
+ */
+export const receiveAfterSales = (
+  shopId: string,
+  caseId: string,
+  receiveAfterSalesRequest: ReceiveAfterSalesRequest,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<AfterSalesReceipt>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/after-sales/${caseId}/receive`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: receiveAfterSalesRequest,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getReceiveAfterSalesMutationKey = () =>
+  ['receiveAfterSales'] as const
+
+export const getReceiveAfterSalesMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof receiveAfterSales>>,
+    TError,
+    ReceiveAfterSalesMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof receiveAfterSales>>,
+  TError,
+  ReceiveAfterSalesMutationVariables,
+  TContext
+> => {
+  const mutationKey = getReceiveAfterSalesMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof receiveAfterSales>>,
+    ReceiveAfterSalesMutationVariables
+  > = (props) => {
+    const { shopId, caseId, data } = props ?? {}
+
+    return receiveAfterSales(shopId, caseId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type ReceiveAfterSalesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof receiveAfterSales>>
+>
+export type ReceiveAfterSalesMutationBody = ReceiveAfterSalesRequest
+export type ReceiveAfterSalesMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type ReceiveAfterSalesMutationVariables = {
+  shopId: string
+  caseId: string
+  data: ReceiveAfterSalesRequest
+}
+
+export const useReceiveAfterSales = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof receiveAfterSales>>,
+      TError,
+      ReceiveAfterSalesMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof receiveAfterSales>>,
+  TError,
+  ReceiveAfterSalesMutationVariables,
+  TContext
+> => {
+  return useMutation(getReceiveAfterSalesMutationOptions(options), queryClient)
+}
+
+/**
+ * Requires ownership and after-sales:write. Retry only with identical command ID and payload. Records completed full manual COD refund only. Never transfers funds.
+ */
+export const recordAfterSalesRefund = (
+  shopId: string,
+  caseId: string,
+  refundAfterSalesRequest: RefundAfterSalesRequest,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<AfterSalesReceipt>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/after-sales/${caseId}/refund`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: refundAfterSalesRequest,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getRecordAfterSalesRefundMutationKey = () =>
+  ['recordAfterSalesRefund'] as const
+
+export const getRecordAfterSalesRefundMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof recordAfterSalesRefund>>,
+    TError,
+    RecordAfterSalesRefundMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof recordAfterSalesRefund>>,
+  TError,
+  RecordAfterSalesRefundMutationVariables,
+  TContext
+> => {
+  const mutationKey = getRecordAfterSalesRefundMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof recordAfterSalesRefund>>,
+    RecordAfterSalesRefundMutationVariables
+  > = (props) => {
+    const { shopId, caseId, data } = props ?? {}
+
+    return recordAfterSalesRefund(shopId, caseId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type RecordAfterSalesRefundMutationResult = NonNullable<
+  Awaited<ReturnType<typeof recordAfterSalesRefund>>
+>
+export type RecordAfterSalesRefundMutationBody = RefundAfterSalesRequest
+export type RecordAfterSalesRefundMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type RecordAfterSalesRefundMutationVariables = {
+  shopId: string
+  caseId: string
+  data: RefundAfterSalesRequest
+}
+
+export const useRecordAfterSalesRefund = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof recordAfterSalesRefund>>,
+      TError,
+      RecordAfterSalesRefundMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof recordAfterSalesRefund>>,
+  TError,
+  RecordAfterSalesRefundMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getRecordAfterSalesRefundMutationOptions(options),
+    queryClient,
+  )
+}
+
+/**
+ * Requires ownership and after-sales:read.
+ */
+export const getAfterSalesCommand = (
+  shopId: string,
+  caseId: string,
+  commandId: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<AfterSalesReceipt>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/after-sales/${caseId}/commands/${commandId}`,
+      method: 'GET',
+      signal,
+    },
+    options,
+  )
+}
+
+export const getGetAfterSalesCommandQueryKey = (
+  shopId: string,
+  caseId: string,
+  commandId: string,
+) => {
+  return [
+    `/api/ecommerce/shops/${shopId}/after-sales/${caseId}/commands/${commandId}`,
+  ] as const
+}
+
+export const getGetAfterSalesCommandQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAfterSalesCommand>>,
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+>(
+  shopId: string,
+  caseId: string,
+  commandId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAfterSalesCommand>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetAfterSalesCommandQueryKey(shopId, caseId, commandId)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAfterSalesCommand>>
+  > = ({ signal }) =>
+    getAfterSalesCommand(shopId, caseId, commandId, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      shopId !== null &&
+      shopId !== undefined &&
+      caseId !== null &&
+      caseId !== undefined &&
+      commandId !== null &&
+      commandId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAfterSalesCommand>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAfterSalesCommandQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAfterSalesCommand>>
+>
+export type GetAfterSalesCommandQueryError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+
+export function useGetAfterSalesCommand<
+  TData = Awaited<ReturnType<typeof getAfterSalesCommand>>,
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+>(
+  shopId: string,
+  caseId: string,
+  commandId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAfterSalesCommand>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAfterSalesCommand>>,
+          TError,
+          Awaited<ReturnType<typeof getAfterSalesCommand>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetAfterSalesCommand<
+  TData = Awaited<ReturnType<typeof getAfterSalesCommand>>,
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+>(
+  shopId: string,
+  caseId: string,
+  commandId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAfterSalesCommand>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAfterSalesCommand>>,
+          TError,
+          Awaited<ReturnType<typeof getAfterSalesCommand>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetAfterSalesCommand<
+  TData = Awaited<ReturnType<typeof getAfterSalesCommand>>,
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+>(
+  shopId: string,
+  caseId: string,
+  commandId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAfterSalesCommand>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetAfterSalesCommand<
+  TData = Awaited<ReturnType<typeof getAfterSalesCommand>>,
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+>(
+  shopId: string,
+  caseId: string,
+  commandId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAfterSalesCommand>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetAfterSalesCommandQueryOptions(
+    shopId,
+    caseId,
+    commandId,
+    options,
+  )
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Requires ownership and after-sales:read.
+ */
+export const getAfterSales = (
+  shopId: string,
+  caseId: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<AfterSalesDetail>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/after-sales/${caseId}`,
+      method: 'GET',
+      signal,
+    },
+    options,
+  )
+}
+
+export const getGetAfterSalesQueryKey = (shopId: string, caseId: string) => {
+  return [`/api/ecommerce/shops/${shopId}/after-sales/${caseId}`] as const
+}
+
+export const getGetAfterSalesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAfterSales>>,
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+>(
+  shopId: string,
+  caseId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getAfterSales>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetAfterSalesQueryKey(shopId, caseId)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getAfterSales>>> = ({
+    signal,
+  }) => getAfterSales(shopId, caseId, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      shopId !== null &&
+      shopId !== undefined &&
+      caseId !== null &&
+      caseId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAfterSales>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAfterSalesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAfterSales>>
+>
+export type GetAfterSalesQueryError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+
+export function useGetAfterSales<
+  TData = Awaited<ReturnType<typeof getAfterSales>>,
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+>(
+  shopId: string,
+  caseId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getAfterSales>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAfterSales>>,
+          TError,
+          Awaited<ReturnType<typeof getAfterSales>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetAfterSales<
+  TData = Awaited<ReturnType<typeof getAfterSales>>,
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+>(
+  shopId: string,
+  caseId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getAfterSales>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAfterSales>>,
+          TError,
+          Awaited<ReturnType<typeof getAfterSales>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetAfterSales<
+  TData = Awaited<ReturnType<typeof getAfterSales>>,
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+>(
+  shopId: string,
+  caseId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getAfterSales>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetAfterSales<
+  TData = Awaited<ReturnType<typeof getAfterSales>>,
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+>(
+  shopId: string,
+  caseId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getAfterSales>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetAfterSalesQueryOptions(shopId, caseId, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Requires ownership and after-sales:read.
+ */
+export const getAfterSalesContext = (
+  shopId: string,
+  orderId: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<AfterSalesContext>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/orders/${orderId}/after-sales-context`,
+      method: 'GET',
+      signal,
+    },
+    options,
+  )
+}
+
+export const getGetAfterSalesContextQueryKey = (
+  shopId: string,
+  orderId: string,
+) => {
+  return [
+    `/api/ecommerce/shops/${shopId}/orders/${orderId}/after-sales-context`,
+  ] as const
+}
+
+export const getGetAfterSalesContextQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAfterSalesContext>>,
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+>(
+  shopId: string,
+  orderId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAfterSalesContext>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetAfterSalesContextQueryKey(shopId, orderId)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAfterSalesContext>>
+  > = ({ signal }) =>
+    getAfterSalesContext(shopId, orderId, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      shopId !== null &&
+      shopId !== undefined &&
+      orderId !== null &&
+      orderId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAfterSalesContext>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAfterSalesContextQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAfterSalesContext>>
+>
+export type GetAfterSalesContextQueryError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+
+export function useGetAfterSalesContext<
+  TData = Awaited<ReturnType<typeof getAfterSalesContext>>,
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+>(
+  shopId: string,
+  orderId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAfterSalesContext>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAfterSalesContext>>,
+          TError,
+          Awaited<ReturnType<typeof getAfterSalesContext>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetAfterSalesContext<
+  TData = Awaited<ReturnType<typeof getAfterSalesContext>>,
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+>(
+  shopId: string,
+  orderId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAfterSalesContext>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAfterSalesContext>>,
+          TError,
+          Awaited<ReturnType<typeof getAfterSalesContext>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetAfterSalesContext<
+  TData = Awaited<ReturnType<typeof getAfterSalesContext>>,
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+>(
+  shopId: string,
+  orderId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAfterSalesContext>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetAfterSalesContext<
+  TData = Awaited<ReturnType<typeof getAfterSalesContext>>,
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+>(
+  shopId: string,
+  orderId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAfterSalesContext>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetAfterSalesContextQueryOptions(
+    shopId,
+    orderId,
+    options,
+  )
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
 }
 
 /**

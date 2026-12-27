@@ -96,7 +96,7 @@ public final class OrderInput {
         }
     }
 
-    private static boolean confirmed(JsonNode node) {
+    static boolean confirmed(JsonNode node) {
         return node.isBoolean() && node.booleanValue();
     }
 
@@ -104,18 +104,18 @@ public final class OrderInput {
         return text == null || text.codePointCount(0, text.length()) <= max;
     }
 
-    private static UUID uuid(JsonNode node) {
+    static UUID uuid(JsonNode node) {
         require(node.isString());
         UUID id = UUID.fromString(node.stringValue());
         require(id.toString().equalsIgnoreCase(node.stringValue()));
         return id;
     }
 
-    private static void fields(JsonNode input, Set<String> allowed) {
+    static void fields(JsonNode input, Set<String> allowed) {
         require(input.isObject() && allowed.containsAll(input.propertyNames()));
     }
 
-    private static String text(JsonNode body, String name, boolean singleLine) {
+    static String text(JsonNode body, String name, boolean singleLine) {
         var node = body.get(name);
         if (node == null || node.isNull()) return null;
         require(node.isString());
@@ -129,7 +129,7 @@ public final class OrderInput {
         return TextNormalization.trimBlankToNull(TextNormalization.trimAndNormalizeNfc(value));
     }
 
-    private static void require(boolean valid) {
+    static void require(boolean valid) {
         if (!valid) throw new IllegalArgumentException("Invalid order input.");
     }
 }

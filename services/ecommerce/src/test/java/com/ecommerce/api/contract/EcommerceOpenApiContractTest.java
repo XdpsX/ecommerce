@@ -225,6 +225,15 @@ class EcommerceOpenApiContractTest {
                     .isEqualTo("getInventoryItem");
             assertThat(api.getPaths().get(root + "/{skuId}/activity").getGet().getOperationId())
                     .isEqualTo("listInventoryActivity");
+            String sales = root.replace("/inventory", "/after-sales");
+            assertThat(api.getPaths().get(sales).getGet().getOperationId()).isEqualTo("listAfterSales");
+            for (String action : java.util.List.of("cancel", "receive", "refund"))
+                assertThat(api.getPaths()
+                                .get(sales + "/{caseId}/" + action)
+                                .getPost()
+                                .getRequestBody()
+                                .getRequired())
+                        .isTrue();
             String orders = root.replace("/inventory", "/orders");
             assertThat(api.getPaths().get(orders).getGet().getOperationId()).isEqualTo("listOrders");
             assertThat(api.getPaths().get(orders).getPost().getOperationId()).isEqualTo("createOrder");

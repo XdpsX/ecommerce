@@ -27,4 +27,6 @@ export interface WorkspaceCapabilities {
   inventoryWrite?: boolean
   orderRead?: boolean
   orderWrite?: boolean
+  afterSalesRead?: boolean
+  afterSalesWrite?: boolean
 }

@@ -3,6 +3,7 @@ package com.ecommerce.api.inventory.repository;
 import static com.ecommerce.api.generated.jooq.tables.InventoryAdjustments.INVENTORY_ADJUSTMENTS;
 import static com.ecommerce.api.generated.jooq.tables.InventoryBalances.INVENTORY_BALANCES;
 import static com.ecommerce.api.generated.jooq.tables.InventoryOrderEvents.INVENTORY_ORDER_EVENTS;
+import static com.ecommerce.api.generated.jooq.tables.InventoryReturnEvents.INVENTORY_RETURN_EVENTS;
 import static com.ecommerce.api.generated.jooq.tables.Products.PRODUCTS;
 import static com.ecommerce.api.generated.jooq.tables.Skus.SKUS;
 import static org.jooq.impl.DSL.coalesce;
@@ -111,6 +112,7 @@ public class InventoryQueryRepository {
     public Page<InventoryActivity> activity(UUID shopId, UUID skuId, InventoryHistoryQuery query) {
         var a = INVENTORY_ADJUSTMENTS;
         var e = INVENTORY_ORDER_EVENTS;
+        var r = INVENTORY_RETURN_EVENTS;
         var page = PageRequest.of(query.page(), query.size());
         var activity = dsl.select(
                         inline("MANUAL"),
@@ -124,7 +126,8 @@ public class InventoryQueryRepository {
                         inline(null, Integer.class),
                         a.VERSION_AFTER,
                         a.CREATED_AT,
-                        a.CREATED_BY)
+                        a.CREATED_BY,
+                        inline(null, UUID.class))
                 .from(a)
                 .where(a.SHOP_ID.eq(shopId), a.SKU_ID.eq(skuId))
                 .unionAll(dsl.select(
@@ -139,9 +142,26 @@ public class InventoryQueryRepository {
                                 e.RESERVED_AFTER,
                                 e.VERSION_AFTER,
                                 e.CREATED_AT,
-                                e.CREATED_BY)
+                                e.CREATED_BY,
+                                inline(null, UUID.class))
                         .from(e)
-                        .where(e.SHOP_ID.eq(shopId), e.SKU_ID.eq(skuId)));
+                        .where(e.SHOP_ID.eq(shopId), e.SKU_ID.eq(skuId)))
+                .unionAll(dsl.select(
+                                inline("RETURN"),
+                                r.COMMAND_ID,
+                                r.ORDER_ID,
+                                inline("RETURN"),
+                                inline(null, String.class),
+                                r.QUANTITY_BEFORE,
+                                r.QUANTITY_AFTER,
+                                r.RESERVED,
+                                r.RESERVED,
+                                r.VERSION_AFTER,
+                                r.CREATED_AT,
+                                r.CREATED_BY,
+                                r.CASE_ID)
+                        .from(r)
+                        .where(r.SHOP_ID.eq(shopId), r.SKU_ID.eq(skuId)));
         long count = dsl.fetchCount(activity);
         var content = activity.orderBy(a.VERSION_AFTER.desc())
                 .limit(page.getPageSize())
@@ -158,7 +178,8 @@ public class InventoryQueryRepository {
                         row.value9(),
                         row.value10(),
                         row.value11().toInstant(),
-                        row.value12()));
+                        row.value12(),
+                        row.value13()));
         return new PageImpl<>(content, page, count);
     }
 

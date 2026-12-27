@@ -63,3 +63,5 @@ The visual foundation is owner-approved; feature-specific compositions outside t
 Shop owners with Inventory access can review physical SKU counts and history, record explained changes and resolve uncertain submissions. [Inventory rules](../../docs/03-architecture/ecommerce-inventory.md) distinguish unverified opening stock from counted zero.
 
 Shop owners can review [COD orders](../../docs/03-architecture/ecommerce-order.md), confirm them, record shipment and delivery with customer collection, or cancel before shipment. Order creation is API-only.
+
+[After-sales](../../docs/03-architecture/ecommerce-after-sales.md) — Owners inspect whole returned orders and record completed manual COD refunds. The application never sends money.

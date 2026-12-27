@@ -1,6 +1,6 @@
 import { getOrder, listOrders } from '@/shared/api/generated/backoffice'
 import type { ListOrdersParams } from '@/shared/api/generated/model'
-import { queryOptions } from '@tanstack/react-query'
+import { type QueryClient, queryOptions } from '@tanstack/react-query'
 
 export function orderQueries(
   generation: number,
@@ -24,4 +24,15 @@ export function orderQueries(
         retry: false,
       }),
   }
+}
+
+export function invalidateOrders(
+  client: QueryClient,
+  generation: number,
+  subject: string | undefined,
+  shopId: string,
+) {
+  return client.invalidateQueries({
+    queryKey: orderQueries(generation, subject, shopId).root,
+  })
 }

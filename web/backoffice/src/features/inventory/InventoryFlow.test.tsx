@@ -393,3 +393,40 @@ it('distinguishes reserved stock from physical changes and blocks reductions bel
   expect(screen.getByText(/cannot fall below/)).toBeVisible()
   expect(screen.getByText('Confirm adjustment')).toBeDisabled()
 })
+
+it.each([true, false])(
+  'gates the return case link on after-sales read (%s)',
+  async (afterSalesRead) => {
+    const caseId = crypto.randomUUID()
+    server.use(
+      http.get('*/api/ecommerce/workspaces', () =>
+        HttpResponse.json({ inventoryRead: true, afterSalesRead }),
+      ),
+      http.get(api + '/' + skuId + '/activity', () =>
+        HttpResponse.json({
+          ...empty,
+          totalPages: 1,
+          totalElements: 1,
+          content: [
+            {
+              source: 'RETURN',
+              caseId,
+              orderId: shop,
+              operation: 'RETURN',
+              quantityBefore: 1,
+              quantityAfter: 3,
+              reservedBefore: 0,
+              reservedAfter: 0,
+              versionAfter: 4,
+              createdAt: '2026-12-27T00:00:00Z',
+              createdBy: shop,
+            },
+          ],
+        }),
+      ),
+    )
+    render(<AppProvider initialPath={path + '/' + skuId} />)
+    await screen.findAllByText(/Customer stock return/)
+    expect(!!screen.queryByRole('link', { name: caseId })).toBe(afterSalesRead)
+  },
+)

@@ -37,6 +37,7 @@ import com.ecommerce.api.order.dto.OrderView.Payment;
 import com.ecommerce.api.order.dto.OrderView.Receipt;
 import com.ecommerce.api.order.dto.OrderView.Status;
 import com.ecommerce.api.order.dto.OrderView.Summary;
+import com.ecommerce.api.order.repository.AfterSalesRepository;
 import com.ecommerce.api.order.repository.OrderRepository;
 import com.ecommerce.api.product.dto.SaleSnapshot;
 import com.ecommerce.api.product.repository.SaleCatalog;
@@ -50,6 +51,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class OrderService {
     private final OrderRepository orders;
+    private final AfterSalesRepository cases;
     private final ShopRepository shops;
     private final SaleCatalog catalog;
     private final InventoryReservations inventory;
@@ -169,6 +171,8 @@ public class OrderService {
             if (existing.isPresent()) return replay(existing.get(), command);
             if (current.version() != command.expectedVersion()) throw new BusinessException(ORDER_VERSION_CONFLICT);
             var status = next(current.status(), command.action());
+            if (status == Status.DELIVERED && cases.blocksDelivery(shopId, id))
+                throw new BusinessException(ORDER_TRANSITION_INVALID);
             var payment = switch (status) {
                 case DELIVERED -> Payment.COLLECTED;
                 case CANCELLED -> Payment.VOIDED;

@@ -20,7 +20,7 @@ Placement locks the owned Shop for share and Product roots in UUID order. One st
 | Deliver shipped order | DELIVERED | COLLECTED | No further change |
 | Cancel placed or confirmed order with reason | CANCELLED | VOIDED | Release all lines |
 
-Delivery attests full delivery and collection of the exact total from the customer. It says nothing about carrier remittance or settlement. Reservations never expire automatically. Review placed and confirmed orders oldest first. Failed shipments remain SHIPPED. Do not attest a false delivery to clear them. Post-shipment cancellation, returns, refunds, restocking and reconciliation belong to P6.
+Delivery attests full delivery and collection of the exact total from the customer. It says nothing about carrier remittance or settlement. Reservations never expire automatically. Review placed and confirmed orders oldest first. Failed shipments remain SHIPPED. Do not attest a false delivery to clear them. A non-cancelled [after-sales case](ecommerce-after-sales.md) blocks new delivery. Post-shipment cancellation and discrepancy reconciliation remain unsupported.
 
 ## Retry and rollout
 

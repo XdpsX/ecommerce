@@ -1,5 +1,6 @@
 package com.ecommerce.api.order.repository;
 
+import static com.ecommerce.api.generated.jooq.tables.AfterSalesCases.AFTER_SALES_CASES;
 import static com.ecommerce.api.generated.jooq.tables.OrderCommands.ORDER_COMMANDS;
 import static com.ecommerce.api.generated.jooq.tables.OrderLines.ORDER_LINES;
 import static com.ecommerce.api.generated.jooq.tables.Orders.ORDERS;
@@ -20,6 +21,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
 import com.ecommerce.api.generated.jooq.tables.records.OrderCommandsRecord;
+import com.ecommerce.api.order.dto.AfterSalesView.Disposition;
 import com.ecommerce.api.order.dto.OrderInput.Item;
 import com.ecommerce.api.order.dto.OrderInput.Placement;
 import com.ecommerce.api.order.dto.OrderListQuery;
@@ -65,7 +67,12 @@ public class OrderRepository {
         Field<?> sort = "total".equals(q.sort()) ? o.TOTAL : o.CREATED_AT;
         var page = PageRequest.of(q.page(), q.size());
         long count = dsl.fetchCount(o, where);
+        var c = AFTER_SALES_CASES;
         var rows = dsl.select(
+                        c.CASE_ID,
+                        c.KIND,
+                        c.STATE,
+                        c.VERSION,
                         o.ID,
                         o.RECIPIENT_NAME,
                         o.TOTAL,
@@ -77,6 +84,8 @@ public class OrderRepository {
                         o.UPDATED_AT,
                         o.UPDATED_BY)
                 .from(o)
+                .leftJoin(c)
+                .on(c.SHOP_ID.eq(o.SHOP_ID), c.ORDER_ID.eq(o.ID), c.STATE.ne("CANCELLED"))
                 .where(where)
                 .orderBy("asc".equals(q.direction()) ? sort.asc() : sort.desc(), o.ID.asc())
                 .limit(page.getPageSize())
@@ -91,6 +100,9 @@ public class OrderRepository {
                         r.get(o.VERSION),
                         r.get(o.CREATED_AT).toInstant(),
                         r.get(o.UPDATED_AT).toInstant(),
+                        r.get(c.CASE_ID) == null
+                                ? null
+                                : new Disposition(r.get(c.CASE_ID), r.get(c.KIND), r.get(c.STATE), r.get(c.VERSION)),
                         r.get(o.UPDATED_BY)));
         return new PageImpl<>(rows, page, count);
     }
@@ -118,6 +130,10 @@ public class OrderRepository {
                 .where(c.SHOP_ID.eq(shopId), c.ORDER_ID.eq(id))
                 .orderBy(c.RESULTING_VERSION)
                 .fetch(OrderRepository::receipt);
+        var a = AFTER_SALES_CASES;
+        var disposition = dsl.selectFrom(a)
+                .where(a.SHOP_ID.eq(shopId), a.ORDER_ID.eq(id), a.STATE.ne("CANCELLED"))
+                .fetchOne(r -> new Disposition(r.getCaseId(), r.getKind(), r.getState(), r.getVersion()));
         return new Detail(
                 id,
                 o.getRecipientName(),
@@ -128,6 +144,7 @@ public class OrderRepository {
                 o.getVersion(),
                 o.getCreatedAt().toInstant(),
                 o.getUpdatedAt().toInstant(),
+                disposition,
                 o.getUpdatedBy(),
                 o.getPhone(),
                 o.getAddress(),

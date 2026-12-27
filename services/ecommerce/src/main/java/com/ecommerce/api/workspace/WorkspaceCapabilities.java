@@ -20,4 +20,6 @@ public record WorkspaceCapabilities(
         boolean inventoryRead,
         boolean inventoryWrite,
         boolean orderRead,
-        boolean orderWrite) {}
+        boolean orderWrite,
+        boolean afterSalesRead,
+        boolean afterSalesWrite) {}

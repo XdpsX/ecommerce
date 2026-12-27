@@ -25,3 +25,5 @@ Deploy Identity V13 and Ecommerce V10 with regenerated jOOQ before Backoffice. R
 [Order placement](ecommerce-order.md) rejects version-0 SKUs. Available units equal on-hand minus reserved. V11 adds a zero reserved balance to existing stock and guards the manual floor. An adjustment below committed reservations conflicts with `INVENTORY_RESERVED_STOCK_CONFLICT`. Reserve increases reserved, release reduces it and consume reduces both quantities. Every effect advances Inventory version once. An open manual draft can therefore become stale even when physical units are unchanged.
 
 The adjustments endpoint still returns only manual receipts. The activity endpoint pages manual changes and Order effects together by descending Inventory version. Manual receipts do not record historical reserved quantities. Activity discloses no recipient data. Opening an Order requires separate Order read rights.
+
+[After-sales](ecommerce-after-sales.md) — Combined activity includes positive return effects. Inspections with zero sellable units leave balances unchanged.

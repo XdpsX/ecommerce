@@ -1,3 +1,4 @@
+import { AfterSalesRoute } from './AfterSalesRoutes'
 import { BrandRoute } from './BrandRoutes'
 import { CategoryListRoute, CategoryStructureRoute } from './CategoryRoutes'
 import { InventoryRoute } from './InventoryRoutes'
@@ -19,6 +20,7 @@ import { createAppHistory } from '@/app/config/router'
 import { RequireAuth } from '@/app/guards/RequireAuth'
 import { RequireGuest } from '@/app/guards/RequireGuest'
 import { AppShell } from '@/app/layout/AppShell'
+import { validateAfterSalesSearch } from '@/features/after-sales/model/search'
 import { LoginPage } from '@/features/auth/pages/LoginPage'
 import { validateBrandSearch } from '@/features/brands/model/brandSearch'
 import { validateCategorySearch } from '@/features/categories/model/categorySearch'
@@ -186,6 +188,30 @@ const inventoryDetailRoute = createRoute({
     </RequireAuth>
   ),
 })
+const afterSalesListRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/shops/$shopId/after-sales',
+  validateSearch: (search: Record<string, unknown>) =>
+    validateAfterSalesSearch(search),
+  component: () => (
+    <RequireAuth>
+      <AfterSalesRoute />
+    </RequireAuth>
+  ),
+})
+
+const afterSalesDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/shops/$shopId/after-sales/$caseId',
+  validateSearch: (search: Record<string, unknown>) =>
+    validateAfterSalesSearch(search),
+  component: () => (
+    <RequireAuth>
+      <AfterSalesRoute />
+    </RequireAuth>
+  ),
+})
+
 const orderListRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/shops/$shopId/orders',
@@ -296,6 +322,8 @@ const routeTree = rootRoute.addChildren([
   shopRoute,
   ownerShopsRoute,
   shopProfileRoute,
+  afterSalesListRoute,
+  afterSalesDetailRoute,
   orderListRoute,
   orderDetailRoute,
   inventoryListRoute,

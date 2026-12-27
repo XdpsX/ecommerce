@@ -418,7 +418,7 @@ public class GlobalExceptionHandler {
     }
 
     private static boolean isInventoryOrOrderPath(String path) {
-        return path.matches("/api/shops/[^/]+/(?:inventory|orders)(?:/.*)?");
+        return path.matches("/api/shops/[^/]+/(?:inventory|orders|after-sales)(?:/.*)?");
     }
 
     private static boolean isCategoryUpdateEnumValidationError(Throwable exception, WebRequest request) {

@@ -46,6 +46,7 @@
     "LOSS": "Loss",
     "RESERVE": "Reserve",
     "RELEASE": "Release",
+    "RETURN": "Customer stock return",
     "CONSUME": "Ship"
   },
   "previous": "Previous",
@@ -85,6 +86,7 @@
   "available": "Available",
   "source": "Source",
   "ORDER": "Order",
+  "RETURN": "Customer stock return",
   "MANUAL": "Manual",
   "unrecorded": "Not recorded"
 }

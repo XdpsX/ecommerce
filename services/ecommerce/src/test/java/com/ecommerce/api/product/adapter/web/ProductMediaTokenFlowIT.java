@@ -211,7 +211,15 @@ class ProductMediaTokenFlowIT extends IdentityEcommerceFixture {
                 {"adjustmentId":"%s","delta":10,"reason":"CORRECTION","expectedVersion":0}
                 """.formatted(UUID.randomUUID());
         String claims = new String(Base64.getUrlDecoder().decode(owner.split("[.]")[1]), StandardCharsets.UTF_8);
-        assertThat(claims).contains("inventory:read", "inventory:write", "order:create", "order:read", "order:write");
+        assertThat(claims)
+                .contains(
+                        "after-sales:read",
+                        "after-sales:write",
+                        "inventory:read",
+                        "inventory:write",
+                        "order:create",
+                        "order:read",
+                        "order:write");
         assertThat(request("POST", url + "/adjustments", body, owner).statusCode())
                 .isEqualTo(200);
         var detail = request("GET", url, null, owner);
@@ -255,6 +263,7 @@ class ProductMediaTokenFlowIT extends IdentityEcommerceFixture {
                     .isEqualTo(404);
         }
         JdbcTemplate identity = new JdbcTemplate(new DriverManagerDataSource(jdbcUrl, dbUsername, dbPassword));
+        verifyAfterSales(identity, shop, orderId, owner, admin);
         identity.update("""
             DELETE FROM role_permissions WHERE role_id=(SELECT id FROM roles WHERE code='SHOP_OWNER')
             AND permission_id IN (SELECT id FROM permissions WHERE code IN ('inventory:write','order:create','order:write') AND audience='ecommerce-api')
@@ -400,5 +409,76 @@ class ProductMediaTokenFlowIT extends IdentityEcommerceFixture {
             }
         }
         throw new IllegalStateException("Media did not become ready within 90 seconds.");
+    }
+
+    private void verifyAfterSales(JdbcTemplate identity, UUID shop, UUID order, String owner, String admin)
+            throws Exception {
+        String base = ecommerceUri + "/api/shops/";
+        String path = base + shop + "/after-sales";
+        String context = base + shop + "/orders/" + order + "/after-sales-context";
+        UUID id = UUID.randomUUID();
+        String body = """
+{"caseId":"%s","orderId":"%s","expectedOrderVersion":2,"noCodCollectedConfirmed":true,"reason":"failed"}
+""".formatted(id, order);
+        assertThat(request("POST", base + shop + "/orders/" + order + "/ship", """
+{"commandId":"%s","expectedVersion":1,"handoverConfirmed":true}
+""".formatted(UUID.randomUUID()), owner)
+                        .statusCode())
+                .isEqualTo(200);
+        assertThat(request("GET", path, null, admin).statusCode()).isEqualTo(403);
+        String wrong = authorizeAndExchange("openid media.api", "cross-service.shop-owner", PASSWORD);
+        assertThat(request("GET", path, null, wrong).statusCode()).isIn(401, 403);
+        assertThat(request("GET", context, null, owner).statusCode()).isEqualTo(200);
+        UUID role = identity.queryForObject("select id from roles where code='SHOP_OWNER'", UUID.class);
+        var original =
+                identity.queryForList("select permission_id from role_permissions where role_id=?", UUID.class, role);
+        try {
+            identity.update(
+                    "delete from role_permissions where role_id=? and permission_id in (select id from permissions where code like 'after-sales:%')",
+                    role);
+            String neither = authorizeAndExchange("openid ecommerce.api", "cross-service.shop-owner", PASSWORD);
+            assertThat(request("GET", path, null, neither).statusCode()).isEqualTo(403);
+            assertThat(request("POST", path, body, neither).statusCode()).isEqualTo(403);
+            String writer = onlyAfterSales(identity, role, "after-sales:write");
+            assertThat(request("GET", context, null, writer).statusCode()).isEqualTo(403);
+            var accepted = request("POST", path, body, writer);
+            assertThat(accepted.statusCode()).isEqualTo(200);
+            assertThat(request("POST", path, body, writer).body()).isEqualTo(accepted.body());
+            assertThat(request("GET", path + "/" + id, null, writer).statusCode())
+                    .isEqualTo(403);
+            String reader = onlyAfterSales(identity, role, "after-sales:read");
+            assertThat(request("POST", path, body, reader).statusCode()).isEqualTo(403);
+            assertThat(request("GET", path + "/" + id + "/commands/" + id, null, reader)
+                            .body())
+                    .isEqualTo(accepted.body());
+            assertThat(request("GET", context, null, reader).body())
+                    .contains("recipientName")
+                    .doesNotContain("phone", "address", "note");
+            for (String resource : List.of("orders", "inventory", "products"))
+                assertThat(request("GET", base + shop + "/" + resource, null, reader)
+                                .statusCode())
+                        .isEqualTo(403);
+            for (UUID other : List.of(shop(shopOwnerId), shop(UUID.randomUUID()))) {
+                assertThat(request("GET", base + other + "/after-sales/" + id, null, reader)
+                                .statusCode())
+                        .isEqualTo(404);
+                assertThat(request("POST", base + other + "/after-sales", body, writer)
+                                .statusCode())
+                        .isEqualTo(404);
+            }
+        } finally {
+            identity.update("delete from role_permissions where role_id=?", role);
+            for (UUID permission : original)
+                identity.update("insert into role_permissions(role_id,permission_id) values (?,?)", role, permission);
+        }
+    }
+
+    private String onlyAfterSales(JdbcTemplate db, UUID role, String code) throws Exception {
+        db.update("delete from role_permissions where role_id=?", role);
+        db.update(
+                "insert into role_permissions(role_id,permission_id) select ?,id from permissions where audience='ecommerce-api' and code=?",
+                role,
+                code);
+        return authorizeAndExchange("openid ecommerce.api", "cross-service.shop-owner", PASSWORD);
     }
 }

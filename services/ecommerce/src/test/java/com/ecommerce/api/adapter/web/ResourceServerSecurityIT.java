@@ -1091,7 +1091,13 @@ class ResourceServerSecurityIT {
 
     @Test
     void orderCapabilitiesDoNotImplyEachOtherOrFollowCreate() throws Exception {
-        for (String permission : List.of("order:read", "order:write", "order:create", "inventory:read")) {
+        for (String permission : List.of(
+                "after-sales:read",
+                "after-sales:write",
+                "order:read",
+                "order:write",
+                "order:create",
+                "inventory:read")) {
             String auth = "Bearer "
                     + token(
                             ISSUER,
@@ -1103,6 +1109,10 @@ class ResourceServerSecurityIT {
                     .andExpect(status().isOk())
                     .andReturn();
             assertThat(jsonValue(result, "$.orderRead")).isEqualTo(Boolean.toString(permission.equals("order:read")));
+            assertThat(jsonValue(result, "$.afterSalesRead"))
+                    .isEqualTo(Boolean.toString(permission.equals("after-sales:read")));
+            assertThat(jsonValue(result, "$.afterSalesWrite"))
+                    .isEqualTo(Boolean.toString(permission.equals("after-sales:write")));
             assertThat(jsonValue(result, "$.orderWrite")).isEqualTo(Boolean.toString(permission.equals("order:write")));
         }
     }

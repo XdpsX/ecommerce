@@ -168,7 +168,7 @@ class IdentityMigrationIT {
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM roles", Integer.class))
                 .isEqualTo(2);
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM permissions", Integer.class))
-                .isEqualTo(30);
+                .isEqualTo(32);
         assertThat(jdbcTemplate.queryForList(
                         "SELECT r.code || ':' || p.code FROM role_permissions rp "
                                 + "JOIN roles r ON r.id = rp.role_id JOIN permissions p ON p.id = rp.permission_id "
@@ -206,9 +206,11 @@ class IdentityMigrationIT {
                         "SELECT r.code || ':' || p.code FROM role_permissions rp "
                                 + "JOIN roles r ON r.id = rp.role_id JOIN permissions p ON p.id = rp.permission_id "
                                 + "WHERE p.audience = 'ecommerce-api' "
-                                + "AND p.code IN ('inventory:read', 'inventory:write', 'order:create', 'order:read', 'order:write', 'product:read', 'product:write', 'catalog-lookup:read') ORDER BY 1",
+                                + "AND p.code IN ('after-sales:read', 'after-sales:write', 'inventory:read', 'inventory:write', 'order:create', 'order:read', 'order:write', 'product:read', 'product:write', 'catalog-lookup:read') ORDER BY 1",
                         String.class))
                 .containsExactly(
+                        "SHOP_OWNER:after-sales:read",
+                        "SHOP_OWNER:after-sales:write",
                         "SHOP_OWNER:catalog-lookup:read",
                         "SHOP_OWNER:inventory:read",
                         "SHOP_OWNER:inventory:write",

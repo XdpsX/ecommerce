@@ -10,6 +10,8 @@ import type { InventoryActivitySource } from './inventoryActivitySource'
 
 export interface InventoryActivity {
   source: InventoryActivitySource
+  /** @nullable */
+  caseId?: string | null
   commandId: string
   /** @nullable */
   orderId?: string | null

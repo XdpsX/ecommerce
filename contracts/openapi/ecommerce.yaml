@@ -809,6 +809,161 @@ paths:
         '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
         '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
         '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/after-sales:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: openAfterSales
+      description: Requires ownership and after-sales:write. Retry only with identical command ID and payload.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/OpenAfterSalesRequest' } } }
+      responses:
+        '200': { description: Scoped after-sales response. No-store., content: { application/json: { schema: { $ref: '#/components/schemas/AfterSalesReceipt' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+    get:
+      operationId: listAfterSales
+      description: Requires ownership and after-sales:read.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      parameters:
+        - { name: caseId, in: query, schema: { type: string, format: uuid } }
+        - { name: orderId, in: query, schema: { type: string, format: uuid } }
+        - { name: kind, in: query, schema: { $ref: '#/components/schemas/AfterSalesKind' } }
+        - { name: state, in: query, schema: { $ref: '#/components/schemas/AfterSalesState' } }
+        - { name: createdFrom, in: query, schema: { type: string, format: date-time } }
+        - { name: createdBefore, in: query, schema: { type: string, format: date-time } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: sort, in: query, schema: { type: string, enum: [createdAt, updatedAt], default: createdAt } }
+        - { name: direction, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
+      responses:
+        '200': { description: Scoped after-sales response. No-store., content: { application/json: { schema: { $ref: '#/components/schemas/AfterSalesPage' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/after-sales/{caseId}/cancel:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: caseId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelAfterSales
+      description: Requires ownership and after-sales:write. Retry only with identical command ID and payload.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CancelAfterSalesRequest' } } }
+      responses:
+        '200': { description: Scoped after-sales response. No-store., content: { application/json: { schema: { $ref: '#/components/schemas/AfterSalesReceipt' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/after-sales/{caseId}/receive:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: caseId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: receiveAfterSales
+      description: Requires ownership and after-sales:write. Retry only with identical command ID and payload.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReceiveAfterSalesRequest' } } }
+      responses:
+        '200': { description: Scoped after-sales response. No-store., content: { application/json: { schema: { $ref: '#/components/schemas/AfterSalesReceipt' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/after-sales/{caseId}/refund:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: caseId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: recordAfterSalesRefund
+      description: Requires ownership and after-sales:write. Retry only with identical command ID and payload. Records completed full manual COD refund only. Never transfers funds.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RefundAfterSalesRequest' } } }
+      responses:
+        '200': { description: Scoped after-sales response. No-store., content: { application/json: { schema: { $ref: '#/components/schemas/AfterSalesReceipt' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/after-sales/{caseId}/commands/{commandId}:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: caseId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: commandId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getAfterSalesCommand
+      description: Requires ownership and after-sales:read.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      responses:
+        '200': { description: Scoped after-sales response. No-store., content: { application/json: { schema: { $ref: '#/components/schemas/AfterSalesReceipt' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/after-sales/{caseId}:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: caseId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getAfterSales
+      description: Requires ownership and after-sales:read.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      responses:
+        '200': { description: Scoped after-sales response. No-store., content: { application/json: { schema: { $ref: '#/components/schemas/AfterSalesDetail' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/orders/{orderId}/after-sales-context:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getAfterSalesContext
+      description: Requires ownership and after-sales:read.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      responses:
+        '200': { description: Scoped after-sales response. No-store., content: { application/json: { schema: { $ref: '#/components/schemas/AfterSalesContext' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
   /shops/{shopId}/inventory:
     parameters:
       - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1379,6 +1534,144 @@ components:
           properties:
             publicationBlockers: { type: array, items: { type: string, enum: [NO_ACTIVE_PRICED_SKU] } }
             description: { type: [string, 'null'], maxLength: 4000 }
+    AfterSalesKind: { type: string, enum: [FAILED_DELIVERY, CUSTOMER_RETURN] }
+    AfterSalesState: { type: string, enum: [OPEN, CANCELLED, RECEIVED, CLOSED] }
+    AfterSalesDisposition:
+      type: object
+      required: [caseId, kind, state, version]
+      properties:
+        caseId: { type: string, format: uuid }
+        kind: { $ref: '#/components/schemas/AfterSalesKind' }
+        state: { $ref: '#/components/schemas/AfterSalesState' }
+        version: { type: integer, minimum: 0, format: int64 }
+    OpenAfterSalesRequest:
+      type: object
+      additionalProperties: false
+      required: [caseId, orderId, expectedOrderVersion, reason]
+      properties:
+        caseId: { type: string, format: uuid }
+        orderId: { type: string, format: uuid }
+        expectedOrderVersion: { type: integer, minimum: 0, format: int64 }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+        noCodCollectedConfirmed: { type: boolean, enum: [true] }
+    CancelAfterSalesRequest:
+      type: object
+      additionalProperties: false
+      required: [commandId, expectedVersion, reason]
+      properties:
+        commandId: { type: string, format: uuid }
+        expectedVersion: { type: integer, minimum: 0, format: int64 }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    AfterSalesInspection:
+      type: object
+      required: [skuId, restockQuantity, receivedQuantity]
+      properties:
+        skuId: { type: string, format: uuid }
+        restockQuantity: { type: integer, minimum: 0, maximum: 999 }
+        receivedQuantity: { type: integer, minimum: 1, maximum: 999 }
+    ReturnLineRequest:
+      type: object
+      additionalProperties: false
+      required: [skuId, restockQuantity]
+      properties:
+        skuId: { type: string, format: uuid }
+        restockQuantity: { type: integer, minimum: 0, maximum: 999 }
+    ReceiveAfterSalesRequest:
+      type: object
+      additionalProperties: false
+      required: [commandId, expectedVersion, allUnitsReceived, inspectionNote, lines]
+      properties:
+        commandId: { type: string, format: uuid }
+        expectedVersion: { type: integer, minimum: 0, format: int64 }
+        allUnitsReceived: { type: boolean, enum: [true] }
+        inspectionNote: { type: string, minLength: 1, maxLength: 500 }
+        lines: { type: array, items: {$ref: '#/components/schemas/ReturnLineRequest'}, minItems: 1, maxItems: 50 }
+        noCodCollectedConfirmed: { type: boolean, enum: [true] }
+    RefundAfterSalesRequest:
+      type: object
+      additionalProperties: false
+      required: [commandId, expectedVersion, refundCompleted, externalReference]
+      properties:
+        commandId: { type: string, format: uuid }
+        expectedVersion: { type: integer, minimum: 0, format: int64 }
+        refundCompleted: { type: boolean, enum: [true] }
+        externalReference: { type: string, minLength: 1, maxLength: 100 }
+        note: { type: string, maxLength: 500 }
+    AfterSalesReceipt:
+      type: object
+      required: [shopId, caseId, orderId, commandId, expectedVersion, action, resultingVersion, kind, state, actorId, createdAt, refundRequired]
+      properties:
+        shopId: { type: string, format: uuid }
+        caseId: { type: string, format: uuid }
+        orderId: { type: string, format: uuid }
+        commandId: { type: string, format: uuid }
+        expectedVersion: { type: integer, minimum: 0, format: int64 }
+        action: { type: string, enum: [OPEN, CANCEL, RECEIVE, RECORD_REFUND] }
+        resultingVersion: { type: integer, minimum: 0, format: int64 }
+        kind: { $ref: '#/components/schemas/AfterSalesKind' }
+        state: { $ref: '#/components/schemas/AfterSalesState' }
+        actorId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        reason: { type: [string, 'null'] }
+        noCodCollectedConfirmed: { type: [boolean, 'null'] }
+        inspectionNote: { type: [string, 'null'] }
+        lines: { type: [array, 'null'], items: {$ref: '#/components/schemas/AfterSalesInspection'} }
+        refundRequired: { type: boolean }
+        closureReason: { type: [string, 'null'] }
+        refundAmount: { type: [string, 'null'] }
+        currency: { type: [string, 'null'] }
+        externalReference: { type: [string, 'null'] }
+        note: { type: [string, 'null'] }
+    AfterSalesSummary:
+      type: object
+      required: [caseId, orderId, kind, state, version, createdAt, updatedAt, total, currency, recipientName]
+      properties:
+        caseId: { type: string, format: uuid }
+        orderId: { type: string, format: uuid }
+        kind: { $ref: '#/components/schemas/AfterSalesKind' }
+        state: { $ref: '#/components/schemas/AfterSalesState' }
+        version: { type: integer, minimum: 0, format: int64 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        total: { type: string }
+        currency: { type: string }
+        recipientName: { type: string }
+    AfterSalesPage:
+      type: object
+      required: [content, number, size, totalPages, totalElements]
+      properties:
+        content: { type: array, items: {$ref: '#/components/schemas/AfterSalesSummary'} }
+        number: { type: integer, minimum: 0 }
+        size: { type: integer, minimum: 0 }
+        totalPages: { type: integer, minimum: 0 }
+        totalElements: { type: integer, minimum: 0, format: int64 }
+    AfterSalesContext:
+      type: object
+      required: [orderId, version, recipientName, total, currency, status, paymentStatus, lines, eligible]
+      properties:
+        orderId: { type: string, format: uuid }
+        version: { type: integer, minimum: 0, format: int64 }
+        recipientName: { type: string }
+        total: { type: string }
+        currency: { type: string }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        paymentStatus: { $ref: '#/components/schemas/PaymentStatus' }
+        lines: { type: array, items: {$ref: '#/components/schemas/OrderLine'} }
+        afterSales: { oneOf: [{ $ref: '#/components/schemas/AfterSalesDisposition' }, { type: 'null' }] }
+        eligible: { type: boolean }
+        evidenceId: { type: [string, 'null'], format: uuid }
+        evidenceActor: { type: [string, 'null'], format: uuid }
+        evidenceAt: { type: [string, 'null'], format: date-time }
+    AfterSalesDetail:
+      type: object
+      required: [caseId, kind, state, version, order, timeline]
+      properties:
+        caseId: { type: string, format: uuid }
+        kind: { $ref: '#/components/schemas/AfterSalesKind' }
+        state: { $ref: '#/components/schemas/AfterSalesState' }
+        version: { type: integer, minimum: 0, format: int64 }
+        order: { $ref: '#/components/schemas/AfterSalesContext' }
+        timeline: { type: array, items: {$ref: '#/components/schemas/AfterSalesReceipt'} }
     OrderStatus: { type: string, enum: [PLACED, CONFIRMED, SHIPPED, DELIVERED, CANCELLED] }
     PaymentStatus: { type: string, enum: [UNCOLLECTED, COLLECTED, VOIDED] }
     OrderAction: { type: string, enum: [PLACE, CONFIRM, SHIP, DELIVER, CANCEL] }
@@ -1456,6 +1749,7 @@ components:
       type: object
       required: [orderId, recipientName, total, currency, status, paymentStatus, version, createdAt, updatedAt, updatedBy]
       properties:
+        afterSales: { oneOf: [{ $ref: '#/components/schemas/AfterSalesDisposition' }, { type: 'null' }] }
         orderId: { type: string, format: uuid }
         recipientName: { type: string }
         total: { type: string, pattern: '^(0|[1-9][0-9]{0,19})$' }
@@ -1501,6 +1795,7 @@ components:
       type: object
       required: [orderId, recipientName, total, currency, status, paymentStatus, version, createdAt, updatedAt, updatedBy, phone, address, source, pricedAt, createdBy, lines, timeline]
       properties:
+        afterSales: { oneOf: [{ $ref: '#/components/schemas/AfterSalesDisposition' }, { type: 'null' }] }
         orderId: { type: string, format: uuid }
         recipientName: { type: string }
         total: { type: string, pattern: '^(0|[1-9][0-9]{0,19})$' }
@@ -1523,10 +1818,11 @@ components:
       type: object
       required: [source, commandId, operation, quantityBefore, quantityAfter, versionAfter, createdAt, createdBy]
       properties:
-        source: { type: string, enum: [MANUAL, ORDER] }
+        source: { type: string, enum: [MANUAL, ORDER, RETURN] }
+        caseId: { type: [string, 'null'], format: uuid }
         commandId: { type: string, format: uuid }
         orderId: { type: [string, 'null'], format: uuid }
-        operation: { type: string, enum: [RESTOCK, DAMAGE, LOSS, CORRECTION, RESERVE, RELEASE, CONSUME] }
+        operation: { type: string, enum: [RESTOCK, DAMAGE, LOSS, CORRECTION, RESERVE, RELEASE, CONSUME, RETURN] }
         note: { type: [string, 'null'], maxLength: 500 }
         quantityBefore: { type: integer, minimum: 0 }
         quantityAfter: { type: integer, minimum: 0 }
@@ -1884,6 +2180,8 @@ components:
         inventoryWrite: { type: boolean }
         orderRead: { type: boolean }
         orderWrite: { type: boolean }
+        afterSalesRead: { type: boolean }
+        afterSalesWrite: { type: boolean }
     CreateShop:
       type: object
       required: [ownerId, name, slug]

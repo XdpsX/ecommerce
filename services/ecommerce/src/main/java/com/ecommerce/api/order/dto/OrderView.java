@@ -41,6 +41,7 @@ public final class OrderView {
             long version,
             Instant createdAt,
             Instant updatedAt,
+            AfterSalesView.Disposition afterSales,
             UUID updatedBy) {}
 
     public record Detail(
@@ -53,6 +54,7 @@ public final class OrderView {
             long version,
             Instant createdAt,
             Instant updatedAt,
+            AfterSalesView.Disposition afterSales,
             UUID updatedBy,
             String phone,
             String address,

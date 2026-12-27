@@ -70,3 +70,5 @@ Product detail composes ordered gallery, saved-gallery SKU image selection and e
 [Shop Inventory](../../docs/03-architecture/ecommerce-inventory.md) is available at `/shops/{shopId}/inventory`. Renew the session for new permissions. A receipt describes an adjustment at commit time.
 
 [Orders](../../docs/03-architecture/ecommerce-order.md) at `/shops/{shopId}/orders` uses independent read and write grants. A write-only owner needs a known ID and version. Renew the session after permission changes.
+
+[After-sales](../../docs/03-architecture/ecommerce-after-sales.md) — Use `/shops/{shopId}/after-sales` for returns. Keep unresolved command IDs for exact recovery.

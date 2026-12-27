@@ -395,3 +395,40 @@ it.each(['shop', 'session'])(
     expect(screen.getByText('Next workspace')).toBeVisible()
   },
 )
+
+it('suppresses delivery during a return without exposing private case links', async () => {
+  order = {
+    ...initial,
+    status: 'SHIPPED',
+    version: 2,
+    afterSales: {
+      caseId: crypto.randomUUID(),
+      kind: 'FAILED_DELIVERY',
+      state: 'OPEN',
+      version: 0,
+    },
+  }
+  open()
+  expect(await screen.findByText('Return open')).toBeVisible()
+  expect(
+    screen.queryByRole('button', { name: 'Record delivery and COD' }),
+  ).toBeNull()
+  expect(screen.queryByRole('link', { name: 'After-sales' })).toBeNull()
+})
+it('separates the recorded full refund from historical customer collection', async () => {
+  order = {
+    ...initial,
+    status: 'DELIVERED',
+    paymentStatus: 'COLLECTED',
+    version: 3,
+    afterSales: {
+      caseId: crypto.randomUUID(),
+      kind: 'CUSTOMER_RETURN',
+      state: 'CLOSED',
+      version: 2,
+    },
+  }
+  open()
+  expect(await screen.findByText('Full refund recorded')).toBeVisible()
+  expect(screen.getByText('Owner confirmed customer payment')).toBeVisible()
+})

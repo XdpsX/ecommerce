@@ -42,7 +42,7 @@
   "UNCOLLECTED": "Uncollected",
   "COLLECTED": "Owner confirmed customer payment",
   "VOIDED": "Voided",
-  "shippedHelp": "Handed to transport; delivery not yet confirmed. Stock has been deducted and COD remains uncollected. Failed deliveries and returns cannot be processed here.",
+  "shippedHelp": "Handed to transport. Stock deducted and COD uncollected. Failed deliveries require an after-sales case.",
   "settlement": "COD records the owner's confirmation of payment from the customer. Carrier remittance and shop settlement are not tracked.",
   "lines": "Items at placement",
   "priced": "Prices recorded at",
@@ -86,5 +86,11 @@
   "WRITE_CONTENTION": "Order busy. Review your draft and try again.",
   "ORDER_VERSION_CONFLICT": "Order changed. Review the current version before trying again.",
   "ORDER_TRANSITION_INVALID": "This action is unavailable at the current stage.",
-  "ORDER_COMMAND_CONFLICT": "This command ID belongs to another request."
+  "ORDER_COMMAND_CONFLICT": "This command ID belongs to another request.",
+  "afterSales": {
+    "OPEN": "Return open",
+    "RECEIVED": "Received · refund due",
+    "refunded": "Full refund recorded",
+    "noRefund": "Return closed without refund"
+  }
 }

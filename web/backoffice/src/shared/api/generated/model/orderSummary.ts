@@ -5,11 +5,13 @@
  * Cookie-authenticated browser API. OAuth tokens remain in the BFF. Unsafe API requests use the same-origin client, which obtains a session-bound CSRF token before sending. The Media upload destinations are the only cross-origin browser requests and receive only the signed form fields and image bytes.
  * OpenAPI spec version: 1.0.0
  */
+import type { AfterSalesDisposition } from './afterSalesDisposition'
 import type { OrderStatus } from './orderStatus'
 import type { OrderSummaryCurrency } from './orderSummaryCurrency'
 import type { PaymentStatus } from './paymentStatus'
 
 export interface OrderSummary {
+  afterSales?: AfterSalesDisposition | null
   orderId: string
   recipientName: string
   /** @pattern ^(0|[1-9][0-9]{0,19})$ */

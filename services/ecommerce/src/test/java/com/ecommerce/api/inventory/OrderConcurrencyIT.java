@@ -125,6 +125,16 @@ class OrderConcurrencyIT extends OrderFixture {
         return id;
     }
 
+    @Test
+    void afterSalesCountAndPageUseTheSameSnapshot() throws Exception {
+        var order = shipped(line(sku, 1));
+        token("read", owner, "after-sales:read");
+        interleave("count(", () -> read(cases()), () -> ok(send(cases(), "as", open(UUID.randomUUID(), order, true))))
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.content").isEmpty());
+        read(cases()).andExpect(jsonPath("$.totalElements").value(1));
+    }
+
     // Commit another connection's write immediately after PostgreSQL executes the first matching read.
     private ResultActions interleave(String match, Callable<ResultActions> request, Callable<?> mutation)
             throws Exception {

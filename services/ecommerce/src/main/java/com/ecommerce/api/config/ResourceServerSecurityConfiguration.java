@@ -227,6 +227,20 @@ public class ResourceServerSecurityConfiguration {
                         "/api/shops/*/orders/*",
                         "/api/shops/*/orders/*/commands/*")
                 .access(ecommercePermission("order:read"))
+                .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/shops/*/after-sales",
+                        "/api/shops/*/after-sales/*/cancel",
+                        "/api/shops/*/after-sales/*/receive",
+                        "/api/shops/*/after-sales/*/refund")
+                .access(ecommercePermission("after-sales:write"))
+                .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/shops/*/after-sales",
+                        "/api/shops/*/after-sales/*",
+                        "/api/shops/*/orders/*/after-sales-context",
+                        "/api/shops/*/after-sales/*/commands/*")
+                .access(ecommercePermission("after-sales:read"))
                 .requestMatchers(HttpMethod.POST, "/api/shops/*/orders")
                 .access(ecommercePermission("order:create"))
                 .requestMatchers(

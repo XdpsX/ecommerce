@@ -42,7 +42,7 @@
   "UNCOLLECTED": "Chưa thu",
   "COLLECTED": "Chủ cửa hàng xác nhận đã thu tiền khách",
   "VOIDED": "Đã hủy thu",
-  "shippedHelp": "Đã bàn giao vận chuyển, chưa xác nhận giao hàng. Kho đã trừ hàng, chưa thu tiền COD. Chưa hỗ trợ xử lý giao thất bại hoặc trả hàng.",
+  "shippedHelp": "Đã bàn giao vận chuyển. Đã trừ kho và chưa thu COD. Mở hồ sơ hậu mãi nếu giao không thành công.",
   "settlement": "COD ghi nhận xác nhận của chủ cửa hàng về việc thu tiền khách. Hệ thống không theo dõi chuyển tiền từ đơn vị vận chuyển hay đối soát với cửa hàng.",
   "lines": "Sản phẩm khi đặt hàng",
   "priced": "Thời điểm ghi nhận giá",
@@ -86,5 +86,11 @@
   "WRITE_CONTENTION": "Đơn hàng đang được xử lý. Xem lại bản nháp rồi thử lại.",
   "ORDER_VERSION_CONFLICT": "Đơn hàng đã thay đổi. Xem lại phiên bản hiện tại trước khi thử lại.",
   "ORDER_TRANSITION_INVALID": "Không thể thực hiện thao tác này ở trạng thái hiện tại.",
-  "ORDER_COMMAND_CONFLICT": "ID thao tác này thuộc yêu cầu khác."
+  "ORDER_COMMAND_CONFLICT": "ID thao tác này thuộc yêu cầu khác.",
+  "afterSales": {
+    "OPEN": "Đang chờ hàng trả",
+    "RECEIVED": "Đã nhận hàng · cần hoàn tiền",
+    "refunded": "Đã ghi nhận hoàn đủ tiền",
+    "noRefund": "Đã đóng hồ sơ, không cần hoàn tiền"
+  }
 }

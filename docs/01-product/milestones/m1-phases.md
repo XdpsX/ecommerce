@@ -135,7 +135,7 @@ Before accepting reservations, require reviewed opening counts and verify the ve
 
 **Exit criteria:** an authorized Shop Owner can process representative supported cancellation/refund cases within an owned Shop end-to-end, including retry/failure paths, without invalid financial or order state transitions.
 
-**Open decisions:** whether refunds are manual in M1, refund provider integration, restocking rules, and post-shipment return scope.
+The [after-sales implementation](../../03-architecture/ecommerce-after-sales.md) covers whole-order returns, inspected sellable stock and recording completed manual COD refunds. Owner acceptance remains open.
 
 ### P7 — Backoffice Completion & End-to-End Validation
 

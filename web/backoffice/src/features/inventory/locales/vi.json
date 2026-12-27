@@ -46,6 +46,7 @@
     "LOSS": "Thất thoát",
     "RESERVE": "Giữ hàng",
     "RELEASE": "Bỏ giữ hàng",
+    "RETURN": "Nhập lại hàng trả",
     "CONSUME": "Xuất hàng"
   },
   "previous": "Trước",
@@ -85,6 +86,7 @@
   "available": "Khả dụng",
   "source": "Nguồn",
   "ORDER": "Đơn hàng",
+  "RETURN": "Nhập lại hàng trả",
   "MANUAL": "Thủ công",
   "unrecorded": "Không ghi nhận"
 }

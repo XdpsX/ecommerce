@@ -1,5 +1,10 @@
 import { orderQueries } from '../api/orders'
-import { OrderError, PlacedAt } from '../components/OrderFields'
+import { CopyId } from '../components/CopyId'
+import {
+  OrderError,
+  PlacedAt,
+  ReturnDisposition,
+} from '../components/OrderFields'
 import { money } from '../model/money'
 import { validateOrderSearch } from '../model/search'
 import { useSession } from '@/features/auth/session'
@@ -24,7 +29,6 @@ import {
 import { uuidPattern } from '@/shared/lib/uuid'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { Copy } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -159,32 +163,6 @@ function OrderFilters({
   )
 }
 
-function CopyId({ id }: { id: string }) {
-  const { t } = useTranslation('orders')
-  const [message, setMessage] = useState('')
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(id)
-      setMessage('copied')
-    } catch {
-      setMessage('copyFailed')
-    }
-  }
-
-  return (
-    <>
-      <Button
-        variant="ghost"
-        aria-label={t('copy', { id })}
-        onClick={() => void copy()}
-      >
-        <Copy aria-hidden="true" />
-      </Button>
-      {message && <p role="status">{t(message)}</p>}
-    </>
-  )
-}
-
 export function OrderListPage({
   shopId,
   read,
@@ -258,7 +236,16 @@ export function OrderListPage({
         </span>
       ),
     },
-    { id: 'status', header: t('status'), cell: (row) => t(row.status) },
+    {
+      id: 'status',
+      header: t('status'),
+      cell: (row) => (
+        <>
+          {t(row.status)}
+          {row.afterSales && <ReturnDisposition order={row} />}
+        </>
+      ),
+    },
     {
       id: 'paymentStatus',
       header: t('payment'),

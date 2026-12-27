@@ -15,4 +15,5 @@ public record InventoryActivity(
         Integer reservedAfter,
         long versionAfter,
         Instant createdAt,
-        UUID createdBy) {}
+        UUID createdBy,
+        UUID caseId) {}

@@ -17,4 +17,5 @@ export const InventoryActivityOperation = {
   RESERVE: 'RESERVE',
   RELEASE: 'RELEASE',
   CONSUME: 'CONSUME',
+  RETURN: 'RETURN',
 } as const

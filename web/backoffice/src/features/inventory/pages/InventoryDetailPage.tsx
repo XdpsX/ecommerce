@@ -7,6 +7,7 @@ import {
 } from '../components/InventoryFields'
 import { useInventoryPagination } from '../components/useInventoryPagination'
 import { useSession } from '@/features/auth/session'
+import { useWorkspaceCapabilities } from '@/features/shops/components/useWorkspaceCapabilities'
 import { getSessionGeneration } from '@/shared/api/client'
 import type {
   InventoryActivity,
@@ -34,6 +35,7 @@ function StockActivity({
   entry: string
 }) {
   const { t, i18n } = useTranslation('inventory')
+  const { data: rights } = useWorkspaceCapabilities()
   const { historyPage } = useSearch({ from: route })
   const navigate = useNavigate({ from: route })
   const query = useQuery(queries.history(skuId, entry, historyPage))
@@ -107,6 +109,21 @@ function StockActivity({
       cell: (row) => (
         <>
           {t(row.source)} {row.orderId}
+          {row.caseId && rights?.afterSalesRead && (
+            <Link
+              className="block text-primary underline"
+              to="/shops/$shopId/after-sales/$caseId"
+              params={{ shopId: queries.root[3], caseId: row.caseId }}
+              search={{
+                page: 0,
+                size: 20,
+                sort: 'createdAt',
+                direction: 'desc',
+              }}
+            >
+              {row.caseId}
+            </Link>
+          )}
         </>
       ),
     },

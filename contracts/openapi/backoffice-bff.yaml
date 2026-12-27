@@ -1030,6 +1030,149 @@ paths:
         '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
         '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/after-sales:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: openAfterSales
+      description: Requires ownership and after-sales:write. Retry only with identical command ID and payload.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/OpenAfterSalesRequest' } } }
+      responses:
+        '200': { description: Scoped after-sales response. No-store., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/AfterSalesReceipt' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    get:
+      operationId: listAfterSales
+      description: Requires ownership and after-sales:read.
+      parameters:
+        - { name: caseId, in: query, schema: { type: string, format: uuid } }
+        - { name: orderId, in: query, schema: { type: string, format: uuid } }
+        - { name: kind, in: query, schema: { $ref: 'ecommerce.yaml#/components/schemas/AfterSalesKind' } }
+        - { name: state, in: query, schema: { $ref: 'ecommerce.yaml#/components/schemas/AfterSalesState' } }
+        - { name: createdFrom, in: query, schema: { type: string, format: date-time } }
+        - { name: createdBefore, in: query, schema: { type: string, format: date-time } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: sort, in: query, schema: { type: string, enum: [createdAt, updatedAt], default: createdAt } }
+        - { name: direction, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
+      responses:
+        '200': { description: Scoped after-sales response. No-store., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/AfterSalesPage' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/after-sales/{caseId}/cancel:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: caseId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelAfterSales
+      description: Requires ownership and after-sales:write. Retry only with identical command ID and payload.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/CancelAfterSalesRequest' } } }
+      responses:
+        '200': { description: Scoped after-sales response. No-store., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/AfterSalesReceipt' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/after-sales/{caseId}/receive:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: caseId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: receiveAfterSales
+      description: Requires ownership and after-sales:write. Retry only with identical command ID and payload.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/ReceiveAfterSalesRequest' } } }
+      responses:
+        '200': { description: Scoped after-sales response. No-store., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/AfterSalesReceipt' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/after-sales/{caseId}/refund:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: caseId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: recordAfterSalesRefund
+      description: Requires ownership and after-sales:write. Retry only with identical command ID and payload. Records completed full manual COD refund only. Never transfers funds.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/RefundAfterSalesRequest' } } }
+      responses:
+        '200': { description: Scoped after-sales response. No-store., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/AfterSalesReceipt' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/after-sales/{caseId}/commands/{commandId}:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: caseId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: commandId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getAfterSalesCommand
+      description: Requires ownership and after-sales:read.
+      responses:
+        '200': { description: Scoped after-sales response. No-store., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/AfterSalesReceipt' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/after-sales/{caseId}:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: caseId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getAfterSales
+      description: Requires ownership and after-sales:read.
+      responses:
+        '200': { description: Scoped after-sales response. No-store., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/AfterSalesDetail' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/orders/{orderId}/after-sales-context:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getAfterSalesContext
+      description: Requires ownership and after-sales:read.
+      responses:
+        '200': { description: Scoped after-sales response. No-store., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/AfterSalesContext' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/ecommerce/shops/{shopId}/inventory:
     parameters:
       - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
