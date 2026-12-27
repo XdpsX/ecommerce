@@ -61,3 +61,5 @@ Preserve keyboard operation, meaningful labels, focus visibility and accessible 
 The visual foundation is owner-approved; feature-specific compositions outside the prototype still need review against existing workflows. Future Storefront direction remains undecided. Authentication preference transport is implemented, while real BFF session and cross-service runtime acceptance remains open.
 
 Shop owners with Inventory access can review physical SKU counts and history, record explained changes and resolve uncertain submissions. [Inventory rules](../../docs/03-architecture/ecommerce-inventory.md) distinguish unverified opening stock from counted zero.
+
+Shop owners can review [COD orders](../../docs/03-architecture/ecommerce-order.md), confirm them, record shipment and delivery with customer collection, or cancel before shipment. Order creation is API-only.

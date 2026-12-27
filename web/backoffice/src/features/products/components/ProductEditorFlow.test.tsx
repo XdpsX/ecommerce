@@ -61,6 +61,8 @@ function install(capability: Record<string, boolean> = {}) {
         shopWrite: false,
         inventoryRead: false,
         inventoryWrite: false,
+        orderRead: false,
+        orderWrite: false,
         productRead: false,
         productWrite: false,
         catalogLookupRead: false,

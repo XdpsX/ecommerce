@@ -1090,6 +1090,24 @@ class ResourceServerSecurityIT {
     }
 
     @Test
+    void orderCapabilitiesDoNotImplyEachOtherOrFollowCreate() throws Exception {
+        for (String permission : List.of("order:read", "order:write", "order:create", "inventory:read")) {
+            String auth = "Bearer "
+                    + token(
+                            ISSUER,
+                            "ecommerce-api",
+                            List.of(permission),
+                            "ecommerce.api",
+                            UUID.randomUUID().toString());
+            var result = mvc.perform(get("/api/workspaces").header("Authorization", auth))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            assertThat(jsonValue(result, "$.orderRead")).isEqualTo(Boolean.toString(permission.equals("order:read")));
+            assertThat(jsonValue(result, "$.orderWrite")).isEqualTo(Boolean.toString(permission.equals("order:write")));
+        }
+    }
+
+    @Test
     void inventoryPermissionsAreIndependentOfProductAndShopRead() throws Exception {
         UUID owner = UUID.randomUUID();
         String list = "/api/shops/" + insertProductShop(owner, "inv-" + UUID.randomUUID()) + "/inventory";

@@ -2,9 +2,11 @@ package com.ecommerce.api.inventory.repository;
 
 import static com.ecommerce.api.generated.jooq.tables.InventoryAdjustments.INVENTORY_ADJUSTMENTS;
 import static com.ecommerce.api.generated.jooq.tables.InventoryBalances.INVENTORY_BALANCES;
+import static com.ecommerce.api.generated.jooq.tables.InventoryOrderEvents.INVENTORY_ORDER_EVENTS;
 import static com.ecommerce.api.generated.jooq.tables.Products.PRODUCTS;
 import static com.ecommerce.api.generated.jooq.tables.Skus.SKUS;
 import static org.jooq.impl.DSL.coalesce;
+import static org.jooq.impl.DSL.inline;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -19,6 +21,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
 import com.ecommerce.api.generated.jooq.tables.records.InventoryAdjustmentsRecord;
+import com.ecommerce.api.inventory.dto.InventoryActivity;
 import com.ecommerce.api.inventory.dto.InventoryAdjustmentView;
 import com.ecommerce.api.inventory.dto.InventoryHistoryQuery;
 import com.ecommerce.api.inventory.dto.InventoryItem;
@@ -39,6 +42,7 @@ public class InventoryQueryRepository {
             .leftJoin(INVENTORY_BALANCES)
             .on(INVENTORY_BALANCES.SKU_ID.eq(SKUS.ID), INVENTORY_BALANCES.SHOP_ID.eq(SKUS.SHOP_ID));
     private static final Field<Integer> ON_HAND = coalesce(INVENTORY_BALANCES.ON_HAND, 0);
+    private static final Field<Integer> RESERVED = coalesce(INVENTORY_BALANCES.RESERVED, 0);
     private static final Field<Long> VERSION = coalesce(INVENTORY_BALANCES.VERSION, 0L);
     private static final Field<?>[] COLUMNS = {
         SKUS.ID,
@@ -47,6 +51,7 @@ public class InventoryQueryRepository {
         PRODUCTS.NAME,
         SKUS.STATUS,
         ON_HAND,
+        RESERVED,
         VERSION,
         INVENTORY_BALANCES.UPDATED_AT,
         INVENTORY_BALANCES.UPDATED_BY
@@ -96,9 +101,65 @@ public class InventoryQueryRepository {
                 row.get(PRODUCTS.NAME),
                 Status.valueOf(row.get(SKUS.STATUS)),
                 row.get(ON_HAND),
+                row.get(RESERVED),
+                row.get(ON_HAND) - row.get(RESERVED),
                 row.get(VERSION),
                 updated == null ? null : updated.toInstant(),
                 row.get(INVENTORY_BALANCES.UPDATED_BY));
+    }
+
+    public Page<InventoryActivity> activity(UUID shopId, UUID skuId, InventoryHistoryQuery query) {
+        var a = INVENTORY_ADJUSTMENTS;
+        var e = INVENTORY_ORDER_EVENTS;
+        var page = PageRequest.of(query.page(), query.size());
+        var activity = dsl.select(
+                        inline("MANUAL"),
+                        a.ID,
+                        inline(null, UUID.class),
+                        a.REASON,
+                        a.NOTE,
+                        a.QUANTITY_BEFORE,
+                        a.QUANTITY_AFTER,
+                        inline(null, Integer.class),
+                        inline(null, Integer.class),
+                        a.VERSION_AFTER,
+                        a.CREATED_AT,
+                        a.CREATED_BY)
+                .from(a)
+                .where(a.SHOP_ID.eq(shopId), a.SKU_ID.eq(skuId))
+                .unionAll(dsl.select(
+                                inline("ORDER"),
+                                e.COMMAND_ID,
+                                e.ORDER_ID,
+                                e.OPERATION,
+                                inline(null, String.class),
+                                e.QUANTITY_BEFORE,
+                                e.QUANTITY_AFTER,
+                                e.RESERVED_BEFORE,
+                                e.RESERVED_AFTER,
+                                e.VERSION_AFTER,
+                                e.CREATED_AT,
+                                e.CREATED_BY)
+                        .from(e)
+                        .where(e.SHOP_ID.eq(shopId), e.SKU_ID.eq(skuId)));
+        long count = dsl.fetchCount(activity);
+        var content = activity.orderBy(a.VERSION_AFTER.desc())
+                .limit(page.getPageSize())
+                .offset(page.getOffset())
+                .fetch(row -> new InventoryActivity(
+                        row.value1(),
+                        row.value2(),
+                        row.value3(),
+                        row.value4(),
+                        row.value5(),
+                        row.value6(),
+                        row.value7(),
+                        row.value8(),
+                        row.value9(),
+                        row.value10(),
+                        row.value11().toInstant(),
+                        row.value12()));
+        return new PageImpl<>(content, page, count);
     }
 
     public Page<InventoryAdjustmentView> history(UUID shopId, UUID skuId, InventoryHistoryQuery query) {

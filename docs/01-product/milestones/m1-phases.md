@@ -114,22 +114,13 @@ Four primary CRs form this delivery order:
 
 [Physical Inventory](../../03-architecture/ecommerce-inventory.md) implements SKU balances, explained adjustments, replay protection and history with separate Backoffice views. Integrated acceptance and owner review remain open.
 
-Before P5 enables reservations, require reviewed opening counts and enforce the version-0 consumption and reserved-stock guards with concurrency tests. Reservation timing and fulfillment transitions remain P5 decisions.
+Before accepting reservations, require reviewed opening counts and verify the version-0 and reserved-stock guards.
 
 ### P5 — Order & Fulfillment Management
 
-**Goal:** make order operations usable in Backoffice with real, testable backend state transitions.
-
-**Candidate scope**
-
-- Order lifecycle, item/address/price snapshots, owned-Shop list/search/detail, and supported fulfillment actions for an authorized Shop Owner.
-- Define the **minimum backend-only order creation path** needed for M1 verification; this may require checkout, payment state, and inventory reservation capabilities without implementing Storefront UI.
-- Payment state and verification/idempotency rules where required by the selected M1 order journey.
-- Authorization, consistency across inventory/payment/order transitions, and optional Notification triggers when justified.
+[COD orders and fulfillment](../../03-architecture/ecommerce-order.md) covers protected API creation, scoped order processing, immutable commercial snapshots and atomic Inventory reservations. Shipment consumes stock. Cancellation releases it before shipment only. Delivery records full customer collection. Owner acceptance remains open.
 
 **Exit criteria:** test or API flows can produce representative orders; an authorized Shop Owner can find, inspect, and advance orders within an owned Shop only through allowed transitions; integration tests cover stock/payment/order consistency and failures.
-
-**Open decisions:** M1 payment method/simulator, checkout depth versus M2, order cancellation boundary, fulfillment model, and event/notification contracts. **Do not assume legacy VNPay integration is mandatory.**
 
 ### P6 — Refund & After-Sales Operations
 

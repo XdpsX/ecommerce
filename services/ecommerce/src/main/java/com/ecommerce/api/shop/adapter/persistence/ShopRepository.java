@@ -91,6 +91,15 @@ public class ShopRepository {
                 .orElseThrow(ShopRepository::notFound);
     }
 
+    public ShopView lockOwnedForSale(UUID id, UUID ownerId) {
+        return dsl.selectFrom(SHOPS)
+                .where(SHOPS.ID.eq(id).and(SHOPS.OWNER_ID.eq(ownerId)))
+                .forShare()
+                .fetchOptional()
+                .map(ShopRepository::view)
+                .orElseThrow(ShopRepository::notFound);
+    }
+
     public ShopView findOwned(UUID id, UUID ownerId) {
         return dsl.selectFrom(SHOPS)
                 .where(SHOPS.ID.eq(id).and(SHOPS.OWNER_ID.eq(ownerId)))

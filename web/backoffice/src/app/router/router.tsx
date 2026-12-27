@@ -1,6 +1,7 @@
 import { BrandRoute } from './BrandRoutes'
 import { CategoryListRoute, CategoryStructureRoute } from './CategoryRoutes'
 import { InventoryRoute } from './InventoryRoutes'
+import { OrderRoute } from './OrderRoutes'
 import {
   ProductCreateRoute,
   ProductDetailRoute,
@@ -26,6 +27,7 @@ import {
   validateInventoryDetailSearch,
   validateInventorySearch,
 } from '@/features/inventory/model/search'
+import { validateOrderSearch } from '@/features/orders/model/search'
 import { validateProductSearch } from '@/features/products/model/productSearch'
 import {
   DefaultWorkspaceRoute,
@@ -184,6 +186,29 @@ const inventoryDetailRoute = createRoute({
     </RequireAuth>
   ),
 })
+const orderListRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/shops/$shopId/orders',
+  validateSearch: (search: Record<string, unknown>) =>
+    validateOrderSearch(search),
+  component: () => (
+    <RequireAuth>
+      <OrderRoute />
+    </RequireAuth>
+  ),
+})
+
+const orderDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/shops/$shopId/orders/$orderId',
+  validateSearch: (search: Record<string, unknown>) =>
+    validateOrderSearch(search),
+  component: () => (
+    <RequireAuth>
+      <OrderRoute />
+    </RequireAuth>
+  ),
+})
 
 const productListRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -271,6 +296,8 @@ const routeTree = rootRoute.addChildren([
   shopRoute,
   ownerShopsRoute,
   shopProfileRoute,
+  orderListRoute,
+  orderDetailRoute,
   inventoryListRoute,
   inventoryDetailRoute,
   productListRoute,

@@ -93,3 +93,5 @@ The [Product architecture](../../docs/03-architecture/ecommerce-product.md#galle
 `ProductGalleryMigrationIT` rehearses populated V8 to V9. Gallery/publication ITs use real PostgreSQL. `ProductMediaTokenFlowIT` needs current packaged Identity **and Media** JARs and exercises actual Ecommerce?Media?Ecommerce with issued tokens and provider disabled. Use the service codegen scripts before packaging those producers after a clean checkout. These tests do not establish browser session or live Cloudinary readiness.
 
 Identity V13 and Ecommerce V10 precede Backoffice. Regenerate jOOQ after migration. See [Inventory](../../docs/03-architecture/ecommerce-inventory.md) for permissions, replay and opening counts.
+
+[COD order processing](../../docs/03-architecture/ecommerce-order.md) requires Identity V14 and Ecommerce V11–V12. Drain P4 writers and verify opening counts before accepting reservations.

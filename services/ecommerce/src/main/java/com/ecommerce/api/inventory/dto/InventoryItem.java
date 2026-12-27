@@ -12,6 +12,8 @@ public record InventoryItem(
         String productName,
         Status skuStatus,
         int onHand,
+        int reserved,
+        int available,
         long version,
         Instant updatedAt,
         UUID updatedBy) {}

@@ -1,5 +1,4 @@
 import { useSession } from '@/features/auth/session'
-import { uuid } from '@/features/inventory/model/search'
 import { InventoryDetailPage } from '@/features/inventory/pages/InventoryDetailPage'
 import {
   InventoryListPage,
@@ -8,6 +7,7 @@ import {
 import { useWorkspaceCapabilities } from '@/features/shops/components/useWorkspaceCapabilities'
 import { WorkspaceAccess } from '@/features/shops/components/WorkspaceAccess'
 import { getSessionGeneration } from '@/shared/api/client'
+import { uuid } from '@/shared/lib/uuid'
 import { useParams } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 

@@ -28,11 +28,14 @@ import type {
   Brand,
   BrandLookupPage,
   BrandPage,
+  CancelOrderRequest,
   Category,
   CategoryLookupPage,
   CategoryPage,
+  ConfirmOrderRequest,
   CreateBrand,
   CreateCategory,
+  CreateOrderRequest,
   CreateShop,
   CreateUploadIntentBatch,
   CreateUploadIntentBatchResult,
@@ -41,12 +44,14 @@ import type {
   CsrfInvalidResponse,
   DeleteBrandParams,
   DeleteCategoryParams,
+  DeliverOrderRequest,
   FindCategoryParentCandidatesParams,
   FindShopSkuByCodeParams,
   ForbiddenOrCsrfInvalidResponse,
   ForbiddenResponse,
   GetCsrf200,
   GetSession200,
+  InventoryActivityPage,
   InventoryAdjustmentPage,
   InventoryAdjustmentRequest,
   InventoryAdjustmentView,
@@ -59,8 +64,10 @@ import type {
   ListBrandsParams,
   ListCategoriesParams,
   ListIdentityAdministratorsParams,
+  ListInventoryActivityParams,
   ListInventoryAdjustmentsParams,
   ListInventoryParams,
+  ListOrdersParams,
   ListOwnedShopsParams,
   ListProductSkusParams,
   ListProductsParams,
@@ -70,6 +77,9 @@ import type {
   LogoutCallbackParams,
   MediaAsset,
   MoveCategoryBody,
+  OrderDetail,
+  OrderPage,
+  OrderReceipt,
   ParentCandidatePage,
   Problem,
   ProductCreateRequest,
@@ -85,6 +95,7 @@ import type {
   RateLimitedResponse,
   ReorderCategorySiblingsBody,
   ReorderVariantValues,
+  ShipOrderRequest,
   Shop,
   ShopPage,
   SkuBatchCreateRequest,
@@ -6288,6 +6299,1278 @@ export const useDeleteShopMedia = <
   TContext
 > => {
   return useMutation(getDeleteShopMediaMutationOptions(options), queryClient)
+}
+
+/**
+ * Requires Shop ownership and inventory:read.
+ */
+export const listInventoryActivity = (
+  shopId: string,
+  skuId: string,
+  params?: ListInventoryActivityParams,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<InventoryActivityPage>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/inventory/${skuId}/activity`,
+      method: 'GET',
+      params,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getListInventoryActivityQueryKey = (
+  shopId: string,
+  skuId: string,
+  params?: ListInventoryActivityParams,
+) => {
+  return [
+    `/api/ecommerce/shops/${shopId}/inventory/${skuId}/activity`,
+    ...(params ? [params] : []),
+  ] as const
+}
+
+export const getListInventoryActivityQueryOptions = <
+  TData = Awaited<ReturnType<typeof listInventoryActivity>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  skuId: string,
+  params?: ListInventoryActivityParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listInventoryActivity>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getListInventoryActivityQueryKey(shopId, skuId, params)
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listInventoryActivity>>
+  > = ({ signal }) =>
+    listInventoryActivity(shopId, skuId, params, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      shopId !== null &&
+      shopId !== undefined &&
+      skuId !== null &&
+      skuId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listInventoryActivity>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListInventoryActivityQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listInventoryActivity>>
+>
+export type ListInventoryActivityQueryError =
+  Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useListInventoryActivity<
+  TData = Awaited<ReturnType<typeof listInventoryActivity>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  skuId: string,
+  params: undefined | ListInventoryActivityParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listInventoryActivity>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listInventoryActivity>>,
+          TError,
+          Awaited<ReturnType<typeof listInventoryActivity>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListInventoryActivity<
+  TData = Awaited<ReturnType<typeof listInventoryActivity>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  skuId: string,
+  params?: ListInventoryActivityParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listInventoryActivity>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listInventoryActivity>>,
+          TError,
+          Awaited<ReturnType<typeof listInventoryActivity>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListInventoryActivity<
+  TData = Awaited<ReturnType<typeof listInventoryActivity>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  skuId: string,
+  params?: ListInventoryActivityParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listInventoryActivity>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useListInventoryActivity<
+  TData = Awaited<ReturnType<typeof listInventoryActivity>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  skuId: string,
+  params?: ListInventoryActivityParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listInventoryActivity>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getListInventoryActivityQueryOptions(
+    shopId,
+    skuId,
+    params,
+    options,
+  )
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Requires Shop ownership and order:read. Inclusive createdFrom and exclusive createdBefore.
+ */
+export const listOrders = (
+  shopId: string,
+  params?: ListOrdersParams,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<OrderPage>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/orders`,
+      method: 'GET',
+      params,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getListOrdersQueryKey = (
+  shopId: string,
+  params?: ListOrdersParams,
+) => {
+  return [
+    `/api/ecommerce/shops/${shopId}/orders`,
+    ...(params ? [params] : []),
+  ] as const
+}
+
+export const getListOrdersQueryOptions = <
+  TData = Awaited<ReturnType<typeof listOrders>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListOrdersParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listOrders>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListOrdersQueryKey(shopId, params)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listOrders>>> = ({
+    signal,
+  }) => listOrders(shopId, params, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: shopId !== null && shopId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listOrders>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListOrdersQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listOrders>>
+>
+export type ListOrdersQueryError =
+  Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useListOrders<
+  TData = Awaited<ReturnType<typeof listOrders>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params: undefined | ListOrdersParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listOrders>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listOrders>>,
+          TError,
+          Awaited<ReturnType<typeof listOrders>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListOrders<
+  TData = Awaited<ReturnType<typeof listOrders>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListOrdersParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listOrders>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listOrders>>,
+          TError,
+          Awaited<ReturnType<typeof listOrders>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useListOrders<
+  TData = Awaited<ReturnType<typeof listOrders>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListOrdersParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listOrders>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useListOrders<
+  TData = Awaited<ReturnType<typeof listOrders>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  params?: ListOrdersParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listOrders>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getListOrdersQueryOptions(shopId, params, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Requires Shop ownership and order:create. Reserve all lines atomically. Replay the original orderId and unchanged body for the historical receipt.
+ */
+export const createOrder = (
+  shopId: string,
+  createOrderRequest: CreateOrderRequest,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<OrderReceipt>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/orders`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: createOrderRequest,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getCreateOrderMutationKey = () => ['createOrder'] as const
+
+export const getCreateOrderMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createOrder>>,
+    TError,
+    CreateOrderMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createOrder>>,
+  TError,
+  CreateOrderMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCreateOrderMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createOrder>>,
+    CreateOrderMutationVariables
+  > = (props) => {
+    const { shopId, data } = props ?? {}
+
+    return createOrder(shopId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type CreateOrderMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createOrder>>
+>
+export type CreateOrderMutationBody = CreateOrderRequest
+export type CreateOrderMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type CreateOrderMutationVariables = {
+  shopId: string
+  data: CreateOrderRequest
+}
+
+export const useCreateOrder = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof createOrder>>,
+      TError,
+      CreateOrderMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof createOrder>>,
+  TError,
+  CreateOrderMutationVariables,
+  TContext
+> => {
+  return useMutation(getCreateOrderMutationOptions(options), queryClient)
+}
+
+/**
+ * Requires Shop ownership and order:read. Immutable line snapshots and current lifecycle. COLLECTED attests customer COD collection, not carrier settlement.
+ */
+export const getOrder = (
+  shopId: string,
+  orderId: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<OrderDetail>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/orders/${orderId}`,
+      method: 'GET',
+      signal,
+    },
+    options,
+  )
+}
+
+export const getGetOrderQueryKey = (shopId: string, orderId: string) => {
+  return [`/api/ecommerce/shops/${shopId}/orders/${orderId}`] as const
+}
+
+export const getGetOrderQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOrder>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  orderId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOrder>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetOrderQueryKey(shopId, orderId)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getOrder>>> = ({
+    signal,
+  }) => getOrder(shopId, orderId, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      shopId !== null &&
+      shopId !== undefined &&
+      orderId !== null &&
+      orderId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getOrder>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>
+  }
+}
+
+export type GetOrderQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getOrder>>
+>
+export type GetOrderQueryError =
+  Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useGetOrder<
+  TData = Awaited<ReturnType<typeof getOrder>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  orderId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOrder>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOrder>>,
+          TError,
+          Awaited<ReturnType<typeof getOrder>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetOrder<
+  TData = Awaited<ReturnType<typeof getOrder>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  orderId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOrder>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOrder>>,
+          TError,
+          Awaited<ReturnType<typeof getOrder>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetOrder<
+  TData = Awaited<ReturnType<typeof getOrder>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  orderId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOrder>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetOrder<
+  TData = Awaited<ReturnType<typeof getOrder>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  orderId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getOrder>>, TError, TData>
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetOrderQueryOptions(shopId, orderId, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Requires Shop ownership and order:read. Historical command receipt. Use the orderId for placement.
+ */
+export const getOrderCommand = (
+  shopId: string,
+  orderId: string,
+  commandId: string,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<OrderReceipt>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/orders/${orderId}/commands/${commandId}`,
+      method: 'GET',
+      signal,
+    },
+    options,
+  )
+}
+
+export const getGetOrderCommandQueryKey = (
+  shopId: string,
+  orderId: string,
+  commandId: string,
+) => {
+  return [
+    `/api/ecommerce/shops/${shopId}/orders/${orderId}/commands/${commandId}`,
+  ] as const
+}
+
+export const getGetOrderCommandQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOrderCommand>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  orderId: string,
+  commandId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getOrderCommand>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {}
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetOrderCommandQueryKey(shopId, orderId, commandId)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getOrderCommand>>> = ({
+    signal,
+  }) => getOrderCommand(shopId, orderId, commandId, requestOptions, signal)
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      shopId !== null &&
+      shopId !== undefined &&
+      orderId !== null &&
+      orderId !== undefined &&
+      commandId !== null &&
+      commandId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getOrderCommand>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetOrderCommandQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getOrderCommand>>
+>
+export type GetOrderCommandQueryError =
+  Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse
+
+export function useGetOrderCommand<
+  TData = Awaited<ReturnType<typeof getOrderCommand>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  orderId: string,
+  commandId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getOrderCommand>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOrderCommand>>,
+          TError,
+          Awaited<ReturnType<typeof getOrderCommand>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetOrderCommand<
+  TData = Awaited<ReturnType<typeof getOrderCommand>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  orderId: string,
+  commandId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getOrderCommand>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOrderCommand>>,
+          TError,
+          Awaited<ReturnType<typeof getOrderCommand>>
+        >,
+        'initialData'
+      >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+export function useGetOrderCommand<
+  TData = Awaited<ReturnType<typeof getOrderCommand>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  orderId: string,
+  commandId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getOrderCommand>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+}
+
+export function useGetOrderCommand<
+  TData = Awaited<ReturnType<typeof getOrderCommand>>,
+  TError =
+    Problem | UnauthenticatedResponse | ForbiddenResponse | UnavailableResponse,
+>(
+  shopId: string,
+  orderId: string,
+  commandId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getOrderCommand>>,
+        TError,
+        TData
+      >
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>
+} {
+  const queryOptions = getGetOrderCommandQueryOptions(
+    shopId,
+    orderId,
+    commandId,
+    options,
+  )
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Requires Shop ownership and order:write. Confirm the placed order. Retry only with the original command ID and body.
+ */
+export const confirmOrder = (
+  shopId: string,
+  orderId: string,
+  confirmOrderRequest: ConfirmOrderRequest,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<OrderReceipt>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/orders/${orderId}/confirm`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: confirmOrderRequest,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getConfirmOrderMutationKey = () => ['confirmOrder'] as const
+
+export const getConfirmOrderMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof confirmOrder>>,
+    TError,
+    ConfirmOrderMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof confirmOrder>>,
+  TError,
+  ConfirmOrderMutationVariables,
+  TContext
+> => {
+  const mutationKey = getConfirmOrderMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof confirmOrder>>,
+    ConfirmOrderMutationVariables
+  > = (props) => {
+    const { shopId, orderId, data } = props ?? {}
+
+    return confirmOrder(shopId, orderId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type ConfirmOrderMutationResult = NonNullable<
+  Awaited<ReturnType<typeof confirmOrder>>
+>
+export type ConfirmOrderMutationBody = ConfirmOrderRequest
+export type ConfirmOrderMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type ConfirmOrderMutationVariables = {
+  shopId: string
+  orderId: string
+  data: ConfirmOrderRequest
+}
+
+export const useConfirmOrder = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof confirmOrder>>,
+      TError,
+      ConfirmOrderMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof confirmOrder>>,
+  TError,
+  ConfirmOrderMutationVariables,
+  TContext
+> => {
+  return useMutation(getConfirmOrderMutationOptions(options), queryClient)
+}
+
+/**
+ * Requires Shop ownership and order:write. Attest full handover and consume reserved stock. Retry only with the original command ID and body.
+ */
+export const shipOrder = (
+  shopId: string,
+  orderId: string,
+  shipOrderRequest: ShipOrderRequest,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<OrderReceipt>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/orders/${orderId}/ship`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: shipOrderRequest,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getShipOrderMutationKey = () => ['shipOrder'] as const
+
+export const getShipOrderMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof shipOrder>>,
+    TError,
+    ShipOrderMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof shipOrder>>,
+  TError,
+  ShipOrderMutationVariables,
+  TContext
+> => {
+  const mutationKey = getShipOrderMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof shipOrder>>,
+    ShipOrderMutationVariables
+  > = (props) => {
+    const { shopId, orderId, data } = props ?? {}
+
+    return shipOrder(shopId, orderId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type ShipOrderMutationResult = NonNullable<
+  Awaited<ReturnType<typeof shipOrder>>
+>
+export type ShipOrderMutationBody = ShipOrderRequest
+export type ShipOrderMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type ShipOrderMutationVariables = {
+  shopId: string
+  orderId: string
+  data: ShipOrderRequest
+}
+
+export const useShipOrder = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof shipOrder>>,
+      TError,
+      ShipOrderMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof shipOrder>>,
+  TError,
+  ShipOrderMutationVariables,
+  TContext
+> => {
+  return useMutation(getShipOrderMutationOptions(options), queryClient)
+}
+
+/**
+ * Requires Shop ownership and order:write. Attest delivery and full customer COD collection, not carrier settlement. Retry only with the original command ID and body.
+ */
+export const deliverOrder = (
+  shopId: string,
+  orderId: string,
+  deliverOrderRequest: DeliverOrderRequest,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<OrderReceipt>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/orders/${orderId}/deliver`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: deliverOrderRequest,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getDeliverOrderMutationKey = () => ['deliverOrder'] as const
+
+export const getDeliverOrderMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deliverOrder>>,
+    TError,
+    DeliverOrderMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deliverOrder>>,
+  TError,
+  DeliverOrderMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeliverOrderMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deliverOrder>>,
+    DeliverOrderMutationVariables
+  > = (props) => {
+    const { shopId, orderId, data } = props ?? {}
+
+    return deliverOrder(shopId, orderId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type DeliverOrderMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deliverOrder>>
+>
+export type DeliverOrderMutationBody = DeliverOrderRequest
+export type DeliverOrderMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type DeliverOrderMutationVariables = {
+  shopId: string
+  orderId: string
+  data: DeliverOrderRequest
+}
+
+export const useDeliverOrder = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deliverOrder>>,
+      TError,
+      DeliverOrderMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deliverOrder>>,
+  TError,
+  DeliverOrderMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeliverOrderMutationOptions(options), queryClient)
+}
+
+/**
+ * Requires Shop ownership and order:write. Release reservations before shipment. Retry only with the original command ID and body.
+ */
+export const cancelOrder = (
+  shopId: string,
+  orderId: string,
+  cancelOrderRequest: CancelOrderRequest,
+  options?: SecondParameter<typeof apiClient>,
+  signal?: AbortSignal,
+) => {
+  return apiClient<OrderReceipt>(
+    {
+      url: `/api/ecommerce/shops/${shopId}/orders/${orderId}/cancel`,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      data: cancelOrderRequest,
+      signal,
+    },
+    options,
+  )
+}
+
+export const getCancelOrderMutationKey = () => ['cancelOrder'] as const
+
+export const getCancelOrderMutationOptions = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof cancelOrder>>,
+    TError,
+    CancelOrderMutationVariables,
+    TContext
+  >
+  request?: SecondParameter<typeof apiClient>
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof cancelOrder>>,
+  TError,
+  CancelOrderMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCancelOrderMutationKey()
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined }
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof cancelOrder>>,
+    CancelOrderMutationVariables
+  > = (props) => {
+    const { shopId, orderId, data } = props ?? {}
+
+    return cancelOrder(shopId, orderId, data, requestOptions)
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type CancelOrderMutationResult = NonNullable<
+  Awaited<ReturnType<typeof cancelOrder>>
+>
+export type CancelOrderMutationBody = CancelOrderRequest
+export type CancelOrderMutationError =
+  | Problem
+  | UnauthenticatedResponse
+  | ForbiddenOrCsrfInvalidResponse
+  | UnavailableResponse
+export type CancelOrderMutationVariables = {
+  shopId: string
+  orderId: string
+  data: CancelOrderRequest
+}
+
+export const useCancelOrder = <
+  TError =
+    | Problem
+    | UnauthenticatedResponse
+    | ForbiddenOrCsrfInvalidResponse
+    | UnavailableResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof cancelOrder>>,
+      TError,
+      CancelOrderMutationVariables,
+      TContext
+    >
+    request?: SecondParameter<typeof apiClient>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof cancelOrder>>,
+  TError,
+  CancelOrderMutationVariables,
+  TContext
+> => {
+  return useMutation(getCancelOrderMutationOptions(options), queryClient)
 }
 
 /**

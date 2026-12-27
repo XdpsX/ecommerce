@@ -869,6 +869,167 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+  /api/ecommerce/shops/{shopId}/inventory/{skuId}/activity:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: skuId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listInventoryActivity
+      description: Requires Shop ownership and inventory:read.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Shop inventory response; no-store., content: { application/json: { schema: { $ref: 'ecommerce.yaml#/components/schemas/InventoryActivityPage' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/orders:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listOrders
+      description: Requires Shop ownership and order:read. Inclusive createdFrom and exclusive createdBefore.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: orderId, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: {$ref: 'ecommerce.yaml#/components/schemas/OrderStatus'} }
+        - { name: paymentStatus, in: query, schema: {$ref: 'ecommerce.yaml#/components/schemas/PaymentStatus'} }
+        - { name: createdFrom, in: query, schema: { type: string, format: date-time } }
+        - { name: createdBefore, in: query, schema: { type: string, format: date-time } }
+        - { name: sort, in: query, schema: { type: string, enum: [createdAt, total], default: createdAt } }
+        - { name: direction, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
+      responses:
+        '200': { description: Scoped order response; no-store., content: { application/json: { schema: {$ref: 'ecommerce.yaml#/components/schemas/OrderPage'} } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createOrder
+      description: Requires Shop ownership and order:create. Reserve all lines atomically. Replay the original orderId and unchanged body for the historical receipt.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content: { application/json: { schema: {$ref: 'ecommerce.yaml#/components/schemas/CreateOrderRequest'} } }
+      responses:
+        '200': { description: Scoped order response; no-store., content: { application/json: { schema: {$ref: 'ecommerce.yaml#/components/schemas/OrderReceipt'} } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/orders/{orderId}:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getOrder
+      description: Requires Shop ownership and order:read. Immutable line snapshots and current lifecycle. COLLECTED attests customer COD collection, not carrier settlement.
+      responses:
+        '200': { description: Scoped order response; no-store., content: { application/json: { schema: {$ref: 'ecommerce.yaml#/components/schemas/OrderDetail'} } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/orders/{orderId}/commands/{commandId}:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: commandId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getOrderCommand
+      description: Requires Shop ownership and order:read. Historical command receipt. Use the orderId for placement.
+      responses:
+        '200': { description: Scoped order response; no-store., content: { application/json: { schema: {$ref: 'ecommerce.yaml#/components/schemas/OrderReceipt'} } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/orders/{orderId}/confirm:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: confirmOrder
+      description: Requires Shop ownership and order:write. Confirm the placed order. Retry only with the original command ID and body.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content: { application/json: { schema: {$ref: 'ecommerce.yaml#/components/schemas/ConfirmOrderRequest'} } }
+      responses:
+        '200': { description: Scoped order response; no-store., content: { application/json: { schema: {$ref: 'ecommerce.yaml#/components/schemas/OrderReceipt'} } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/orders/{orderId}/ship:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: shipOrder
+      description: Requires Shop ownership and order:write. Attest full handover and consume reserved stock. Retry only with the original command ID and body.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content: { application/json: { schema: {$ref: 'ecommerce.yaml#/components/schemas/ShipOrderRequest'} } }
+      responses:
+        '200': { description: Scoped order response; no-store., content: { application/json: { schema: {$ref: 'ecommerce.yaml#/components/schemas/OrderReceipt'} } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/orders/{orderId}/deliver:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: deliverOrder
+      description: Requires Shop ownership and order:write. Attest delivery and full customer COD collection, not carrier settlement. Retry only with the original command ID and body.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content: { application/json: { schema: {$ref: 'ecommerce.yaml#/components/schemas/DeliverOrderRequest'} } }
+      responses:
+        '200': { description: Scoped order response; no-store., content: { application/json: { schema: {$ref: 'ecommerce.yaml#/components/schemas/OrderReceipt'} } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/ecommerce/shops/{shopId}/orders/{orderId}/cancel:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelOrder
+      description: Requires Shop ownership and order:write. Release reservations before shipment. Retry only with the original command ID and body.
+      x-csrf-protected: true
+      requestBody:
+        required: true
+        content: { application/json: { schema: {$ref: 'ecommerce.yaml#/components/schemas/CancelOrderRequest'} } }
+      responses:
+        '200': { description: Scoped order response; no-store., content: { application/json: { schema: {$ref: 'ecommerce.yaml#/components/schemas/OrderReceipt'} } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrCsrfInvalid' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/ecommerce/shops/{shopId}/inventory:
     parameters:
       - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }

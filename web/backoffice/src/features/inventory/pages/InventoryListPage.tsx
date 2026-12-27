@@ -6,7 +6,6 @@ import {
 } from '../components/InventoryFields'
 import { useInventoryPagination } from '../components/useInventoryPagination'
 import {
-  uuidPattern,
   validateInventoryDetailSearch,
   validateInventorySearch,
 } from '../model/search'
@@ -25,6 +24,7 @@ import {
   trimAndNormalizeNfc,
   validDatabaseText,
 } from '@/shared/lib/unicode'
+import { uuidPattern } from '@/shared/lib/uuid'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
@@ -236,6 +236,16 @@ export function InventoryListPage({
           {item.onHand.toLocaleString(i18n.language)}
         </span>
       ),
+    },
+    {
+      id: 'reserved',
+      header: t('reserved'),
+      cell: (item) => item.reserved.toLocaleString(i18n.language),
+    },
+    {
+      id: 'available',
+      header: t('available'),
+      cell: (item) => item.available.toLocaleString(i18n.language),
     },
     {
       id: 'updatedAt',

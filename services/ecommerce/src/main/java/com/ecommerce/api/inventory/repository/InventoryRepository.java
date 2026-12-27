@@ -20,7 +20,7 @@ import lombok.RequiredArgsConstructor;
 public class InventoryRepository {
     private final DSLContext dsl;
 
-    public record Balance(int onHand, long version) {}
+    public record Balance(int onHand, int reserved, long version) {}
 
     public void setLocalWriteTimeouts() {
         dsl.execute("SET LOCAL lock_timeout = '2s'");
@@ -38,12 +38,12 @@ public class InventoryRepository {
                 .onConflict(b.SKU_ID)
                 .doNothing()
                 .execute();
-        var row = dsl.select(b.ON_HAND, b.VERSION)
+        var row = dsl.select(b.ON_HAND, b.RESERVED, b.VERSION)
                 .from(b)
                 .where(b.SHOP_ID.eq(shopId), b.SKU_ID.eq(skuId))
                 .forUpdate()
                 .fetchSingle();
-        return new Balance(row.value1(), row.value2());
+        return new Balance(row.value1(), row.value2(), row.value3());
     }
 
     public void recordAdjustment(UUID shopId, InventoryAdjustmentView receipt) {

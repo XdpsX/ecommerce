@@ -223,6 +223,22 @@ class EcommerceOpenApiContractTest {
             assertThat(api.getPaths().get(root).getGet().getOperationId()).isEqualTo("listInventory");
             assertThat(api.getPaths().get(root + "/{skuId}").getGet().getOperationId())
                     .isEqualTo("getInventoryItem");
+            assertThat(api.getPaths().get(root + "/{skuId}/activity").getGet().getOperationId())
+                    .isEqualTo("listInventoryActivity");
+            String orders = root.replace("/inventory", "/orders");
+            assertThat(api.getPaths().get(orders).getGet().getOperationId()).isEqualTo("listOrders");
+            assertThat(api.getPaths().get(orders).getPost().getOperationId()).isEqualTo("createOrder");
+            assertThat(api.getPaths()
+                            .get(orders + "/{orderId}/commands/{commandId}")
+                            .getGet()
+                            .getOperationId())
+                    .isEqualTo("getOrderCommand");
+            for (String action : List.of("confirm", "ship", "deliver", "cancel")) {
+                var operation =
+                        api.getPaths().get(orders + "/{orderId}/" + action).getPost();
+                assertThat(operation.getResponses()).containsKeys("200", "400", "403", "404", "409", "503");
+                if (api == bff) assertThat(operation.getExtensions()).containsEntry("x-csrf-protected", true);
+            }
             var adjustments = api.getPaths().get(root + "/{skuId}/adjustments");
             assertThat(adjustments.getPost().getResponses()).containsKeys("200", "409", "503");
             assertThat(adjustments.getGet().getOperationId()).isEqualTo("listInventoryAdjustments");

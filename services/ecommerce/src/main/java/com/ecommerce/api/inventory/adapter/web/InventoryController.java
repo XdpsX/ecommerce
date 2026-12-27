@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.ecommerce.api.inventory.dto.InventoryActivity;
 import com.ecommerce.api.inventory.dto.InventoryAdjustmentRequest;
 import com.ecommerce.api.inventory.dto.InventoryAdjustmentView;
 import com.ecommerce.api.inventory.dto.InventoryHistoryQuery;
@@ -39,6 +40,15 @@ public class InventoryController {
     @GetMapping("/{skuId}")
     InventoryItem detail(@PathVariable UUID shopId, @PathVariable UUID skuId, JwtAuthenticationToken auth) {
         return inventory.detail(shopId, skuId, CurrentActor.id(auth));
+    }
+
+    @GetMapping("/{skuId}/activity")
+    PageResponse<InventoryActivity> activity(
+            @PathVariable UUID shopId,
+            @PathVariable UUID skuId,
+            @Valid @ModelAttribute InventoryHistoryQuery query,
+            JwtAuthenticationToken auth) {
+        return PageResponse.from(inventory.activity(shopId, skuId, query, CurrentActor.id(auth)));
     }
 
     @GetMapping("/{skuId}/adjustments")

@@ -218,8 +218,24 @@ public class ResourceServerSecurityConfiguration {
                         "/api/shops/*/inventory",
                         "/api/shops/*/inventory/*",
                         "/api/shops/*/inventory/*/adjustments",
+                        "/api/shops/*/inventory/*/activity",
                         "/api/shops/*/inventory/adjustments/*")
                 .access(ecommercePermission("inventory:read"))
+                .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/shops/*/orders",
+                        "/api/shops/*/orders/*",
+                        "/api/shops/*/orders/*/commands/*")
+                .access(ecommercePermission("order:read"))
+                .requestMatchers(HttpMethod.POST, "/api/shops/*/orders")
+                .access(ecommercePermission("order:create"))
+                .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/shops/*/orders/*/confirm",
+                        "/api/shops/*/orders/*/ship",
+                        "/api/shops/*/orders/*/deliver",
+                        "/api/shops/*/orders/*/cancel")
+                .access(ecommercePermission("order:write"))
                 .requestMatchers(HttpMethod.POST, "/api/shops/*/inventory/*/adjustments")
                 .access(ecommercePermission("inventory:write"))
                 .requestMatchers(

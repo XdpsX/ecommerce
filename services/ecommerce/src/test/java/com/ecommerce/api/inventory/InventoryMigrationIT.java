@@ -3,6 +3,7 @@ package com.ecommerce.api.inventory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.flywaydb.core.Flyway;
@@ -71,7 +72,31 @@ class InventoryMigrationIT {
                 """;
         assertThatThrownBy(() -> jdbc.update(receipt, other, sku, owner)).isInstanceOf(DataAccessException.class);
         jdbc.update(receipt, shop, sku, owner);
-        for (String sql : java.util.List.of(
+        jdbc.update("""
+                INSERT INTO inventory_balances(shop_id,sku_id,on_hand,version,updated_at,updated_by)
+                VALUES (?,?,0,1,now(),?)
+                """, shop, added, owner);
+        jdbc.update("""
+                INSERT INTO inventory_adjustments(shop_id,id,sku_id,delta,reason,quantity_before,quantity_after,
+                    version_after,created_at,created_by) VALUES (?,gen_random_uuid(),?,0,'CORRECTION',0,0,1,now(),?)
+                """, shop, added, owner);
+        var receipts = jdbc.queryForList("SELECT * FROM inventory_adjustments ORDER BY id");
+        var balances = jdbc.queryForList("SELECT * FROM inventory_balances ORDER BY sku_id");
+        UUID uncounted = sku(jdbc, shop, owner, "UNCOUNTED", "Third");
+        Flyway.configure().dataSource(source).load().migrate();
+        assertThat(jdbc.queryForList("SELECT * FROM inventory_adjustments ORDER BY id"))
+                .isEqualTo(receipts);
+        assertThat(jdbc.queryForList("""
+                SELECT sku_id,shop_id,on_hand,version,updated_at,updated_by FROM inventory_balances
+                WHERE reserved=0 ORDER BY sku_id
+                """)).isEqualTo(balances);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM skus s LEFT JOIN inventory_balances b ON b.sku_id=s.id
+                WHERE s.id=? AND b.sku_id IS NULL
+                """, Integer.class, uncounted)).isOne();
+        for (String sql : List.of(
+                "UPDATE inventory_balances SET reserved=-1",
+                "UPDATE inventory_balances SET reserved=on_hand+1",
                 "UPDATE inventory_adjustments SET note='replacement'",
                 "DELETE FROM inventory_adjustments",
                 "DELETE FROM inventory_balances",
@@ -79,6 +104,40 @@ class InventoryMigrationIT {
                 "DELETE FROM skus WHERE code='NEW'")) {
             assertThatThrownBy(() -> jdbc.update(sql)).as(sql).isInstanceOf(DataAccessException.class);
         }
+    }
+
+    @Test
+    void refusesToMigrateDiscontinuousPhysicalHistory() {
+        var admin = new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        new JdbcTemplate(admin).execute("CREATE DATABASE invalid_history");
+        var source = new DriverManagerDataSource(
+                postgres.getJdbcUrl().replace("/" + postgres.getDatabaseName(), "/invalid_history"),
+                postgres.getUsername(),
+                postgres.getPassword());
+        Flyway.configure()
+                .dataSource(source)
+                .target(MigrationVersion.fromVersion("10"))
+                .load()
+                .migrate();
+        var jdbc = new JdbcTemplate(source);
+        var owner = UUID.randomUUID();
+        var shop = shop(jdbc, owner);
+        var sku = sku(jdbc, shop, owner, "OLD", "Existing");
+        jdbc.update("""
+                INSERT INTO inventory_balances(shop_id,sku_id,on_hand,version,updated_at,updated_by)
+                VALUES (?,?,3,2,now(),?)
+                """, shop, sku, owner);
+        jdbc.update("""
+                INSERT INTO inventory_adjustments(shop_id,id,sku_id,delta,reason,quantity_before,quantity_after,
+                    version_after,created_at,created_by) VALUES (?,gen_random_uuid(),?,1,'RESTOCK',0,1,1,now(),?)
+                """, shop, sku, owner);
+        // A valid final balance cannot conceal a broken chain of P4 receipts.
+        jdbc.update("""
+                INSERT INTO inventory_adjustments(shop_id,id,sku_id,delta,reason,quantity_before,quantity_after,
+                    version_after,created_at,created_by) VALUES (?,gen_random_uuid(),?,1,'RESTOCK',2,3,2,now(),?)
+                """, shop, sku, owner);
+        assertThatThrownBy(() -> Flyway.configure().dataSource(source).load().migrate())
+                .hasStackTraceContaining("Inventory balances and adjustment history disagree");
     }
 
     static UUID shop(JdbcTemplate jdbc, UUID owner) {

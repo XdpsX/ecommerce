@@ -9,7 +9,7 @@ import { useInventoryPagination } from '../components/useInventoryPagination'
 import { useSession } from '@/features/auth/session'
 import { getSessionGeneration } from '@/shared/api/client'
 import type {
-  InventoryAdjustmentView,
+  InventoryActivity,
   InventoryItem,
 } from '@/shared/api/generated/model'
 import {
@@ -24,7 +24,7 @@ import { useTranslation } from 'react-i18next'
 
 const route = '/shops/$shopId/inventory/$skuId'
 
-function AdjustmentHistory({
+function StockActivity({
   queries,
   skuId,
   entry,
@@ -53,7 +53,7 @@ function AdjustmentHistory({
         replace: true,
       })
   }, [query.data, navigate, historyPage])
-  const columns: DataTableColumn<InventoryAdjustmentView>[] = [
+  const columns: DataTableColumn<InventoryActivity>[] = [
     {
       id: 'versionAfter',
       header: t('version'),
@@ -79,9 +79,12 @@ function AdjustmentHistory({
       header: t('delta'),
       cell: (row) => (
         <strong className="tabular-nums">
-          {row.delta.toLocaleString(i18n.language, {
-            signDisplay: 'exceptZero',
-          })}
+          {(row.quantityAfter - row.quantityBefore).toLocaleString(
+            i18n.language,
+            {
+              signDisplay: 'exceptZero',
+            },
+          )}
         </strong>
       ),
     },
@@ -91,9 +94,26 @@ function AdjustmentHistory({
       cell: (row) => row.quantityAfter.toLocaleString(i18n.language),
     },
     {
+      id: 'reserved',
+      header: t('reserved'),
+      cell: (row) =>
+        row.reservedBefore == null
+          ? t('unrecorded')
+          : row.reservedBefore + ' → ' + row.reservedAfter,
+    },
+    {
+      id: 'source',
+      header: t('source'),
+      cell: (row) => (
+        <>
+          {t(row.source)} {row.orderId}
+        </>
+      ),
+    },
+    {
       id: 'reason',
       header: t('reasonLabel'),
-      cell: (row) => t('reason.' + row.reason),
+      cell: (row) => t('reason.' + row.operation),
     },
     {
       id: 'note',
@@ -121,7 +141,10 @@ function AdjustmentHistory({
         <p role="status">{t('historyEmpty')}</p>
       ) : (
         <DataTable
-          data={query.data.content}
+          data={query.data.content.map((row) => ({
+            ...row,
+            id: String(row.versionAfter),
+          }))}
           columns={columns}
           caption={t('history')}
           busy={query.isFetching}
@@ -206,13 +229,15 @@ export function InventoryDetailPage({
           retry={() => void query.refetch()}
         />
       ) : (
-        <dl className="grid gap-4 border-y border-border py-4 min-[47.5rem]:grid-cols-2">
-          <div>
-            <dt className="text-sm text-muted-foreground">{t('onHand')}</dt>
-            <dd className="text-xl font-semibold tabular-nums">
-              {query.data.onHand.toLocaleString(i18n.language)}
-            </dd>
-          </div>
+        <dl className="grid gap-4 border-y border-border py-4 min-[47.5rem]:grid-cols-4">
+          {(['onHand', 'reserved', 'available'] as const).map((field) => (
+            <div key={field}>
+              <dt className="text-sm text-muted-foreground">{t(field)}</dt>
+              <dd className="text-xl font-semibold tabular-nums">
+                {query.data[field].toLocaleString(i18n.language)}
+              </dd>
+            </div>
+          ))}
           <div>
             <dt className="text-sm text-muted-foreground">{t('updated')}</dt>
             <dd>
@@ -229,9 +254,7 @@ export function InventoryDetailPage({
           {t('adjust')}
         </Button>
       )}
-      {item && (
-        <AdjustmentHistory queries={queries} entry={entry} skuId={skuId} />
-      )}
+      {item && <StockActivity queries={queries} entry={entry} skuId={skuId} />}
       {dialog && (
         <InventoryAdjustmentDialog
           shopId={shopId}

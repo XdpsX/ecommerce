@@ -2,10 +2,10 @@ import {
   getInventoryAdjustment as fetchReceipt,
   getInventoryItem as fetchItem,
   listInventory,
-  listInventoryAdjustments,
+  listInventoryActivity,
 } from '@/shared/api/generated/backoffice'
 import type { ListInventoryParams } from '@/shared/api/generated/model'
-import { queryOptions } from '@tanstack/react-query'
+import { type QueryClient, queryOptions } from '@tanstack/react-query'
 
 export { adjustInventory } from '@/shared/api/generated/backoffice'
 
@@ -51,7 +51,7 @@ export function inventoryQueries(
       queryOptions({
         queryKey: [...root, 'history', skuId, entry, page],
         queryFn: ({ signal }) =>
-          listInventoryAdjustments(
+          listInventoryActivity(
             shopId,
             skuId,
             { page, size: 20 },
@@ -61,4 +61,15 @@ export function inventoryQueries(
         retry: false,
       }),
   }
+}
+
+export function invalidateInventory(
+  client: QueryClient,
+  generation: number,
+  subject: string | undefined,
+  shopId: string,
+) {
+  return client.invalidateQueries({
+    queryKey: inventoryQueries(generation, subject, shopId).root,
+  })
 }

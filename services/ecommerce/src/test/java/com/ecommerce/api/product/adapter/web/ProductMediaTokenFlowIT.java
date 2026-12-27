@@ -211,7 +211,7 @@ class ProductMediaTokenFlowIT extends IdentityEcommerceFixture {
                 {"adjustmentId":"%s","delta":10,"reason":"CORRECTION","expectedVersion":0}
                 """.formatted(UUID.randomUUID());
         String claims = new String(Base64.getUrlDecoder().decode(owner.split("[.]")[1]), StandardCharsets.UTF_8);
-        assertThat(claims).contains("inventory:read", "inventory:write");
+        assertThat(claims).contains("inventory:read", "inventory:write", "order:create", "order:read", "order:write");
         assertThat(request("POST", url + "/adjustments", body, owner).statusCode())
                 .isEqualTo(200);
         var detail = request("GET", url, null, owner);
@@ -230,21 +230,52 @@ class ProductMediaTokenFlowIT extends IdentityEcommerceFixture {
                     .isEqualTo(404);
         }
         assertThat(request("GET", url, null, admin).statusCode()).isEqualTo(403);
+        jdbc.update("UPDATE shops SET status='ACTIVE',visibility='PUBLIC' WHERE id=?", shop);
+        jdbc.update("UPDATE products SET publication_status='PUBLISHED' WHERE shop_id=?", shop);
+        jdbc.update("UPDATE skus SET status='ACTIVE',base_price=123 WHERE id=?", sku);
+        var orderId = UUID.randomUUID();
+        String orders = base + shop + "/orders";
+        String placement = """
+                {"orderId":"%s","recipientName":"Test","phone":"0123","address":"Test","lines":[{"skuId":"%s","quantity":2,"expectedUnitPrice":"123"}]}
+                """.formatted(orderId, sku);
+        String confirm = """
+                {"commandId":"%s","expectedVersion":0}
+                """.formatted(UUID.randomUUID());
+        assertThat(request("POST", orders, placement, owner).statusCode()).isEqualTo(200);
+        assertThat(request("POST", orders + "/" + orderId + "/confirm", confirm, owner)
+                        .statusCode())
+                .isEqualTo(200);
+        assertThat(request("GET", orders + "/" + orderId, null, owner).statusCode())
+                .isEqualTo(200);
+        assertThat(request("GET", orders + "/" + orderId, null, admin).statusCode())
+                .isEqualTo(403);
+        for (UUID other : List.of(shop(shopOwnerId), shop(UUID.randomUUID()))) {
+            assertThat(request("GET", base + other + "/orders/" + orderId, null, owner)
+                            .statusCode())
+                    .isEqualTo(404);
+        }
         JdbcTemplate identity = new JdbcTemplate(new DriverManagerDataSource(jdbcUrl, dbUsername, dbPassword));
         identity.update("""
             DELETE FROM role_permissions WHERE role_id=(SELECT id FROM roles WHERE code='SHOP_OWNER')
-            AND permission_id=(SELECT id FROM permissions WHERE code='inventory:write' AND audience='ecommerce-api')
+            AND permission_id IN (SELECT id FROM permissions WHERE code IN ('inventory:write','order:create','order:write') AND audience='ecommerce-api')
             """);
         try {
             String readOnly = authorizeAndExchange("openid ecommerce.api", "cross-service.shop-owner", PASSWORD);
             assertThat(request("GET", url, null, readOnly).statusCode()).isEqualTo(200);
+            assertThat(request("GET", orders + "/" + orderId, null, readOnly).statusCode())
+                    .isEqualTo(200);
+            assertThat(request("POST", orders, placement, readOnly).statusCode())
+                    .isEqualTo(403);
+            assertThat(request("POST", orders + "/" + orderId + "/confirm", confirm, readOnly)
+                            .statusCode())
+                    .isEqualTo(403);
             assertThat(request("POST", url + "/adjustments", body, readOnly).statusCode())
                     .isEqualTo(403);
         } finally {
             identity.update("""
                 INSERT INTO role_permissions(role_id,permission_id)
                 SELECT r.id,p.id FROM roles r CROSS JOIN permissions p
-                WHERE r.code='SHOP_OWNER' AND p.code='inventory:write' AND p.audience='ecommerce-api'
+                WHERE r.code='SHOP_OWNER' AND p.code IN ('inventory:write','order:create','order:write') AND p.audience='ecommerce-api'
                 """);
         }
     }

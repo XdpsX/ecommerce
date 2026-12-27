@@ -4,10 +4,8 @@ import {
   trimAndNormalizeNfc,
   validDatabaseText,
 } from '@/shared/lib/unicode'
+import { uuid } from '@/shared/lib/uuid'
 
-export const uuidPattern =
-  '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
-export const uuid = new RegExp('^' + uuidPattern + '$')
 type InventorySearch = ListInventoryParams &
   Required<
     Pick<ListInventoryParams, 'page' | 'size' | 'sortBy' | 'sortDirection'>

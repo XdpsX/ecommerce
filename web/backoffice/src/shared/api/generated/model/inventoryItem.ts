@@ -18,6 +18,10 @@ export interface InventoryItem {
    * @maximum 2147483647
    */
   onHand: number
+  /** @minimum 0 */
+  reserved: number
+  /** @minimum 0 */
+  available: number
   /**
    * Zero means opening stock has not been verified.
    * @minimum 0

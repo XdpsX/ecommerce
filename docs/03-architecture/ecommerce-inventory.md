@@ -20,6 +20,8 @@ Stock survives changes to SKU activation, option compatibility, Product publicat
 
 Deploy Identity V13 and Ecommerce V10 with regenerated jOOQ before Backoffice. Renew existing tokens for the new claims. No bulk initialization or Media readiness step is required. Operators must record actual opening counts through CORRECTION and retain owner-reviewed evidence of the covered SKU set, including counted zeros. A positive version alone cannot certify accuracy.
 
-Before reservations, reject fulfillment consumption of version-0 SKUs including new ones. Extend every manual decrease to enforce `0 <= reserved <= onHand`, drain incompatible writers and test concurrent decreases against reserve, release and consume with atomic audit and version checks. Acquire Product roots by UUID before balances by SKU UUID, with no network calls under lock.
+## Order reservations and activity
 
-P5 should check eligibility and prices at order creation and reserve bounded lines atomically with stable identities. Available units then equal on-hand minus reserved. Release affects reserved only. Consume reduces both once when goods leave stock. Payment callbacks must not deduct twice. Hold expiry and order, payment and fulfillment transitions remain P5 decisions. P4 includes no reservations or checkout.
+[Order placement](ecommerce-order.md) rejects version-0 SKUs. Available units equal on-hand minus reserved. V11 adds a zero reserved balance to existing stock and guards the manual floor. An adjustment below committed reservations conflicts with `INVENTORY_RESERVED_STOCK_CONFLICT`. Reserve increases reserved, release reduces it and consume reduces both quantities. Every effect advances Inventory version once. An open manual draft can therefore become stale even when physical units are unchanged.
+
+The adjustments endpoint still returns only manual receipts. The activity endpoint pages manual changes and Order effects together by descending Inventory version. Manual receipts do not record historical reserved quantities. Activity discloses no recipient data. Opening an Order requires separate Order read rights.

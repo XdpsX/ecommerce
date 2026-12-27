@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.ecommerce.api.inventory.dto.InventoryActivity;
 import com.ecommerce.api.inventory.dto.InventoryAdjustmentRequest;
 import com.ecommerce.api.inventory.dto.InventoryAdjustmentView;
 import com.ecommerce.api.inventory.dto.InventoryHistoryQuery;
@@ -60,6 +61,12 @@ public class InventoryService {
         shops.ownedDetail(shopId, actor);
         return queries.receipt(shopId, id)
                 .orElseThrow(() -> new BusinessException(InventoryError.INVENTORY_ADJUSTMENT_NOT_FOUND));
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Page<InventoryActivity> activity(UUID shopId, UUID skuId, InventoryHistoryQuery query, UUID actor) {
+        requireSku(shopId, skuId, actor);
+        return queries.activity(shopId, skuId, query);
     }
 
     private void requireSku(UUID shopId, UUID skuId, UUID actor) {
@@ -113,6 +120,7 @@ public class InventoryService {
         long after = (long) balance.onHand() + delta;
         if (after < 0) throw new BusinessException(InventoryError.INVENTORY_INSUFFICIENT_STOCK);
         if (after > Integer.MAX_VALUE) throw new BusinessException(InventoryError.INVENTORY_QUANTITY_LIMIT);
+        if (after < balance.reserved()) throw new BusinessException(InventoryError.INVENTORY_RESERVED_STOCK_CONFLICT);
         return new InventoryAdjustmentView(
                 request.adjustmentId(),
                 skuId,

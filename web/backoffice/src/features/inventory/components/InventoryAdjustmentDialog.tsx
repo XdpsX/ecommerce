@@ -131,9 +131,11 @@ export function InventoryAdjustmentDialog({
       ? 'invalid'
       : after !== undefined && after < 0
         ? 'INVENTORY_INSUFFICIENT_STOCK'
-        : after !== undefined && after > max
-          ? 'INVENTORY_QUANTITY_LIMIT'
-          : undefined
+        : base && after !== undefined && after < base.reserved
+          ? 'INVENTORY_RESERVED_STOCK_CONFLICT'
+          : after !== undefined && after > max
+            ? 'INVENTORY_QUANTITY_LIMIT'
+            : undefined
   const editable = state.kind === 'editing'
   const stale =
     state.kind === 'rejected' && state.error === 'INVENTORY_VERSION_CONFLICT'

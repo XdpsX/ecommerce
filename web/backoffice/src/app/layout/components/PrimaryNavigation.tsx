@@ -7,6 +7,7 @@ import { Link, useRouterState } from '@tanstack/react-router'
 import {
   Boxes,
   ChevronDown,
+  ClipboardList,
   LayoutDashboard,
   List,
   ListTree,
@@ -320,6 +321,33 @@ export function PrimaryNavigation({
             />
             <span className={collapsed ? 'hidden' : undefined}>
               {t('navigation.inventory')}
+            </span>
+          </Link>
+        )}
+      {selectedShopId &&
+        (capabilities.data?.orderRead || capabilities.data?.orderWrite) && (
+          <Link
+            activeOptions={{ exact: false, includeSearch: false }}
+            activeProps={{ className: activeNavLinkClass }}
+            className={navLinkClass}
+            onClick={trackNavigation}
+            aria-label={t('navigation.orders')}
+            title={collapsed ? t('navigation.orders') : undefined}
+            to="/shops/$shopId/orders"
+            params={{ shopId: selectedShopId }}
+            search={{
+              page: 0,
+              size: 20,
+              sort: 'createdAt',
+              direction: 'desc',
+            }}
+          >
+            <ClipboardList
+              className="size-[1.125rem] shrink-0 stroke-[1.8]"
+              aria-hidden="true"
+            />
+            <span className={collapsed ? 'hidden' : undefined}>
+              {t('navigation.orders')}
             </span>
           </Link>
         )}

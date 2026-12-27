@@ -100,3 +100,5 @@ These approved boundaries guide later CRs; this document does not implement them
 Issue #42 implementation adds no publication or gallery behavior. #44 adds gallery, SKU images and publication under the [Product aggregate](ecommerce-product.md#gallery-and-publication-integrity); publication and other P3 scope must follow the current milestone plan rather than relying on this SKU handoff. Keep overall P2.5 acceptance and manual browser evidence separate. See [phase boundaries](../01-product/milestones/m1-phases.md) and [test evidence requirements](../06-development/testing.md#shop-isolation-and-evidence-boundaries).
 
 [Inventory](ecommerce-inventory.md) requires current Shop ownership and independent Inventory permissions even for command replay. Owners can manage stock in pending and private Shops.
+
+[Order placement](ecommerce-order.md) requires an active, public Shop. Current ownership still governs processing after privacy changes.

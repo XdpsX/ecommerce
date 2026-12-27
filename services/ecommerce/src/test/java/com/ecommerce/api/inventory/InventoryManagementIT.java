@@ -3,6 +3,7 @@ package com.ecommerce.api.inventory;
 import static com.ecommerce.api.inventory.InventoryMigrationIT.shop;
 import static com.ecommerce.api.inventory.InventoryMigrationIT.sku;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -13,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
@@ -22,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -116,6 +119,8 @@ class InventoryManagementIT {
     void readsVirtualZeroThenRecordsOpeningCountOnlyOnce() throws Exception {
         read("/" + sku)
                 .andExpect(jsonPath("$.onHand").value(0))
+                .andExpect(jsonPath("$.reserved").value(0))
+                .andExpect(jsonPath("$.available").value(0))
                 .andExpect(jsonPath("$.version").value(0))
                 .andExpect(jsonPath("$.updatedAt").doesNotExist())
                 .andExpect(jsonPath("$.updatedBy").doesNotExist());
@@ -232,7 +237,7 @@ class InventoryManagementIT {
                 mvc.perform(get(otherRoot + "/adjustments/" + command).header("Authorization", "Bearer read")),
                 404,
                 "INVENTORY_ADJUSTMENT_NOT_FOUND");
-        for (String suffix : List.of("", "/adjustments")) {
+        for (String suffix : List.of("", "/adjustments", "/activity")) {
             error(
                     mvc.perform(get(root + "/" + otherSku + suffix).header("Authorization", "Bearer read")),
                     404,
@@ -327,6 +332,134 @@ class InventoryManagementIT {
         counts(1);
     }
 
+    @Test
+    void manualChangesSerializeWithReserveReleaseAndConsumptionAndPreserveOriginalReceipts() throws Exception {
+        enableOrders();
+        String opening = body(0, 10, "RESTOCK");
+        String original = ok(write(sku, opening));
+        jdbc.execute("""
+                CREATE FUNCTION pause_inventory_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    PERFORM pg_advisory_xact_lock(425);
+                    RETURN NULL;
+                END $$;
+                CREATE CONSTRAINT TRIGGER pause_commit AFTER INSERT ON inventory_order_events
+                    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION pause_inventory_commit()
+                """);
+
+        UUID first = UUID.randomUUID();
+        raceDecrease(() -> place(first), 1);
+        read("/" + sku)
+                .andExpect(jsonPath("$.reserved").value(3))
+                .andExpect(jsonPath("$.available").value(7));
+        error(write(sku, next(2, -8, "LOSS")), 409, "INVENTORY_RESERVED_STOCK_CONFLICT");
+        error(write(sku, next(2, -11, "LOSS")), 409, "INVENTORY_INSUFFICIENT_STOCK");
+        ok(write(sku, next(2, -7, "LOSS")));
+        raceDecrease(() -> order("/" + first + "/cancel", """
+                {"commandId":"%s","expectedVersion":0,"reason":"changed"}
+                """.formatted(UUID.randomUUID())), 3);
+        read("/" + sku)
+                .andExpect(jsonPath("$.reserved").value(0))
+                .andExpect(jsonPath("$.available").value(3));
+
+        UUID second = UUID.randomUUID();
+        ok(place(second));
+        ok(order("/" + second + "/confirm", """
+                {"commandId":"%s","expectedVersion":0}
+                """.formatted(UUID.randomUUID())));
+        raceDecrease(() -> order("/" + second + "/ship", """
+                {"commandId":"%s","expectedVersion":1,"handoverConfirmed":true}
+                """.formatted(UUID.randomUUID())), 5);
+        assertThat(ok(write(sku, opening))).isEqualTo(original);
+        read("/" + sku)
+                .andExpect(jsonPath("$.reserved").value(0))
+                .andExpect(jsonPath("$.onHand").value(0))
+                .andExpect(jsonPath("$.version").value(6));
+        read("/" + sku + "/adjustments").andExpect(jsonPath("$.totalElements").value(2));
+        String activity = "/" + sku + "/activity";
+        var operations = List.of("CONSUME", "RESERVE", "RELEASE", "LOSS", "RESERVE", "RESTOCK");
+        var page = read(activity).andExpect(jsonPath("$.totalElements").value(operations.size()));
+        for (int i = 0; i < operations.size(); i++) {
+            page.andExpect(jsonPath("$.content[%d].versionAfter", i).value(operations.size() - i))
+                    .andExpect(jsonPath("$.content[%d].operation", i).value(operations.get(i)));
+        }
+        page.andExpect(jsonPath("$.content[0].source").value("ORDER"))
+                .andExpect(jsonPath("$.content[0].orderId").value(second.toString()))
+                .andExpect(jsonPath("$.content[0].reservedBefore").value(3))
+                .andExpect(jsonPath("$.content[0].reservedAfter").value(0))
+                .andExpect(jsonPath("$.content[5].source").value("MANUAL"))
+                .andExpect(jsonPath("$.content[5].reservedBefore").doesNotExist())
+                .andExpect(jsonPath("$.content[5].reservedAfter").doesNotExist());
+        read(activity + "?size=2&page=3")
+                .andExpect(jsonPath("$.totalElements").value(6))
+                .andExpect(jsonPath("$.content").isEmpty());
+        mvc.perform(get(root + activity).header("Authorization", "Bearer order"))
+                .andExpect(status().isForbidden());
+        for (String sql : List.of(
+                "DELETE FROM inventory_order_events",
+                "UPDATE inventory_order_events SET created_at=now()",
+                "UPDATE inventory_order_allocations SET state='RESERVED'",
+                "UPDATE inventory_order_allocations SET quantity=1",
+                "DELETE FROM inventory_order_allocations")) {
+            assertThatThrownBy(() -> jdbc.update(sql)).as(sql).isInstanceOf(DataAccessException.class);
+        }
+    }
+
+    @Test
+    void failedEventInsertOrBalanceUpdateRollsBackPlacement() throws Exception {
+        enableOrders();
+        ok(write(sku, body(0, 10, "RESTOCK")));
+        UUID id = UUID.randomUUID();
+        jdbc.execute("""
+                CREATE FUNCTION pause_inventory_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    RAISE EXCEPTION 'forced stock failure';
+                END $$;
+                CREATE TRIGGER fail_effect BEFORE INSERT ON inventory_order_events
+                    FOR EACH ROW EXECUTE FUNCTION pause_inventory_commit();
+                CREATE TRIGGER fail_balance BEFORE UPDATE ON inventory_balances
+                    FOR EACH ROW EXECUTE FUNCTION pause_inventory_commit()
+                """);
+        for (String trigger : List.of("fail_effect ON inventory_order_events", "fail_balance ON inventory_balances")) {
+            place(id).andExpect(status().isInternalServerError());
+            read("/" + sku)
+                    .andExpect(jsonPath("$.reserved").value(0))
+                    .andExpect(jsonPath("$.version").value(1));
+            assertThat(jdbc.queryForObject("""
+                    SELECT (SELECT count(*) FROM orders) + (SELECT count(*) FROM inventory_order_events)
+                         + (SELECT count(*) FROM inventory_order_allocations)
+                    """, Integer.class)).isZero();
+            jdbc.execute("DROP TRIGGER " + trigger);
+        }
+        ok(place(id));
+    }
+
+    private void enableOrders() {
+        token("order", owner, "order:create", "order:write");
+        jdbc.update("UPDATE shops SET status='ACTIVE',visibility='PUBLIC' WHERE id=?", shop);
+        jdbc.update("UPDATE products SET publication_status='PUBLISHED' WHERE id=?", product);
+    }
+
+    private ResultActions place(UUID orderId) throws Exception {
+        return order("", """
+                {"orderId":"%s","recipientName":"Recipient","phone":"123","address":"Street",
+                 "lines":[{"skuId":"%s","quantity":3,"expectedUnitPrice":"123"}]}
+                """.formatted(orderId, sku));
+    }
+
+    private ResultActions order(String suffix, String json) throws Exception {
+        return mvc.perform(post("/api/shops/" + shop + "/orders" + suffix)
+                .header("Authorization", "Bearer order")
+                .contentType("application/json")
+                .content(json));
+    }
+
+    private void raceDecrease(Callable<ResultActions> operation, long expected) throws Exception {
+        var results = contested(operation, () -> write(sku, next(expected, -1, "LOSS")));
+        ok(results.getFirst());
+        error(results.getLast(), 409, "INVENTORY_VERSION_CONFLICT");
+    }
+
     private List<ResultActions> race(String firstBody, UUID secondSku, String secondBody) throws Exception {
         // Pause the first transaction after its receipt insert, while both unique keys are still uncommitted.
         jdbc.execute("""
@@ -339,6 +472,11 @@ class InventoryManagementIT {
                 CREATE CONSTRAINT TRIGGER pause_commit AFTER INSERT ON inventory_adjustments
                     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION pause_inventory_commit()
                 """);
+        return contested(() -> write(sku, firstBody), () -> write(secondSku, secondBody));
+    }
+
+    private List<ResultActions> contested(Callable<ResultActions> leading, Callable<ResultActions> waiting)
+            throws Exception {
         try (var workers = Executors.newFixedThreadPool(2);
                 var gate = jdbc.getDataSource().getConnection();
                 var statement = gate.createStatement()) {
@@ -346,9 +484,9 @@ class InventoryManagementIT {
             try (var lock = statement.executeQuery("SELECT pg_backend_pid(), pg_advisory_xact_lock(425)")) {
                 lock.next();
                 int blocker = lock.getInt(1);
-                var first = workers.submit(() -> write(sku, firstBody));
+                var first = workers.submit(leading);
                 int writer = awaitBlockedBy(blocker);
-                var second = workers.submit(() -> write(secondSku, secondBody));
+                var second = workers.submit(waiting);
                 awaitBlockedBy(writer);
                 gate.commit();
                 return List.of(first.get(5, TimeUnit.SECONDS), second.get(5, TimeUnit.SECONDS));

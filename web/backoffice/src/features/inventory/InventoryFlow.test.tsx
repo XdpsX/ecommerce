@@ -27,6 +27,8 @@ const item = {
   skuStatus: 'INACTIVE',
   productId: crypto.randomUUID(),
   onHand: 0,
+  reserved: 0,
+  available: 0,
   version: 0,
   updatedAt: null,
   updatedBy: null,
@@ -79,7 +81,7 @@ function install(read = true, write = true) {
 
       return HttpResponse.json(item)
     }),
-    http.get(api + '/' + skuId + '/adjustments', () => {
+    http.get(api + '/' + skuId + '/activity', () => {
       reads()
 
       return HttpResponse.json(empty)
@@ -270,7 +272,7 @@ it('requires review of the latest version before issuing a new command', async (
 it('keeps read-only history available without adjustment or product permissions', async () => {
   install(true, false)
   render(<AppProvider initialPath={path + '/' + skuId} />)
-  expect(await screen.findByText('No adjustments recorded.')).toBeVisible()
+  expect(await screen.findByText('No stock changes recorded.')).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Adjust stock' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'Tea' })).toBeNull()
 })
@@ -320,7 +322,7 @@ it('detaches a pending adjustment when leaving for another owned Shop', async ()
     http.get('*/api/ecommerce' + next + '/' + skuId, () =>
       HttpResponse.json({ ...item, skuCode: 'OTHER' }),
     ),
-    http.get('*/api/ecommerce' + next + '/' + skuId + '/adjustments', () =>
+    http.get('*/api/ecommerce' + next + '/' + skuId + '/activity', () =>
       HttpResponse.json(empty),
     ),
   )
@@ -338,4 +340,56 @@ it('detaches a pending adjustment when leaving for another owned Shop', async ()
   await finished
   expect(screen.queryByText(/Adjustment recorded/)).toBeNull()
   expect(screen.getByRole('heading', { name: 'OTHER' })).toBeVisible()
+})
+
+it('distinguishes reserved stock from physical changes and blocks reductions below the reserved floor', async () => {
+  server.use(
+    http.get(api + '/' + skuId, () =>
+      HttpResponse.json({
+        ...item,
+        onHand: 5,
+        reserved: 4,
+        available: 1,
+        version: 2,
+      }),
+    ),
+    http.get(api + '/' + skuId + '/activity', () =>
+      HttpResponse.json({
+        ...empty,
+        totalPages: 1,
+        totalElements: 2,
+        content: [
+          {
+            source: 'ORDER',
+            orderId: shop,
+            operation: 'RESERVE',
+            quantityBefore: 5,
+            quantityAfter: 5,
+            reservedBefore: 0,
+            reservedAfter: 4,
+            versionAfter: 2,
+            createdAt: '2026-12-26T00:00:00Z',
+            createdBy: shop,
+          },
+          {
+            source: 'MANUAL',
+            operation: 'RESTOCK',
+            quantityBefore: 0,
+            quantityAfter: 5,
+            versionAfter: 1,
+            createdAt: '2026-12-25T00:00:00Z',
+            createdBy: shop,
+          },
+        ],
+      }),
+    ),
+  )
+  render(<AppProvider initialPath={path + '/' + skuId} />)
+  expect(await screen.findByText('0 → 4')).toBeVisible()
+  expect(screen.getByText('Not recorded')).toBeVisible()
+  fireEvent.click(screen.getByText('Adjust stock'))
+  fireEvent.click(screen.getByLabelText('Decrease'))
+  enter('Units', '2')
+  expect(screen.getByText(/cannot fall below/)).toBeVisible()
+  expect(screen.getByText('Confirm adjustment')).toBeDisabled()
 })

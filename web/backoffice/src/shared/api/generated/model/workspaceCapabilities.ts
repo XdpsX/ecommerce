@@ -25,4 +25,6 @@ export interface WorkspaceCapabilities {
   shopMediaUpload?: boolean
   inventoryRead?: boolean
   inventoryWrite?: boolean
+  orderRead?: boolean
+  orderWrite?: boolean
 }

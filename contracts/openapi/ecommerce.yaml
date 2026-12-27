@@ -635,6 +635,180 @@ paths:
         '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
         '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
         '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/inventory/{skuId}/activity:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: skuId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listInventoryActivity
+      description: Requires Shop ownership and inventory:read.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Shop inventory response; no-store., content: { application/json: { schema: { $ref: '#/components/schemas/InventoryActivityPage' } } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/orders:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listOrders
+      description: Requires Shop ownership and order:read. Inclusive createdFrom and exclusive createdBefore.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: orderId, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: {$ref: '#/components/schemas/OrderStatus'} }
+        - { name: paymentStatus, in: query, schema: {$ref: '#/components/schemas/PaymentStatus'} }
+        - { name: createdFrom, in: query, schema: { type: string, format: date-time } }
+        - { name: createdBefore, in: query, schema: { type: string, format: date-time } }
+        - { name: sort, in: query, schema: { type: string, enum: [createdAt, total], default: createdAt } }
+        - { name: direction, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
+      responses:
+        '200': { description: Scoped order response; no-store., content: { application/json: { schema: {$ref: '#/components/schemas/OrderPage'} } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+    post:
+      operationId: createOrder
+      description: Requires Shop ownership and order:create. Reserve all lines atomically. Replay the original orderId and unchanged body for the historical receipt.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: {$ref: '#/components/schemas/CreateOrderRequest'} } }
+      responses:
+        '200': { description: Scoped order response; no-store., content: { application/json: { schema: {$ref: '#/components/schemas/OrderReceipt'} } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/orders/{orderId}:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getOrder
+      description: Requires Shop ownership and order:read. Immutable line snapshots and current lifecycle. COLLECTED attests customer COD collection, not carrier settlement.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      responses:
+        '200': { description: Scoped order response; no-store., content: { application/json: { schema: {$ref: '#/components/schemas/OrderDetail'} } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/orders/{orderId}/commands/{commandId}:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: commandId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getOrderCommand
+      description: Requires Shop ownership and order:read. Historical command receipt. Use the orderId for placement.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      responses:
+        '200': { description: Scoped order response; no-store., content: { application/json: { schema: {$ref: '#/components/schemas/OrderReceipt'} } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/orders/{orderId}/confirm:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: confirmOrder
+      description: Requires Shop ownership and order:write. Confirm the placed order. Retry only with the original command ID and body.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: {$ref: '#/components/schemas/ConfirmOrderRequest'} } }
+      responses:
+        '200': { description: Scoped order response; no-store., content: { application/json: { schema: {$ref: '#/components/schemas/OrderReceipt'} } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/orders/{orderId}/ship:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: shipOrder
+      description: Requires Shop ownership and order:write. Attest full handover and consume reserved stock. Retry only with the original command ID and body.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: {$ref: '#/components/schemas/ShipOrderRequest'} } }
+      responses:
+        '200': { description: Scoped order response; no-store., content: { application/json: { schema: {$ref: '#/components/schemas/OrderReceipt'} } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/orders/{orderId}/deliver:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: deliverOrder
+      description: Requires Shop ownership and order:write. Attest delivery and full customer COD collection, not carrier settlement. Retry only with the original command ID and body.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: {$ref: '#/components/schemas/DeliverOrderRequest'} } }
+      responses:
+        '200': { description: Scoped order response; no-store., content: { application/json: { schema: {$ref: '#/components/schemas/OrderReceipt'} } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
+  /shops/{shopId}/orders/{orderId}/cancel:
+    parameters:
+      - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelOrder
+      description: Requires Shop ownership and order:write. Release reservations before shipment. Retry only with the original command ID and body.
+      security: [{ ecommerceOAuth: [ecommerce.api] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: {$ref: '#/components/schemas/CancelOrderRequest'} } }
+      responses:
+        '200': { description: Scoped order response; no-store., content: { application/json: { schema: {$ref: '#/components/schemas/OrderReceipt'} } } }
+        '400': { $ref: 'common/problem.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'common/problem.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common/problem.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common/problem.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common/problem.yaml#/components/responses/Conflict' }
+        '503': { $ref: 'common/problem.yaml#/components/responses/ServiceUnavailable' }
+        '500': { $ref: 'common/problem.yaml#/components/responses/InternalError' }
   /shops/{shopId}/inventory:
     parameters:
       - { name: shopId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1205,9 +1379,174 @@ components:
           properties:
             publicationBlockers: { type: array, items: { type: string, enum: [NO_ACTIVE_PRICED_SKU] } }
             description: { type: [string, 'null'], maxLength: 4000 }
+    OrderStatus: { type: string, enum: [PLACED, CONFIRMED, SHIPPED, DELIVERED, CANCELLED] }
+    PaymentStatus: { type: string, enum: [UNCOLLECTED, COLLECTED, VOIDED] }
+    OrderAction: { type: string, enum: [PLACE, CONFIRM, SHIP, DELIVER, CANCEL] }
+    OrderLineRequest:
+      type: object
+      additionalProperties: false
+      required: [skuId, quantity, expectedUnitPrice]
+      properties:
+        skuId: { type: string, format: uuid }
+        quantity: { type: integer, minimum: 1, maximum: 999 }
+        expectedUnitPrice: { type: string, pattern: '^(0|[1-9][0-9]{0,11})$' }
+    CreateOrderRequest:
+      type: object
+      additionalProperties: false
+      required: [orderId, recipientName, phone, address, lines]
+      properties:
+        orderId: { type: string, format: uuid }
+        recipientName: { type: string, minLength: 1, maxLength: 100 }
+        phone: { type: string, minLength: 1, maxLength: 32 }
+        address: { type: string, minLength: 1, maxLength: 500 }
+        note: { type: [string, 'null'], maxLength: 500 }
+        lines: { type: array, minItems: 1, maxItems: 50, items: {$ref: '#/components/schemas/OrderLineRequest'} }
+    ConfirmOrderRequest:
+      type: object
+      additionalProperties: false
+      required: [commandId, expectedVersion]
+      properties:
+        commandId: { type: string, format: uuid }
+        expectedVersion: { type: integer, format: int64, minimum: 0 }
+    ShipOrderRequest:
+      type: object
+      additionalProperties: false
+      required: [commandId, expectedVersion, handoverConfirmed]
+      properties:
+        commandId: { type: string, format: uuid }
+        expectedVersion: { type: integer, format: int64, minimum: 0 }
+        handoverConfirmed: { type: boolean, enum: [true] }
+        carrier: { type: [string, 'null'], maxLength: 100 }
+        tracking: { type: [string, 'null'], maxLength: 100 }
+    DeliverOrderRequest:
+      type: object
+      additionalProperties: false
+      required: [commandId, expectedVersion, deliveryAndCollectionConfirmed]
+      properties:
+        commandId: { type: string, format: uuid }
+        expectedVersion: { type: integer, format: int64, minimum: 0 }
+        deliveryAndCollectionConfirmed: { type: boolean, enum: [true] }
+    CancelOrderRequest:
+      type: object
+      additionalProperties: false
+      required: [commandId, expectedVersion, reason]
+      properties:
+        commandId: { type: string, format: uuid }
+        expectedVersion: { type: integer, format: int64, minimum: 0 }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    OrderReceipt:
+      type: object
+      required: [orderId, commandId, action, resultingVersion, status, paymentStatus, actorId, createdAt]
+      properties:
+        orderId: { type: string, format: uuid }
+        commandId: { type: string, format: uuid }
+        action: {$ref: '#/components/schemas/OrderAction'}
+        expectedVersion: { type: [integer, 'null'], format: int64, minimum: 0 }
+        resultingVersion: { type: integer, format: int64, minimum: 0 }
+        fromStatus: { type: [string, 'null'] }
+        fromPaymentStatus: { type: [string, 'null'] }
+        status: {$ref: '#/components/schemas/OrderStatus'}
+        paymentStatus: {$ref: '#/components/schemas/PaymentStatus'}
+        actorId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        carrier: { type: [string, 'null'], maxLength: 100 }
+        tracking: { type: [string, 'null'], maxLength: 100 }
+        reason: { type: [string, 'null'], maxLength: 500 }
+    OrderSummary:
+      type: object
+      required: [orderId, recipientName, total, currency, status, paymentStatus, version, createdAt, updatedAt, updatedBy]
+      properties:
+        orderId: { type: string, format: uuid }
+        recipientName: { type: string }
+        total: { type: string, pattern: '^(0|[1-9][0-9]{0,19})$' }
+        currency: { type: string, enum: [VND] }
+        status: {$ref: '#/components/schemas/OrderStatus'}
+        paymentStatus: {$ref: '#/components/schemas/PaymentStatus'}
+        version: { type: integer, format: int64, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string, format: uuid }
+    OrderPage:
+      type: object
+      required: [content, totalElements, totalPages, number, size]
+      properties:
+        content: { type: array, items: {$ref: '#/components/schemas/OrderSummary'} }
+        totalElements: { type: integer, format: int64, minimum: 0 }
+        totalPages: { type: integer, minimum: 0 }
+        number: { type: integer, minimum: 0 }
+        size: { type: integer, minimum: 0 }
+    OrderSelection:
+      type: object
+      required: [optionId, optionCode, optionName, valueId, valueCode, valueName]
+      properties:
+        optionId: { type: string, format: uuid }
+        optionCode: { type: string }
+        optionName: { type: string }
+        valueId: { type: string, format: uuid }
+        valueCode: { type: string }
+        valueName: { type: string }
+    OrderLine:
+      type: object
+      required: [skuId, productId, productName, skuCode, selections, unitPrice, quantity, lineTotal]
+      properties:
+        skuId: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        skuCode: { type: string }
+        selections: { type: array, items: {$ref: '#/components/schemas/OrderSelection'} }
+        unitPrice: { type: string, pattern: '^(0|[1-9][0-9]{0,11})$' }
+        quantity: { type: integer, minimum: 1, maximum: 999 }
+        lineTotal: { type: string, pattern: '^(0|[1-9][0-9]{0,19})$' }
+    OrderDetail:
+      type: object
+      required: [orderId, recipientName, total, currency, status, paymentStatus, version, createdAt, updatedAt, updatedBy, phone, address, source, pricedAt, createdBy, lines, timeline]
+      properties:
+        orderId: { type: string, format: uuid }
+        recipientName: { type: string }
+        total: { type: string, pattern: '^(0|[1-9][0-9]{0,19})$' }
+        currency: { type: string, enum: [VND] }
+        status: {$ref: '#/components/schemas/OrderStatus'}
+        paymentStatus: {$ref: '#/components/schemas/PaymentStatus'}
+        version: { type: integer, format: int64, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string, format: uuid }
+        phone: { type: string }
+        address: { type: string }
+        note: { type: [string, 'null'], maxLength: 500 }
+        source: { type: string }
+        pricedAt: { type: string, format: date-time }
+        createdBy: { type: string, format: uuid }
+        lines: { type: array, items: {$ref: '#/components/schemas/OrderLine'} }
+        timeline: { type: array, items: {$ref: '#/components/schemas/OrderReceipt'} }
+    InventoryActivity:
+      type: object
+      required: [source, commandId, operation, quantityBefore, quantityAfter, versionAfter, createdAt, createdBy]
+      properties:
+        source: { type: string, enum: [MANUAL, ORDER] }
+        commandId: { type: string, format: uuid }
+        orderId: { type: [string, 'null'], format: uuid }
+        operation: { type: string, enum: [RESTOCK, DAMAGE, LOSS, CORRECTION, RESERVE, RELEASE, CONSUME] }
+        note: { type: [string, 'null'], maxLength: 500 }
+        quantityBefore: { type: integer, minimum: 0 }
+        quantityAfter: { type: integer, minimum: 0 }
+        reservedBefore: { type: [integer, 'null'], minimum: 0 }
+        reservedAfter: { type: [integer, 'null'], minimum: 0 }
+        versionAfter: { type: integer, format: int64, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string, format: uuid }
+    InventoryActivityPage:
+      type: object
+      required: [content, totalElements, totalPages, number, size]
+      properties:
+        content: { type: array, items: {$ref: '#/components/schemas/InventoryActivity'} }
+        totalElements: { type: integer, format: int64, minimum: 0 }
+        totalPages: { type: integer, minimum: 0 }
+        number: { type: integer, minimum: 0 }
+        size: { type: integer, minimum: 0 }
     InventoryItem:
       type: object
-      required: [skuId, productId, skuCode, productName, skuStatus, onHand, version, updatedAt, updatedBy]
+      required: [skuId, productId, skuCode, productName, skuStatus, onHand, reserved, available, version, updatedAt, updatedBy]
       properties:
         skuId: { type: string, format: uuid }
         productId: { type: string, format: uuid }
@@ -1215,6 +1554,8 @@ components:
         productName: { type: string }
         skuStatus: { type: string, enum: [ACTIVE, INACTIVE] }
         onHand: { type: integer, minimum: 0, maximum: 2147483647 }
+        reserved: { type: integer, minimum: 0 }
+        available: { type: integer, minimum: 0 }
         version: { type: integer, format: int64, minimum: 0, description: Zero means opening stock has not been verified. }
         updatedAt: { type: [string, 'null'], format: date-time }
         updatedBy: { type: [string, 'null'], format: uuid }
@@ -1541,6 +1882,8 @@ components:
         shopMediaUpload: { type: boolean }
         inventoryRead: { type: boolean }
         inventoryWrite: { type: boolean }
+        orderRead: { type: boolean }
+        orderWrite: { type: boolean }
     CreateShop:
       type: object
       required: [ownerId, name, slug]

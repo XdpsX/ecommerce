@@ -7,6 +7,7 @@ import java.util.stream.Stream;
 
 import jakarta.validation.ConstraintViolationException;
 
+import org.springframework.beans.BeanInstantiationException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -19,6 +20,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.transaction.TransactionTimedOutException;
 import org.springframework.validation.method.MethodValidationException;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -85,7 +87,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({DataIntegrityViolationException.class, ObjectOptimisticLockingFailureException.class})
     ResponseEntity<Object> persistenceConflict(RuntimeException exception, WebRequest request) {
         String requestPath = path(request);
-        if (isInventoryPath(requestPath)) {
+        if (isInventoryOrOrderPath(requestPath)) {
             logUnexpected(exception, request);
             return response(ApiProblems.generic(HttpStatus.INTERNAL_SERVER_ERROR, requestPath), new HttpHeaders());
         }
@@ -223,14 +225,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     ResponseEntity<Object> unexpected(Exception exception, WebRequest request) throws Exception {
         if (!isApi(request)) throw exception;
-        if (isInventoryPath(path(request))) {
-            if (hasContentionSqlState(exception)
-                    || exception instanceof org.springframework.transaction.TransactionTimedOutException) {
+        if (isInventoryOrOrderPath(path(request))) {
+            if (hasContentionSqlState(exception) || exception instanceof TransactionTimedOutException) {
                 return business(new BusinessException(CommonError.WRITE_CONTENTION), request);
             }
             if (exception instanceof HttpMessageNotReadableException
                     || exception instanceof TypeMismatchException
-                    || exception instanceof org.springframework.beans.BeanInstantiationException bean
+                    || exception instanceof BeanInstantiationException bean
                             && bean.getCause() instanceof IllegalArgumentException) {
                 return business(new BusinessException(CommonError.VALIDATION_FAILED), request);
             }
@@ -413,11 +414,11 @@ public class GlobalExceptionHandler {
     }
 
     private static boolean isShopPath(String path) {
-        return path.startsWith("/api/admin/shops") || (path.startsWith("/api/shops") && !isInventoryPath(path));
+        return path.startsWith("/api/admin/shops") || (path.startsWith("/api/shops") && !isInventoryOrOrderPath(path));
     }
 
-    private static boolean isInventoryPath(String path) {
-        return path.matches("/api/shops/[^/]+/inventory(?:/.*)?");
+    private static boolean isInventoryOrOrderPath(String path) {
+        return path.matches("/api/shops/[^/]+/(?:inventory|orders)(?:/.*)?");
     }
 
     private static boolean isCategoryUpdateEnumValidationError(Throwable exception, WebRequest request) {
