@@ -1,3 +1,4 @@
+import { AddToCart } from "./cart";
 import {
   imageUrl,
   money,
@@ -105,6 +106,15 @@ export async function Discovery({
               </a>
             ))}
           </div>
+          {selected && (
+            <AddToCart
+              key={selected.id}
+              shop={shop.id}
+              productId={productId.toLowerCase()}
+              skuId={selected.id}
+              available={selected.available}
+            />
+          )}
           <p className="description">{description}</p>
         </div>
       </article>

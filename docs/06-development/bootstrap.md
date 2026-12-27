@@ -49,3 +49,11 @@ A workflow definition does not prove a successful run. Consult GitHub Actions fo
 - OpenAPI contracts are checked in; event contracts remain reserved.
 
 Follow [workflow](workflow.md) and [conventions](conventions.md). Agent instructions are in [AGENTS.md](../../AGENTS.md); optional Serena setup is in [tooling](../../tooling/code-intelligence.md).
+
+## Storefront customer cart
+
+1. Apply Identity migrations through V16. Provision the [Storefront client](../../services/identity/README.md) separately from Backoffice. Restrict registration at the ingress before enabling public traffic.
+2. Run Ecommerce through V14 using the same Identity issuer and JWK endpoint. Keep its customer audience separate.
+3. Start Redis and [Storefront BFF](../../services/storefront-bff/README.md) with its client secret. Configure the [environment](environment-variables.md) per process.
+4. Run [Next.js](../../web/storefront/README.md) at http://localhost:3100. Keep OAuth callbacks on that origin. Use HTTPS, secure cookies, exact redirects and a private BFF in deployment. Exclude callback queries, bodies and credentials from logs and bypass shared caches.
+5. Verify guest add, signup, login, scoped cart merge and logout. Review registration rate limits, session operations, signing keys, data retention and password recovery before public release.

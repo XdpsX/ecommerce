@@ -40,7 +40,7 @@ See [Storefront product boundaries](../../../web/storefront/PRODUCT.md) and [des
 
 | Decision | Approved outcome |
 | --- | --- |
-| Cart and checkout | Guests may add to cart. Placing an Order requires a customer account. Customers must authenticate to access their own Orders. |
+| Cart and checkout | Guests may add to a browser-local cart. M2.3 uses Identity registration and the dedicated Storefront BFF for authenticated account carts and recoverable guest imports. Placing an Order requires a customer account. Customers must authenticate to access their own Orders. |
 | Storefront topology | Shared discovery across Shops with separate carts and Orders per Shop. |
 | Customer self-service | Customers track Orders and can request cancellation before carrier handoff or a return after delivery. The Shop reviews requests. |
 

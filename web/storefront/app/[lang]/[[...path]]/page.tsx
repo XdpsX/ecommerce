@@ -1,3 +1,5 @@
+import { CartNavigation, CartOverview, ShopCart } from "../../../cart";
+import { pageNumber } from "../../../catalog";
 import { notFound } from "next/navigation";
 import { Inspiration, InspirationMatches } from "../../../inspiration";
 import { Discovery } from "../../../discovery";
@@ -11,6 +13,7 @@ const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 export async function generateMetadata({ params }: Props) {
   const { lang, path = [] } = await params;
   const titles: Record<string, string[]> = {
+    cart: ["Giỏ hàng", "Cart"],
     products: ["Sản phẩm", "Products"],
     shops: ["Cửa hàng", "Shops"],
     rooms: ["Không gian", "Rooms"],
@@ -18,7 +21,12 @@ export async function generateMetadata({ params }: Props) {
     search: ["Tìm kiếm", "Search"],
     "": ["Cảm hứng cho tổ ấm", "Home inspiration"],
   };
-  const section = path.length === 4 ? "products" : (path[0] ?? "");
+  const section =
+    path[2] === "cart"
+      ? "cart"
+      : path.length === 4
+        ? "products"
+        : (path[0] ?? "");
   return { title: titles[section]?.[Number(lang === "en")] ?? "Nếp" };
 }
 
@@ -33,17 +41,24 @@ export default async function Page({ params, searchParams }: Props) {
     categories: en ? "Categories" : "Danh mục",
     rooms: en ? "Rooms" : "Không gian",
   };
-  if (route && route !== "search" && !Object.hasOwn(nav, route)) notFound();
+  if (
+    route &&
+    route !== "cart" &&
+    route !== "search" &&
+    !Object.hasOwn(nav, route)
+  )
+    notFound();
   if (route === "shops") {
     if (
       (id && !uuid.test(id)) ||
       (path.length > 2 &&
+        !(path.length === 3 && kind === "cart") &&
         (path.length !== 4 || kind !== "products" || !uuid.test(product)))
     )
       notFound();
   } else if (
     path.length > 2 ||
-    (id && (route === "products" || route === "search"))
+    (id && (route === "cart" || route === "products" || route === "search"))
   )
     notFound();
   const query = new URLSearchParams();
@@ -113,6 +128,9 @@ export default async function Page({ params, searchParams }: Props) {
             </svg>
           </button>
         </form>
+        <CartNavigation
+          shop={route === "shops" ? id?.toLowerCase() : undefined}
+        />
         <a
           className="lang"
           href={alternate}
@@ -123,7 +141,14 @@ export default async function Page({ params, searchParams }: Props) {
         </a>
       </header>
       <main id="main">
-        {!route || route === "rooms" || route === "categories" ? (
+        {route === "cart" ? (
+          <CartOverview
+            page={pageNumber(query.get("page") ?? "")}
+            logout={query.get("logout")}
+          />
+        ) : kind === "cart" && route === "shops" ? (
+          <ShopCart key={id} shop={id.toLowerCase()} />
+        ) : !route || route === "rooms" || route === "categories" ? (
           <Inspiration
             root={root}
             route={route}

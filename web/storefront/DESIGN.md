@@ -13,3 +13,7 @@ This M2.1 sample uses a Vietnamese home magazine as a visual reference. An inter
 Use a responsive product grid. Keep the Shop name, product name, starting VND price and availability readable outside the photo. Use the lowest in-stock price when possible. Keep sold-out items discoverable unless the visitor filters for stock.
 
 Use the gallery on the left and selection on the right, stacked on mobile. Label each combination with option values and availability. Selecting it changes the effective price and associated image together. Use visible focus and current-state cues on links. Keep the selected SKU and gallery position when switching language. Explain unavailable selections and offer a retry during catalog outages.
+
+## Shop cart
+
+Keep Cart and sign-in visible alongside discovery. Show each Shop separately. Pair the item photo and variant with a labelled quantity, explicit update and removal. Show merchandise subtotal beside the lines on large screens and below them on phones. Label price changes, insufficient stock and unavailable items in text. Announce updates and keep focus near a removed item. During merge review distinguish the two carts. Explain that stock is not reserved and checkout is pending.

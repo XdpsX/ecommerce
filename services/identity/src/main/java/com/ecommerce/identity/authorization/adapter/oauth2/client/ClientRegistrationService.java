@@ -25,6 +25,8 @@ import com.ecommerce.identity.config.IdentityProperties;
 
 @Service
 public class ClientRegistrationService implements ClientRegistration {
+    public static final String STOREFRONT = "storefront-bff";
+    public static final Set<String> STOREFRONT_SCOPES = Set.of("openid", "profile", "storefront.api");
     private static final Set<String> ALLOWED_SCOPES =
             Set.of("openid", "profile", "ecommerce.api", "identity.admin", "media.api");
 
@@ -106,7 +108,8 @@ public class ClientRegistrationService implements ClientRegistration {
             throw new IllegalArgumentException("The named OAuth client does not exist.");
         }
         RegisteredClient client = clients.findByClientId(clientId);
-        if (client == null
+        if (STOREFRONT.equals(clientId)
+                || client == null
                 || !client.getClientAuthenticationMethods().contains(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 || !client.getAuthorizationGrantTypes().contains(AuthorizationGrantType.AUTHORIZATION_CODE)) {
             throw new IllegalArgumentException(
@@ -133,7 +136,8 @@ public class ClientRegistrationService implements ClientRegistration {
             throw new IllegalArgumentException("The named OAuth client does not exist.");
         }
         RegisteredClient client = clients.findByClientId(clientId);
-        if (client == null
+        if (STOREFRONT.equals(clientId)
+                || client == null
                 || !client.getClientAuthenticationMethods().contains(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 || !client.getAuthorizationGrantTypes().contains(AuthorizationGrantType.AUTHORIZATION_CODE)) {
             throw new IllegalArgumentException(
@@ -158,7 +162,8 @@ public class ClientRegistrationService implements ClientRegistration {
             throw new IllegalArgumentException("The named OAuth client does not exist.");
         }
         RegisteredClient client = clients.findByClientId(clientId);
-        if (client == null
+        if (STOREFRONT.equals(clientId)
+                || client == null
                 || !client.getClientAuthenticationMethods().contains(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 || !client.getAuthorizationGrantTypes().contains(AuthorizationGrantType.AUTHORIZATION_CODE)) {
             throw new IllegalArgumentException(
@@ -231,8 +236,13 @@ public class ClientRegistrationService implements ClientRegistration {
                 || client.getClientName().length() > 200) {
             throw new IllegalStateException("A valid identity.client.client-name is required.");
         }
+        boolean approved = STOREFRONT.equals(client.getClientId())
+                ? STOREFRONT_SCOPES.equals(client.getScopes())
+                        && client.isRefreshTokenGrantEnabled()
+                        && !client.getPostLogoutRedirectUris().isEmpty()
+                : ALLOWED_SCOPES.containsAll(client.getScopes());
         if (client.getRedirectUris().isEmpty()
-                || !ALLOWED_SCOPES.containsAll(client.getScopes())
+                || !approved
                 || !client.getScopes().contains("openid")) {
             throw new IllegalStateException("At least one redirect URI and the approved client scopes are required.");
         }
@@ -243,7 +253,8 @@ public class ClientRegistrationService implements ClientRegistration {
     private void validateUri(String value) {
         URI uri = URI.create(value);
         boolean localhost = "localhost".equalsIgnoreCase(uri.getHost()) || "127.0.0.1".equals(uri.getHost());
-        if (!uri.isAbsolute()
+        if (uri.getHost() == null
+                || !uri.isAbsolute()
                 || uri.getUserInfo() != null
                 || uri.getFragment() != null
                 || !("https".equalsIgnoreCase(uri.getScheme())

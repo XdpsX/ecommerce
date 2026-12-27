@@ -10,7 +10,7 @@ Identity and Ecommerce implement the authentication producer and resource-server
 
 Identity is the OAuth2/OIDC authorization server and the authority for administrator accounts and security entitlements. The Backoffice BFF is the confidential OAuth2/OIDC client, using Authorization Code flow with PKCE, server-side Redis sessions and token relay, as established by ADR-0001. Its RP-initiated logout ends the current browser's Identity SSO session; it does not revoke previously issued access JWTs. Ecommerce is an independent OAuth2 Resource Server: it must never trust the BFF alone for access control. Browser cookies, CSRF, routing and session management belong to the separate BFF implementation.
 
-Customer authentication remains deferred. The Storefront BFF currently handles anonymous catalog reads. The original Issue #11 excluded BFF implementation, delivered separately; the global SHOP_OWNER role now belongs to approved P2.5 work, using existing Identity accounts.
+The dedicated Storefront BFF supports anonymous reads and [customer carts](ecommerce-cart.md). Identity registers customers through the saved Storefront authorization flow. The storefront-bff client requests openid, profile and storefront.api. Its access tokens target storefront-api only. Already issued access tokens may remain usable until expiration after account disablement or grant revocation. The original Issue #11 excluded BFF implementation, delivered separately; the global SHOP_OWNER role now belongs to approved P2.5 work, using existing Identity accounts.
 
 ## Admin authentication lifecycle
 

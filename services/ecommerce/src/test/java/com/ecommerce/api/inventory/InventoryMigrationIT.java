@@ -17,7 +17,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @Testcontainers
-class InventoryMigrationIT {
+public class InventoryMigrationIT {
     @Container
     static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18.6");
 
@@ -140,7 +140,7 @@ class InventoryMigrationIT {
                 .hasStackTraceContaining("Inventory balances and adjustment history disagree");
     }
 
-    static UUID shop(JdbcTemplate jdbc, UUID owner) {
+    public static UUID shop(JdbcTemplate jdbc, UUID owner) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO shops(id,owner_id,name,slug,created_at,created_by,updated_at,updated_by)
@@ -149,7 +149,7 @@ class InventoryMigrationIT {
         return id;
     }
 
-    static UUID sku(JdbcTemplate jdbc, UUID shop, UUID owner, String code, String name) {
+    public static UUID sku(JdbcTemplate jdbc, UUID shop, UUID owner, String code, String name) {
         UUID category = UUID.randomUUID();
         UUID product = UUID.randomUUID();
         UUID sku = UUID.randomUUID();

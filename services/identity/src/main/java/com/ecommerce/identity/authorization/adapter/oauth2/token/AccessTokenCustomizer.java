@@ -21,6 +21,7 @@ import org.springframework.security.web.authentication.WebAuthenticationDetails;
 import org.springframework.stereotype.Component;
 
 import com.ecommerce.identity.admin.domain.Permission;
+import com.ecommerce.identity.authorization.adapter.oauth2.client.ClientRegistrationService;
 import com.ecommerce.identity.authorization.adapter.oauth2.login.AdministratorSubjectResolver;
 import com.ecommerce.identity.config.IdentityProperties;
 
@@ -58,10 +59,14 @@ public class AccessTokenCustomizer implements OAuth2TokenCustomizer<JwtEncodingC
             }
             return;
         }
-        Set<String> scopes = context.getAuthorizedScopes();
+        boolean storefront = ClientRegistrationService.STOREFRONT.equals(
+                context.getRegisteredClient().getClientId());
+        Set<String> scopes = new java.util.HashSet<>(context.getAuthorizedScopes());
+        if (storefront) scopes.retainAll(ClientRegistrationService.STOREFRONT_SCOPES);
         context.getClaims()
                 .claim("scope", String.join(" ", scopes.stream().sorted().toList()));
         List<String> audiences = new ArrayList<>();
+        if (storefront && scopes.contains("storefront.api")) audiences.add("storefront-api");
         if (scopes.contains("ecommerce.api")) {
             audiences.add("ecommerce-api");
         }
@@ -79,8 +84,10 @@ public class AccessTokenCustomizer implements OAuth2TokenCustomizer<JwtEncodingC
                 .map(Permission::code)
                 .sorted()
                 .toList());
-        List<String> roles = new ArrayList<>(
-                identity.entitlements().roles().stream().sorted().toList());
+        List<String> roles = new ArrayList<>(identity.entitlements().roles().stream()
+                .filter(role -> !storefront || "CUSTOMER".equals(role))
+                .sorted()
+                .toList());
         context.getClaims().claim("roles", roles);
         context.getClaims().claim("permissions", permissions);
     }

@@ -11,7 +11,8 @@
   <body>
     <div class="login-shell">
       <header class="login-top">
-        <a class="brand" th:href="${backofficeUrl}" th:aria-label="#{login.backToBackoffice}">
+        <span class="brand" th:if="${storefront}">Commerce</span>
+        <a th:unless="${storefront}" class="brand" th:href="${backofficeUrl}" th:aria-label="#{login.backToBackoffice}">
           <span class="brand-mark" aria-hidden="true">C</span>
           <span class="brand-name">Commerce</span>
           <span class="brand-divider" aria-hidden="true"></span>
@@ -26,8 +27,8 @@
         </nav>
       </header>
 
-      <main class="login-layout">
-        <aside class="login-workspace" aria-hidden="true">
+      <main class="login-layout" th:classappend="${storefront} ? 'customer-layout'">
+        <aside th:unless="${storefront}" class="login-workspace" aria-hidden="true">
           <div class="workspace-caption"><span class="workspace-mark">C</span><span>Commerce Backoffice</span></div>
           <div class="workspace-preview">
             <img class="workspace-light" src="/login-assets/backoffice-light.png" alt="" width="1440" height="1000" />
@@ -38,7 +39,7 @@
         <section class="login-main" aria-labelledby="login-title">
           <div class="login-heading">
             <h1 id="login-title" th:text="#{login.title}">Sign in to Commerce</h1>
-            <p th:text="#{login.description}">Use your administrator account to continue to the Backoffice.</p>
+            <p th:text="${storefront} ? #{register.signIn} : #{login.description}">Use your administrator account to continue to the Backoffice.</p>
           </div>
 
           <p class="login-error" role="alert" th:if="${loginError}" th:text="#{login.failure}">
@@ -55,6 +56,7 @@
 
             <button class="submit" type="submit" th:text="#{login.submit}">Sign in</button>
           </form>
+          <p th:if="${storefront}"><a href="/register" th:text="#{register.title}">Create an account</a></p>
         </section>
       </main>
 

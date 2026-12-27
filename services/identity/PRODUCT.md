@@ -8,7 +8,7 @@ web
 
 ## Users
 
-People authenticating through Identity to reach Backoffice. The current design scope is the administrator sign-in journey, not a new consumer account or Storefront experience.
+Backoffice administrators and Storefront customers authenticating through Identity. Customers can create an account during a pending Storefront authorization.
 
 ## Product Purpose
 
@@ -27,7 +27,7 @@ Provide a clear, trustworthy credential-entry step in the existing OIDC authenti
 - Normal unauthenticated Backoffice entry is intended to initiate BFF authorization automatically. Explicit logout/retry/error states must not cause unintended re-login or redirect loops. This does not change Identity's authentication protocol.
 - No credentials or OAuth tokens move into Backoffice frontend state. Consistent styling does not require React, a shared frontend runtime or a cross-service component library.
 - No registration, password-reset, account-management or other business functionality is added by this design scope.
-- This record covers the Identity login surface only; it does not redefine the whole Identity service or the future Storefront authentication design.
+- Customer registration preserves the pending authorization and returns to credential entry. Only the Storefront journey offers the [registration form](src/main/resources/templates/register.html).
 
 ## Brand Commitments
 

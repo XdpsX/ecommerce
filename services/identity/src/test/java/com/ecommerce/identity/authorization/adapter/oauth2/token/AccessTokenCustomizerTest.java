@@ -88,6 +88,9 @@ class AccessTokenCustomizerTest {
         when(context.getClaims()).thenReturn(claims);
         when(context.getPrincipal()).thenReturn(new UsernamePasswordAuthenticationToken("admin", "secret"));
         when(context.getTokenType()).thenReturn(OAuth2TokenType.ACCESS_TOKEN);
+        when(context.getRegisteredClient())
+                .thenReturn(
+                        mock(org.springframework.security.oauth2.server.authorization.client.RegisteredClient.class));
         when(context.getAuthorizedScopes()).thenReturn(Set.of("media.api"));
 
         new AccessTokenCustomizer(subjects, properties, mock(SessionRegistry.class)).customize(context);
@@ -125,6 +128,9 @@ class AccessTokenCustomizerTest {
         when(context.getClaims()).thenReturn(claims);
         when(context.getPrincipal()).thenReturn(new UsernamePasswordAuthenticationToken("admin", "secret"));
         when(context.getTokenType()).thenReturn(OAuth2TokenType.ACCESS_TOKEN);
+        when(context.getRegisteredClient())
+                .thenReturn(
+                        mock(org.springframework.security.oauth2.server.authorization.client.RegisteredClient.class));
         when(context.getAuthorizedScopes()).thenReturn(Set.of("identity.admin"));
 
         new AccessTokenCustomizer(subjects, properties, mock(SessionRegistry.class)).customize(context);

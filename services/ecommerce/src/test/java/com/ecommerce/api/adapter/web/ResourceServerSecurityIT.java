@@ -53,6 +53,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -61,6 +62,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import com.ecommerce.api.adapter.web.support.SecurityProbeConfiguration;
 import com.ecommerce.api.category.application.model.CategoryCreateRequest;
 import com.ecommerce.api.category.application.service.CategoryService;
+import com.ecommerce.api.inventory.InventoryMigrationIT;
 import com.ecommerce.api.shared.model.Status;
 import com.ecommerce.api.shared.model.Visibility;
 import com.nimbusds.jose.jwk.JWKSet;
@@ -76,6 +78,76 @@ import com.sun.net.httpserver.HttpServer;
 @Import(SecurityProbeConfiguration.class)
 @Testcontainers
 class ResourceServerSecurityIT {
+    @Test
+    @Transactional
+    void customerRoutesRequireIndependentAudienceScopePermissionAndMatchingSubject() throws Exception {
+        String id = UUID.randomUUID().toString();
+        UUID owner = UUID.randomUUID();
+        UUID shop = InventoryMigrationIT.shop(jdbc, owner);
+        String path = "/api/customer/shops/" + shop + "/cart";
+        var read = List.of("cart:read");
+        String bearer = "Bearer " + token(ISSUER, "storefront-api", read, "storefront.api", id);
+        String write = "Bearer " + token(ISSUER, "storefront-api", List.of("cart:write"), "storefront.api", id);
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path)
+                        .header("Authorization", "Bearer " + token(ISSUER, "ecommerce-api", read, "storefront.api")))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get(path)
+                        .header("Authorization", "Bearer " + token(ISSUER, "storefront-api", read, "ecommerce.api")))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(path).header("Authorization", write)).andExpect(status().isForbidden());
+        mvc.perform(get(path).header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(0))
+                .andExpect(jsonPath("$.lines").isEmpty());
+        mvc.perform(get("/api/workspaces").header("Authorization", bearer)).andExpect(status().isUnauthorized());
+        mvc.perform(put(path).header("Authorization", bearer)).andExpect(status().isForbidden());
+        mvc.perform(put(path)
+                        .header("Authorization", write)
+                        .header("X-Storefront-Subject", id)
+                        .contentType("application/json")
+                        .content("{\"expectedVersion\":0,\"subject\":\"other\",\"lines\":[]}"))
+                .andExpect(status().isBadRequest());
+        for (var request : List.of(put(path), post(path + "/imports"))) {
+            mvc.perform(request.header("Authorization", write)
+                            .header("X-Storefront-Subject", UUID.randomUUID())
+                            .contentType("application/json")
+                            .content("{}"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("CART_SESSION_CHANGED"));
+        }
+        UUID sku = InventoryMigrationIT.sku(jdbc, shop, owner, "CART", "Product");
+        UUID product = jdbc.queryForObject("SELECT product_id FROM skus WHERE id=?", UUID.class, sku);
+        jdbc.update("UPDATE shops SET status='ACTIVE',visibility='PUBLIC' WHERE id=?", shop);
+        jdbc.update("UPDATE products SET publication_status='PUBLISHED' WHERE id=?", product);
+        String lines = """
+                [{"productId":"%s","skuId":"%s","quantity":2}]
+                """.formatted(product, sku);
+        mvc.perform(put(path)
+                        .header("Authorization", write)
+                        .header("X-Storefront-Subject", id)
+                        .contentType("application/json")
+                        .content("{\"expectedVersion\":0,\"lines\":" + lines + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1));
+        UUID receipt = UUID.randomUUID();
+        mvc.perform(post(path + "/imports")
+                        .header("Authorization", write)
+                        .header("X-Storefront-Subject", id)
+                        .contentType("application/json")
+                        .content("""
+                        {"expectedVersion":1,"importId":"%s","lines":%s}
+                        """.formatted(receipt, lines)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resultingVersion").value(2));
+        mvc.perform(get(path + "/imports/" + receipt).header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resultingVersion").value(2));
+        mvc.perform(get(path).header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lines[0].quantity").value(4));
+    }
+
     @Test
     void productGalleryPublicationAndSkuImageEnforceIndependentPermissionsAndIngressValidation() throws Exception {
         String root = "/api/shops/" + UUID.randomUUID() + "/products/" + UUID.randomUUID();

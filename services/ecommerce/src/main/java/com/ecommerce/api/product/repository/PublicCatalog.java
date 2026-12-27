@@ -41,12 +41,59 @@ public class PublicCatalog {
  SELECT s.id,s.product_id,s.image_gallery_entry_id,
  CASE WHEN s.sale_starts_at<=current_timestamp AND current_timestamp<s.sale_ends_at
  THEN s.sale_price ELSE s.base_price END AS price,
- coalesce(b.version>0 AND b.on_hand>b.reserved,false) AS available
+ coalesce(b.version>0 AND b.on_hand>b.reserved,false) AS available,
+ CASE WHEN b.version>0 THEN b.on_hand-b.reserved ELSE 0 END AS remaining
  FROM skus s LEFT JOIN inventory_balances b ON b.sku_id=s.id AND b.shop_id=s.shop_id
  WHERE s.status='ACTIVE' AND s.base_price IS NOT NULL
  AND ARRAY(SELECT option_id FROM product_options WHERE product_id=s.product_id ORDER BY option_id)
  = ARRAY(SELECT option_id FROM sku_option_values WHERE sku_id=s.id ORDER BY option_id)
  """;
+
+    private static final String LABEL = """
+ (SELECT string_agg(o.name||': '||v.name,' · ' ORDER BY po.position)
+ FROM product_options po JOIN variant_options o ON o.id=po.option_id
+ JOIN sku_option_values sv ON sv.sku_id=s.id AND sv.option_id=o.id
+ JOIN variant_option_values v ON v.id=sv.value_id WHERE po.product_id=s.product_id)
+ """;
+
+    public record LineFact(
+            UUID skuId,
+            UUID productId,
+            String shopName,
+            String name,
+            String variant,
+            String image,
+            Long price,
+            boolean sufficient) {}
+
+    public List<LineFact> evaluate(UUID shopId, UUID[] skus, Integer[] quantities) {
+        return dsl.fetch("""
+ WITH offers AS (
+ """ + OFFERS + """
+ ), visible AS (
+ SELECT p.id,p.name
+ """ + PRODUCTS + """
+ )
+ SELECT a.id,a.product_id,h.name,p.name,
+ CASE WHEN p.id IS NOT NULL THEN
+ """ + LABEL + """
+ END,
+ coalesce(g.preview_url,cover.preview_url),
+ CASE WHEN p.id IS NOT NULL THEN s.price::bigint END,
+ coalesce(s.remaining>=r.quantity,false)
+ FROM shops shop LEFT JOIN (
+ """ + SHOPS + """
+ ) h ON h.id=shop.id
+ LEFT JOIN unnest(?::uuid[],?::integer[]) r(sku_id,quantity) ON true
+ LEFT JOIN skus a ON a.shop_id=shop.id AND a.id=r.sku_id
+ LEFT JOIN offers s ON s.id=a.id
+ LEFT JOIN visible p ON p.id=s.product_id
+ LEFT JOIN product_gallery_entries g ON g.product_id=p.id AND g.id=s.image_gallery_entry_id
+ LEFT JOIN product_gallery_entries cover ON cover.product_id=p.id AND cover.position=0
+ WHERE shop.id=?
+ """, skus, quantities, shopId)
+                .into(LineFact.class);
+    }
 
     private static <T> Page<T> page(List<T> rows) {
         return new Page<>(rows.subList(0, Math.min(SIZE, rows.size())), rows.size() > SIZE);
@@ -100,10 +147,9 @@ public class PublicCatalog {
  WITH offers AS (
  """ + OFFERS + """
  )
- SELECT s.id,(SELECT string_agg(o.name||': '||v.name,' · ' ORDER BY po.position)
- FROM product_options po JOIN variant_options o ON o.id=po.option_id
- JOIN sku_option_values sv ON sv.sku_id=s.id AND sv.option_id=o.id
- JOIN variant_option_values v ON v.id=sv.value_id WHERE po.product_id=s.product_id) AS label,
+ SELECT s.id,
+ """ + LABEL + """
+ AS label,
  s.price::bigint::text,s.available,g.position
  FROM offers s LEFT JOIN product_gallery_entries g ON g.product_id=s.product_id AND g.id=s.image_gallery_entry_id
  WHERE s.product_id=? ORDER BY s.available DESC,s.price,s.id

@@ -5,6 +5,8 @@ import java.time.Duration;
 import java.util.function.Function;
 
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -42,6 +44,7 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
 import org.springframework.security.web.savedrequest.RequestCache;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -209,7 +212,22 @@ public class AuthorizationServerConfiguration {
             SessionRegistry identitySessionRegistry)
             throws Exception {
         http.setSharedObject(SessionRegistry.class, identitySessionRegistry);
+        // Reject unknown or oversized bodies before CSRF reads form parameters.
+        http.addFilterBefore(
+                (request, response, chain) -> {
+                    var incoming = (HttpServletRequest) request;
+                    if ("/register".equals(incoming.getServletPath())
+                            && "POST".equals(incoming.getMethod())
+                            && (request.getContentLengthLong() < 0 || request.getContentLengthLong() > 8192)) {
+                        ((HttpServletResponse) response).setStatus(413);
+                        return;
+                    }
+                    chain.doFilter(request, response);
+                },
+                CsrfFilter.class);
         http.authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers("/register")
+                        .anonymous()
                         .requestMatchers("/login", "/login-assets/**")
                         .permitAll()
                         .anyRequest()

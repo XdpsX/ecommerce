@@ -1,0 +1,45 @@
+name: Storefront CI
+
+on:
+  pull_request:
+    paths:
+      - 'contracts/openapi/storefront.yaml'
+      - 'web/storefront/**'
+      - '!web/storefront/**/*.md'
+      - '.github/workflows/storefront-ci.yml'
+  push:
+    branches: ['develop', 'main', 'phase/**']
+    paths:
+      - 'contracts/openapi/storefront.yaml'
+      - 'web/storefront/**'
+      - '!web/storefront/**/*.md'
+      - '.github/workflows/storefront-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: storefront-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web/storefront
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Install pnpm
+        run: npm install --global pnpm@12.9.1
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Check formatting
+        run: pnpm format:check
+      - run: pnpm build
+      - run: pnpm test

@@ -31,7 +31,7 @@ import io.swagger.v3.parser.core.models.ParseOptions;
 
 class EcommerceOpenApiContractTest {
     @Test
-    void publicDiscoveryExposesOnlyAnonymousReads() {
+    void storefrontSeparatesAnonymousDiscoveryFromBearerAndSessionCarts() {
         var file = Path.of("../../contracts/openapi/storefront.yaml")
                 .toAbsolutePath()
                 .normalize();
@@ -40,12 +40,30 @@ class EcommerceOpenApiContractTest {
         var api = result.getOpenAPI();
         assertThat(api.getServers()).extracting("url").containsExactlyInAnyOrder("/api/public", "/api/storefront");
         assertThat(api.getSecurity()).isNullOrEmpty();
-        assertThat(api.getPaths().keySet())
-                .containsExactlyInAnyOrder("/products", "/shops", "/shops/{shopId}/products/{productId}");
-        api.getPaths().values().forEach(path -> {
+        for (var key : List.of("/products", "/shops", "/shops/{shopId}/products/{productId}")) {
+            var path = api.getPaths().get(key);
             assertThat(path.readOperations()).containsExactly(path.getGet());
             assertThat(path.getGet().getSecurity()).isNullOrEmpty();
-        });
+        }
+        assertThat(api.getPaths().get("/shops/{shopId}/cart/quote").getPost().getSecurity())
+                .isNullOrEmpty();
+        String cart = "/shops/{shopId}/cart";
+        for (var base : Map.of("/customer", "AccessToken", "/storefront/customer", "Session")
+                .entrySet()) {
+            for (String suffix : List.of("/carts", cart, cart + "/imports", cart + "/imports/{importId}")) {
+                var path = api.getPaths().get(base.getKey() + suffix);
+                assertThat(path.getServers()).extracting("url").containsExactly("/api");
+                for (var op : path.readOperations()) {
+                    assertThat(op.getSecurity())
+                            .singleElement()
+                            .satisfies(rule -> assertThat(rule).containsOnlyKeys(base.getValue()));
+                    if (op.getRequestBody() != null) {
+                        assertThat(op.getResponses()).containsKey("409");
+                        assertThat(op.getParameters()).extracting("$ref").contains("#/components/parameters/Subject");
+                    }
+                }
+            }
+        }
     }
 
     @Test

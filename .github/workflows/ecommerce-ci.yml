@@ -5,6 +5,7 @@ on:
     paths:
       - 'services/ecommerce/**'
       - 'contracts/openapi/ecommerce.yaml'
+      - 'contracts/openapi/storefront.yaml'
       - 'services/identity/**'
       - 'tooling/jooq-codegen/**'
       - 'tooling/scripts/codegen-ecommerce.ps1'
@@ -17,6 +18,7 @@ on:
     paths:
       - 'services/ecommerce/**'
       - 'contracts/openapi/ecommerce.yaml'
+      - 'contracts/openapi/storefront.yaml'
       - 'services/identity/**'
       - 'tooling/jooq-codegen/**'
       - 'tooling/scripts/codegen-ecommerce.ps1'

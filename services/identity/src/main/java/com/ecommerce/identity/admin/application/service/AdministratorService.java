@@ -1,5 +1,10 @@
 package com.ecommerce.identity.admin.application.service;
 
+import static com.ecommerce.identity.admin.application.service.CredentialRules.displayNameFallback;
+import static com.ecommerce.identity.admin.application.service.CredentialRules.normalizeDisplayName;
+import static com.ecommerce.identity.admin.application.service.CredentialRules.normalizeUsername;
+import static com.ecommerce.identity.admin.application.service.CredentialRules.validatePassword;
+
 import java.util.Set;
 import java.util.UUID;
 
@@ -107,39 +112,6 @@ public class AdministratorService {
         if (!repository.hasPrivilegedAdministrator()) {
             throw new LastAdministratorException();
         }
-    }
-
-    private String normalizeUsername(String username) {
-        if (username == null || username.isBlank() || username.trim().length() > 190) {
-            throw new AdministratorException("Username must contain between 1 and 190 characters.");
-        }
-        return username.trim().toLowerCase(java.util.Locale.ROOT);
-    }
-
-    private void validatePassword(String rawPassword) {
-        if (rawPassword == null
-                || rawPassword.length() < 12
-                || rawPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
-            throw new AdministratorException(
-                    "Password must contain at least 12 characters and at most 72 UTF-8 bytes.");
-        }
-    }
-
-    private String normalizeDisplayName(String displayName) {
-        String normalized = displayName == null ? "" : displayName.strip();
-        int length = normalized.codePointCount(0, normalized.length());
-        if (length < 1 || length > 100) {
-            throw new AdministratorException("Display name must contain between 1 and 100 characters.");
-        }
-        return normalized;
-    }
-
-    private String displayNameFallback(String normalizedUsername) {
-        int length = normalizedUsername.codePointCount(0, normalizedUsername.length());
-        if (length <= 100) {
-            return normalizedUsername;
-        }
-        return normalizedUsername.substring(0, normalizedUsername.offsetByCodePoints(0, 100));
     }
 
     private boolean isUsernameConstraintViolation(DataIntegrityViolationException exception) {

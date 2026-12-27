@@ -7,7 +7,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [Nếp](http://127.0.0.1:3100/vi) or [Products](http://127.0.0.1:3100/en/products). Start [Ecommerce](../../services/ecommerce/README.md) and the separate [Storefront BFF](../../services/storefront-bff/README.md) for discovery. Set server-only `STOREFRONT_BFF_URL` in the shell or .env.local if its origin differs from http://127.0.0.1:8182. No Identity session or owner token is required. Without the BFF or Ecommerce the editorial routes work and catalog routes offer retry.
+Open [Nếp](http://localhost:3100/vi) or [Products](http://localhost:3100/en/products). Start [Ecommerce](../../services/ecommerce/README.md) and the separate [Storefront BFF](../../services/storefront-bff/README.md) for discovery. Set server-only `STOREFRONT_BFF_URL` in the shell or .env.local if its origin differs from http://127.0.0.1:8182. No Identity session or owner token is required. Without the BFF or Ecommerce the editorial routes work and catalog routes offer retry.
 
 Run `pnpm build`, then `pnpm test` for HTTP checks against the production build with a local fixture API. Run `pnpm format:check` for formatting and `pnpm start` to serve the production build. Tests use temporary ports.
 
@@ -16,6 +16,12 @@ Run `pnpm build`, then `pnpm test` for HTTP checks against the production build 
 The [public contract](../../contracts/openapi/storefront.yaml) is shared by the BFF and Ecommerce. Server components only call the BFF at /api/storefront with no shared cache, redirects or browser credentials. Search matches Product and Shop names literally, ignoring case. The stock filter and paging are URL state. Use /vi/shops/{shopId}/products/{productId} with optional sku and photo parameters. A removed SKU leaves no selected price until another valid variant is chosen. Public previews use res.cloudinary.com. A price and availability are observations at read time. Selection does not hold stock.
 
 The home, room and category features are editorial samples in content.ts. Category links submit text searches and do not assert master-data membership. See [product decisions](PRODUCT.md) and [design](DESIGN.md).
+
+## Cart and sign-in
+
+Visit /vi/cart or /en/shops/{shopId}/cart. Use localhost consistently in development. Set STOREFRONT_PUBLIC_ORIGIN and IDENTITY_ISSUER to match the [BFF](../../services/storefront-bff/README.md) at build and runtime. Next.js proxies the explicit Cart, session and OAuth routes, validates redirects and forwards only the Storefront session cookie. Keep Redis credentials and the client secret out of Next.js.
+
+[Cart ownership and recovery](../../docs/03-architecture/ecommerce-cart.md) describe what survives a reload. Browser storage and Web Locks are required for persistent guest intent. Memory-only mode cannot recover after full navigation. Test with two tabs, refresh after a dropped import response, then sign out before switching accounts.
 
 ## Search engines
 

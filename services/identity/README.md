@@ -33,6 +33,29 @@ From the repository root, run `tooling/scripts/codegen-identity.ps1` on Windows 
 
 The `identity_security_state` singleton serializes bootstrap and privileged administrator mutations. Mutations recheck the actor's enabled state, `SUPER_ADMIN` role and current permission in the database, and roll back if they would remove the last enabled administrator with the required management permissions. Ecommerce independently checks the selected account detail for enabled state and `SHOP_OWNER` before Shop creation and activation.
 
+## Storefront customer registration
+
+Apply V16 and complete administrator bootstrap before opening registration. Bootstrap requires an empty account registry on first use. Run the existing interactive client command once per environment. Use a separate process with these overrides, leaving the Backoffice configuration intact. Replace both example origins with the public Storefront HTTPS origin.
+
+```text
+IDENTITY_CLIENT_ID=storefront-bff
+IDENTITY_CLIENT_NAME=Storefront
+IDENTITY_CLIENT_SCOPES=openid,profile,storefront.api
+IDENTITY_CLIENT_REDIRECT_URIS=https://shop.example.com/login/oauth2/code/storefront
+IDENTITY_CLIENT_POST_LOGOUT_REDIRECT_URIS=https://shop.example.com/bff/storefront/logout/callback
+IDENTITY_REFRESH_GRANT_ENABLED=true
+```
+
+```sh
+java -jar services/identity/target/identity-0.0.1-SNAPSHOT.jar --identity.server-enabled=false --identity.command=register-client
+```
+
+Enter the same separate 32–72 UTF-8 byte secret as `STOREFRONT_CLIENT_SECRET` at the prompt. The client uses client secret basic, authorization code with S256 PKCE and rotating refresh tokens. Its access tokens target `storefront-api` with `storefront.api`. Only `CUSTOMER` and its `cart:read` and `cart:write` permissions apply. New accounts receive just that role. Existing accounts require authorized provisioning. Disabling an account invalidates refresh grants, while issued access tokens can remain valid for their five-minute lifetime plus resource-server clock skew.
+
+From the pending Storefront authorization, `GET /login` offers `GET /register`. The localized form posts `application/x-www-form-urlencoded` to `POST /register` with only `_csrf`, `username`, optional `displayName` and `password`. Username is trimmed and lowercased with Locale.ROOT, nonblank and at most 190 UTF-16 units. Display name is stripped to 1–100 Unicode code points, defaulting to the first 100 username code points when omitted. Passwords are unchanged, at least 12 UTF-16 units and at most 72 UTF-8 bytes. Success returns to normal sign-in with the pending authorization intact. Invalid details or duplicate names return a generic localized error without signing in.
+
+Send a known Content-Length up to 8192 bytes. Unknown or oversized bodies receive 413. Each instance allows four simultaneous registration password hashes and returns 429 immediately when full. Before public deployment enforce ingress rate limits and TLS, review session cookies, signing keys, callback allowlists, privacy and account recovery, and keep request bodies and registration outcomes out of logs.
+
 ## Signing key and confidential client
 
 The authorization server is enabled by default. Set `IDENTITY_ISSUER`, `IDENTITY_JWK_SET_PATH` and `IDENTITY_ACTIVE_KEY_ID`; mount the JWK set from a secret store as a read-only file. The active key must be a private RSA signing key of at least 2048 bits using RS256 and the configured `kid`. Startup fails when the key configuration is missing or invalid. The service does not generate or replace signing keys at startup. `IDENTITY_SERVER_ENABLED=false` is intended only for non-web commands and isolated tests.

@@ -108,6 +108,8 @@ class AuthorizationCodeFlowIT {
     @Autowired
     AdministratorService administratorService;
 
+    private String clientId = CLIENT_ID;
+    private String clientSecret = CLIENT_SECRET;
     private HttpClient http;
     private String baseUrl;
     private UUID administratorId;
@@ -185,10 +187,13 @@ class AuthorizationCodeFlowIT {
         jdbc.update("DELETE FROM refresh_token_families");
         jdbc.update("DELETE FROM oauth2_authorization");
         jdbc.update("DELETE FROM oauth2_authorization_consent");
-        jdbc.update("DELETE FROM oauth2_registered_client WHERE client_id = ?", CLIENT_ID);
+        jdbc.update("DELETE FROM oauth2_registered_client WHERE client_id IN (?, 'storefront-bff')", CLIENT_ID);
         jdbc.update("DELETE FROM administrator_audit");
         jdbc.update("DELETE FROM administrator_roles");
-        jdbc.update("DELETE FROM administrators WHERE id IN (?, ?)", administratorId, operatorAdministratorId);
+        jdbc.update(
+                "DELETE FROM administrators WHERE id IN (?, ?) OR username = 'cart.user'",
+                administratorId,
+                operatorAdministratorId);
     }
 
     @AfterAll
@@ -831,6 +836,92 @@ class AuthorizationCodeFlowIT {
                 .isEqualTo(1);
     }
 
+    @Test
+    void customerRegistrationPreservesAuthorizationAndConstrainsBothTokenGrants() throws Exception {
+        String registration = baseUrl + "/register";
+        assertThat(get(registration + "?client_id=storefront-bff").statusCode()).isEqualTo(403);
+        clientId = "storefront-bff";
+        clientSecret = "storefront-" + CLIENT_SECRET;
+        clients.save(RegisteredClient.from(clients.findByClientId(CLIENT_ID))
+                .id(UUID.randomUUID().toString())
+                .clientId(clientId)
+                .clientSecret(passwordEncoder.encode(clientSecret))
+                .scopes(scopes -> {
+                    scopes.clear();
+                    scopes.addAll(Set.of("openid", "profile", "storefront.api"));
+                })
+                .build());
+        String scope = "openid profile storefront.api";
+        String url = authorizationRequestUrl("cart-state", scope) + "&ui_locales=vi";
+        getHtml(url.replace(encode(REDIRECT_URI), encode("https://bad.example")));
+        assertThat(get(baseUrl + "/login").body()).doesNotContain("/register");
+        getHtml(url);
+        assertThat(get(baseUrl + "/login").body()).contains("/register").doesNotContain("Backoffice");
+        String page = get(registration).body();
+        assertThat(page).contains("new-password", "lang=\"vi\"");
+        String password = "  keep spaces  ";
+        String fields = "username=" + encode("  Cart.User  ") + "&displayName=" + encode("  Lan  ") + "&password="
+                + encode(password);
+        assertThat(postForm(registration, fields).statusCode()).isNotEqualTo(200);
+        assertThat(postForm(registration, "a".repeat(8193)).statusCode()).isEqualTo(413);
+        String body = fields + "&_csrf=" + encode(csrfToken(page));
+        for (String key : List.of("role", "enabled", "subject", "username")) {
+            assertThat(postForm(registration, body + "&" + key + "=admin").statusCode())
+                    .isEqualTo(400);
+        }
+        assertThat(postForm(registration, body).headers().firstValue("Location").orElseThrow())
+                .endsWith("/login");
+        var duplicate = postForm(registration, body.replace("Cart.User", USERNAME));
+        assertThat(duplicate.statusCode()).isEqualTo(400);
+        assertThat(duplicate.body()).doesNotContain(password, USERNAME);
+        assertThat(jdbc.queryForList(
+                        "SELECT code FROM roles r JOIN administrator_roles ar ON ar.role_id=r.id WHERE administrator_id=?",
+                        String.class,
+                        administratorId))
+                .containsExactly("SUPER_ADMIN");
+        UUID customer = jdbc.queryForObject(
+                "SELECT id FROM administrators WHERE username='cart.user' AND display_name='Lan'", UUID.class);
+        assertThat(jdbc.queryForList(
+                        "SELECT code FROM roles r JOIN administrator_roles ar ON ar.role_id=r.id WHERE administrator_id=?",
+                        String.class,
+                        customer))
+                .containsExactly("CUSTOMER");
+        jdbc.update("INSERT INTO administrator_roles SELECT ?, id FROM roles WHERE code='SUPER_ADMIN'", customer);
+        String resume = submitLogin("cart.user", password)
+                .headers()
+                .firstValue("Location")
+                .orElseThrow();
+        assertThat(resume).contains("cart-state");
+        var callback =
+                query(URI.create(get(resume).headers().firstValue("Location").orElseThrow())
+                        .getRawQuery());
+        JSONObject grant = tokenRequest("grant_type=authorization_code&code=" + encode(callback.get("code"))
+                        + "&redirect_uri=" + encode(REDIRECT_URI) + "&code_verifier=" + encode(VERIFIER)
+                        + "&scope=identity.admin")
+                .getJSONObject("body");
+        assertCustomerToken(grant, customer);
+        var successor = refresh(grant.getString("refresh_token")).getJSONObject("body");
+        assertCustomerToken(successor, customer);
+        var escalation = tokenRequest("grant_type=refresh_token&refresh_token="
+                + encode(successor.getString("refresh_token")) + "&scope=identity.admin");
+        assertThat(escalation.getInt("status")).isEqualTo(400);
+        administratorService.setEnabled(operatorAdministratorId, customer, false);
+        assertThat(refresh(successor.getString("refresh_token")).getInt("status"))
+                .isEqualTo(400);
+    }
+
+    private void assertCustomerToken(JSONObject response, UUID customer) throws Exception {
+        SignedJWT token = SignedJWT.parse(response.getString("access_token"));
+        assertThat(token.verify(new RSASSAVerifier(SIGNING_KEY.toRSAPublicKey())))
+                .isTrue();
+        var claims = token.getJWTClaimsSet();
+        assertThat(claims.getSubject()).isEqualTo(customer.toString());
+        assertThat(claims.getAudience()).containsExactly("storefront-api");
+        assertThat(claims.getStringClaim("scope")).isEqualTo("openid profile storefront.api");
+        assertThat(claims.getStringListClaim("permissions")).containsExactly("cart:read", "cart:write");
+        assertThat(claims.getStringListClaim("roles")).containsExactly("CUSTOMER");
+    }
+
     private HttpResponse<String> get(String url) throws Exception {
         return http.send(HttpRequest.newBuilder(URI.create(url)).GET().build(), HttpResponse.BodyHandlers.ofString());
     }
@@ -915,7 +1006,7 @@ class AuthorizationCodeFlowIT {
                 .encodeToString(
                         MessageDigest.getInstance("SHA-256").digest(VERIFIER.getBytes(StandardCharsets.US_ASCII)));
         return baseUrl + "/oauth2/authorize?response_type=code"
-                + "&client_id=" + encode(CLIENT_ID)
+                + "&client_id=" + encode(clientId)
                 + "&redirect_uri=" + encode(REDIRECT_URI)
                 + "&scope=" + encode(scope)
                 + "&state=" + encode(state)
@@ -934,7 +1025,7 @@ class AuthorizationCodeFlowIT {
 
     private HttpRequest tokenRequestBuilder(String form) {
         String basic =
-                Base64.getEncoder().encodeToString((CLIENT_ID + ":" + CLIENT_SECRET).getBytes(StandardCharsets.UTF_8));
+                Base64.getEncoder().encodeToString((clientId + ":" + clientSecret).getBytes(StandardCharsets.UTF_8));
         return HttpRequest.newBuilder(URI.create(baseUrl + "/oauth2/token"))
                 .header("Authorization", "Basic " + basic)
                 .header("Content-Type", "application/x-www-form-urlencoded")

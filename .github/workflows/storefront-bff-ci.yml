@@ -1,0 +1,56 @@
+name: Storefront BFF CI
+on:
+  pull_request:
+    paths:
+      - 'contracts/openapi/storefront.yaml'
+      - 'services/storefront-bff/**'
+      - '.github/workflows/storefront-bff-ci.yml'
+  push:
+    branches: ['develop', 'main', 'phase/**']
+    paths:
+      - 'contracts/openapi/storefront.yaml'
+      - 'services/storefront-bff/**'
+      - '.github/workflows/storefront-bff-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: storefront-bff-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+# Retry artifact HTTP requests only; compilation and tests still run once.
+env:
+  MAVEN_OPTS: >-
+    -Daether.transport.http.retryHandler.count=3
+    -Daether.transport.http.retryHandler.interval=15000
+    -Daether.transport.http.retryHandler.intervalMax=30000
+    -Daether.transport.http.retryHandler.serviceUnavailable=429,502,503,504
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Cache Maven Wrapper distribution
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/wrapper/dists
+          key: setup-java-${{ runner.os }}-x64-maven-wrapper-${{ hashFiles('**/.mvn/wrapper/maven-wrapper.properties') }}
+      - name: Cache Maven downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-v1-${{ runner.os }}-${{ runner.arch }}-storefront-bff-${{ hashFiles('services/storefront-bff/pom.xml') }}
+          restore-keys: |
+            maven-v1-${{ runner.os }}-${{ runner.arch }}-storefront-bff-
+      - name: Verify BFF with Redis Testcontainers
+        working-directory: services/storefront-bff
+        run: |
+          chmod +x ./mvnw
+          ./mvnw -B verify

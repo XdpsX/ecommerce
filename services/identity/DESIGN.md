@@ -140,7 +140,7 @@ The owner selected a decorative panel of fictional-data Backoffice screenshots: 
 
 ## Elevation & Depth
 
-Keep the form and screenshot panel flat and quiet. Image-frame borders define the preview; no decorative animation competes with credential entry. Focus uses the same 3px primary outline/3px offset. Sidecar values record shared overlay vocabulary only where needed; the login does not inherit the Backoffice editor or sidebar.
+Storefront sign-in and registration use the same centered credential form, typography, themes and alert treatment without the Backoffice screenshot or navigation. Keep the Backoffice form and screenshot panel flat and quiet. Image-frame borders define the preview; no decorative animation competes with credential entry. Focus uses the same 3px primary outline/3px offset. Sidecar values record shared overlay vocabulary only where needed; the login does not inherit the Backoffice editor or sidebar.
 
 ## Shapes
 

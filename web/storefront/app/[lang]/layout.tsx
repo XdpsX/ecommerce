@@ -1,3 +1,4 @@
+import { CartProvider } from "../../cart";
 import { notFound } from "next/navigation";
 import "../../store.css";
 export const metadata = {
@@ -15,7 +16,9 @@ export default async function Layout({
   if (lang !== "vi" && lang !== "en") notFound();
   return (
     <html lang={lang}>
-      <body>{children}</body>
+      <body>
+        <CartProvider en={lang === "en"}>{children}</CartProvider>
+      </body>
     </html>
   );
 }

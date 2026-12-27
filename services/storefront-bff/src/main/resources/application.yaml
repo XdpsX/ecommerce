@@ -1,7 +1,26 @@
 spring:
+  data:
+    redis:
+      host: ${STOREFRONT_REDIS_HOST:localhost}
+      port: ${STOREFRONT_REDIS_PORT:6379}
+      password: ${STOREFRONT_REDIS_PASSWORD:}
+      connect-timeout: 2s
+      timeout: 2s
+  session:
+    timeout: 30m
+    data:
+      redis:
+        namespace: storefront:sessions
+  http:
+    codecs:
+      max-in-memory-size: 32KB
   application:
     name: storefront-bff
 server:
+  forward-headers-strategy: none
   port: ${STOREFRONT_BFF_PORT:8182}
 storefront:
+  public-origin: ${STOREFRONT_PUBLIC_ORIGIN:http://localhost:3100}
+  issuer: ${IDENTITY_ISSUER:http://localhost:9000}
+  client-secret: ${STOREFRONT_CLIENT_SECRET:}
   ecommerce-uri: ${STOREFRONT_ECOMMERCE_URI:http://127.0.0.1:8080}

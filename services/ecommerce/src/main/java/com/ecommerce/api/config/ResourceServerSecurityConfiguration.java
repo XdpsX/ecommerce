@@ -47,10 +47,15 @@ public class ResourceServerSecurityConfiguration {
             @Value("${identity.jwk-set-uri}") String jwkSetUri,
             @Value("${identity.issuer}") String issuer,
             @Value("${identity.audience}") String audience) {
+        return decoder(jwkSetUri, issuer, audience);
+    }
+
+    static JwtDecoder decoder(String jwkSetUri, String issuer, String audience) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwkSetUri)
                 .jwsAlgorithm(SignatureAlgorithm.RS256)
                 .build();
-        OAuth2TokenValidator<Jwt> audienceValidator = jwt -> jwt.getAudience().contains(audience)
+        OAuth2TokenValidator<Jwt> audienceValidator = jwt -> jwt.getAudience() != null
+                        && jwt.getAudience().contains(audience)
                 ? OAuth2TokenValidatorResult.success()
                 : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Invalid audience", null));
         OAuth2TokenValidator<Jwt> subjectAndIssuedAt = jwt -> jwt.getSubject() != null
@@ -72,7 +77,7 @@ public class ResourceServerSecurityConfiguration {
         return decoder;
     }
 
-    private boolean validSubject(String subject) {
+    private static boolean validSubject(String subject) {
         try {
             UUID.fromString(subject);
             return true;
@@ -81,22 +86,22 @@ public class ResourceServerSecurityConfiguration {
         }
     }
 
-    private boolean validPermissions(Object permissions) {
+    private static boolean validPermissions(Object permissions) {
         if (!(permissions instanceof List<?> values)) {
             return false;
         }
         return values.stream().allMatch(value -> value instanceof String);
     }
 
-    private boolean validStringList(Object values) {
+    private static boolean validStringList(Object values) {
         return values instanceof List<?> list && list.stream().allMatch(value -> value instanceof String);
     }
 
-    private boolean validScope(Object scope) {
+    private static boolean validScope(Object scope) {
         return scope instanceof String;
     }
 
-    private boolean validIssuedAt(Instant issuedAt, Instant expiresAt) {
+    private static boolean validIssuedAt(Instant issuedAt, Instant expiresAt) {
         return !issuedAt.isAfter(Instant.now().plusSeconds(30)) && expiresAt.isAfter(issuedAt);
     }
 
@@ -142,6 +147,8 @@ public class ResourceServerSecurityConfiguration {
                 .authorizeHttpRequests(authorize -> {
                     authorizationRules.orderedStream().forEach(rule -> rule.customize(authorize));
                     authorize
+                            .requestMatchers(HttpMethod.POST, "/api/public/shops/*/cart/quote")
+                            .permitAll()
                             .requestMatchers(
                                     HttpMethod.GET,
                                     "/api/public/shops",
@@ -305,10 +312,14 @@ public class ResourceServerSecurityConfiguration {
     }
 
     private AuthorizationManager<RequestAuthorizationContext> ecommercePermission(String permission) {
+        return scopedPermission("ecommerce.api", permission);
+    }
+
+    static AuthorizationManager<RequestAuthorizationContext> scopedPermission(String scope, String permission) {
         return (authentication, context) -> {
             var authorities = authentication.get().getAuthorities();
             boolean hasScope =
-                    authorities.stream().map(GrantedAuthority::getAuthority).anyMatch("SCOPE_ecommerce.api"::equals);
+                    authorities.stream().map(GrantedAuthority::getAuthority).anyMatch(("SCOPE_" + scope)::equals);
             boolean hasPermission =
                     authorities.stream().map(GrantedAuthority::getAuthority).anyMatch(("PERM_" + permission)::equals);
             return new AuthorizationDecision(hasScope && hasPermission);

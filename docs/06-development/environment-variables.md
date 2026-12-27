@@ -103,5 +103,8 @@ Direct upload has no frontend environment flag. The Backoffice shows the upload 
 | `STOREFRONT_BFF_URL` | Chỉ phía server Next.js, trong môi trường hoặc web/storefront/.env.local. Mặc định `http://127.0.0.1:8182`. |
 | `STOREFRONT_BFF_PORT` | Cổng của Storefront BFF, mặc định `8182`. |
 | `STOREFRONT_ECOMMERCE_URI` | Địa chỉ Ecommerce mà Storefront BFF gọi, mặc định `http://127.0.0.1:8080`. |
+| `STOREFRONT_PUBLIC_ORIGIN` | Next.js và BFF dùng cùng origin. Chỉ `http://localhost:3100` được dùng HTTP khi phát triển. |
+| `STOREFRONT_CLIENT_SECRET` | Chỉ cấp cho BFF, trùng secret đăng ký client storefront-bff. |
+| `STOREFRONT_REDIS_HOST`, `STOREFRONT_REDIS_PORT`, `STOREFRONT_REDIS_PASSWORD` | Redis của BFF, mặc định localhost, 6379 và mật khẩu trống. |
 
-Xem [Storefront BFF](../../services/storefront-bff/README.md) để cấu hình khi Windows giữ cổng 8080.
+Dùng chung `IDENTITY_ISSUER` cho Next.js, BFF và Ecommerce. Xem [Storefront BFF](../../services/storefront-bff/README.md) để cấu hình khi Windows giữ cổng 8080.

@@ -54,6 +54,20 @@ class ClientRegistrationServiceTest {
         savedClient = new AtomicReference<>();
     }
 
+    @Test
+    void storefrontProvisioningRefusesManagementScopes() {
+        var client = properties.getClient();
+        client.setClientId("storefront-bff");
+        client.setRefreshTokenGrantEnabled(true);
+        client.setScopes(Set.of("openid", "profile", "storefront.api", "identity.admin"));
+        assertThatThrownBy(() -> service.register(CLIENT_SECRET.toCharArray()))
+                .isInstanceOf(IllegalStateException.class);
+        client.setScopes(Set.of("openid", "profile", "storefront.api"));
+        stubClientRepository();
+        assertThat(service.register(CLIENT_SECRET.toCharArray())).isTrue();
+        assertThat(savedClient.get().getScopes()).containsExactlyInAnyOrder("openid", "profile", "storefront.api");
+    }
+
     private void stubClientRepository() {
         when(clientRepository.findByClientId(properties.getClient().getClientId()))
                 .thenAnswer(invocation -> savedClient.get());

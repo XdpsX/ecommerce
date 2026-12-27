@@ -409,3 +409,11 @@ input:hover {
     transition-duration: 0.01ms !important;
   }
 }
+
+.customer-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.login-main a {
+  color: var(--primary);
+}

@@ -14,6 +14,28 @@ const gallery = [
 ];
 const api = createServer((req, res) => {
   const url = new URL(req.url, "http://localhost");
+  if (url.pathname === "/api/storefront/session") {
+    res.setHeader("set-cookie", ["STOREFRONT_SESSION=s; HttpOnly", "OTHER=x"]);
+    res.setHeader("content-type", "application/json");
+    return res.end(
+      JSON.stringify({
+        cookie: req.headers.cookie,
+        bearer: req.headers.authorization,
+        forged: req.headers["x-forwarded-user"],
+      }),
+    );
+  }
+  if (url.pathname === "/oauth2/authorization/storefront")
+    return res.writeHead(302, { location: "https://example.org/" }).end();
+  if (url.pathname.endsWith("/cart") && req.method === "PUT") {
+    res.setHeader("content-type", "application/problem+json");
+    return res.writeHead(409).end(
+      JSON.stringify({
+        subject: req.headers["x-storefront-subject"],
+        csrf: req.headers["x-csrf-token"],
+      }),
+    );
+  }
   if (req.headers.cookie || req.headers.authorization)
     return res.writeHead(403).end();
   if (url.pathname === "/api/storefront" + path)
@@ -118,4 +140,63 @@ test("SKU selection keeps exact price, availability, image and locale link toget
     /Variant unavailable/,
   );
   assert.match(await page("/en" + path), /<strong>₫0<\/strong>/);
+});
+
+test("cart pages retain shop, language and metadata", async () => {
+  const path = "/shops/" + id + "/cart";
+  for (const locale of ["/vi", "/en"]) {
+    for (const suffix of [path, "/cart"]) {
+      const html = await page(locale + suffix);
+      assert.match(html, /noindex/);
+      assert.match(html, /<title>(Cart|Giỏ hàng)/);
+      assert.ok(html.includes((locale === "/vi" ? "/en" : "/vi") + suffix));
+    }
+    await page(locale + "/shops/bad/cart", 404);
+    await page(locale + "/cart/other", 404);
+  }
+});
+test("only trusted navigation and session data can cross the proxy", async () => {
+  const cartPage = await fetch(origin + "/vi/cart");
+  assert.equal(cartPage.headers.get("referrer-policy"), "same-origin");
+  assert.match(cartPage.headers.get("cache-control") ?? "", /no-store/);
+  const r = await fetch(origin + "/api/storefront/session", {
+    headers: {
+      cookie: "OTHER=secret; STOREFRONT_SESSION=s",
+      authorization: "Bearer no",
+      "x-forwarded-user": "no",
+    },
+  });
+  assert.deepEqual(await r.json(), { cookie: "STOREFRONT_SESSION=s" });
+  assert.match(r.headers.get("cache-control"), /no-store/);
+  assert.deepEqual(r.headers.getSetCookie(), [
+    "STOREFRONT_SESSION=s; HttpOnly",
+  ]);
+  for (const [path, status] of [
+    ["/api/storefront/customer/admin", 404],
+    ["/oauth2/authorization/storefront?returnTo=https://evil.example", 400],
+    ["/oauth2/authorization/storefront", 502],
+  ]) {
+    assert.equal(
+      (await fetch(origin + path, { redirect: "manual" })).status,
+      status,
+    );
+  }
+  const put = (from, body) =>
+    fetch(origin + "/api/storefront/customer/shops/" + id + "/cart", {
+      method: "PUT",
+      headers: {
+        origin: from,
+        "content-type": "application/json",
+        "x-storefront-subject": id,
+        "x-csrf-token": "secret",
+      },
+      body,
+    });
+  assert.equal((await put("https://evil.example", "{}")).status, 403);
+  const trusted =
+    process.env.STOREFRONT_PUBLIC_ORIGIN ?? "http://localhost:3100";
+  assert.equal((await put(trusted, "x".repeat(32769))).status, 413);
+  const conflict = await put(trusted, "{}");
+  assert.equal(conflict.status, 409);
+  assert.deepEqual(await conflict.json(), { subject: id, csrf: "secret" });
 });

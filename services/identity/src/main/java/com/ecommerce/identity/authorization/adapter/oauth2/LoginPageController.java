@@ -4,13 +4,17 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import com.ecommerce.identity.customer.StorefrontAuthorization;
+
 @Controller
-final class LoginPageController {
+@ConditionalOnProperty(prefix = "identity", name = "server-enabled", havingValue = "true")
+record LoginPageController(StorefrontAuthorization authorization) {
     @GetMapping("/login")
     String login(
             @RequestParam(name = "error", required = false) String error,
@@ -20,6 +24,7 @@ final class LoginPageController {
             Model model) {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Pragma", "no-cache");
+        model.addAttribute("storefront", authorization.pending(request, response));
         model.addAttribute("loginError", error != null);
         var session = request.getSession(false);
         Object themeHint =

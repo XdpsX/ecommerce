@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
-  title: Ecommerce public discovery
-  version: 1.0.0
+  title: Storefront discovery and carts
+  version: 1.1.0
 servers:
   - url: /api/public
     description: Ecommerce upstream, called by Storefront BFF
@@ -87,14 +87,344 @@ paths:
                         imageIndex: {type: [integer, 'null'], minimum: 0, maximum: 9}
         '400': {description: Invalid identifier}
         '404': {description: Unavailable or mismatched resource}
+  /shops/{shopId}/cart/quote:
+    post:
+      operationId: quoteCart
+      description: Anonymous evaluation only. The BFF requires a same-origin Origin header.
+      parameters:
+        - {$ref: '#/components/parameters/ShopId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [lines]
+              properties:
+                lines: {$ref: '#/components/schemas/CartLines'}
+      responses:
+        '200': {$ref: '#/components/responses/Cart'}
+        '400': {description: 'Invalid lines or mismatched Shop, Product or SKU'}
+  /session:
+    servers: [{url: /api/storefront}]
+    get:
+      operationId: storefrontSession
+      security: [{}, {Session: []}]
+      responses:
+        '200':
+          description: Current browser session and CSRF bootstrap
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authenticated, subject, displayName, csrfToken]
+                properties:
+                  authenticated: {type: boolean}
+                  subject: {type: [string, 'null'], format: uuid}
+                  displayName: {type: [string, 'null']}
+                  csrfToken: {type: string}
+        '401': {description: Expired session}
+  /logout:
+    servers: [{url: /api/storefront}]
+    post:
+      operationId: storefrontLogout
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [_csrf, lang]
+              properties:
+                _csrf: {type: string}
+                lang: {type: string, enum: [vi, en]}
+      responses:
+        '303': {description: Sign out via Identity}
+        '403': {description: Origin or CSRF rejected}
+  /customer/carts:
+    servers: [{url: /api}]
+    parameters:
+      - {$ref: '#/components/parameters/Page'}
+    get:
+      operationId: customerCarts
+      security: [{AccessToken: []}]
+      responses:
+        '200': {$ref: '#/components/responses/CartIndex'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+  /customer/shops/{shopId}/cart:
+    servers: [{url: /api}]
+    parameters:
+      - {$ref: '#/components/parameters/ShopId'}
+    get:
+      operationId: customerCart
+      security: [{AccessToken: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Cart'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+    put:
+      operationId: customerReplaceCart
+      security: [{AccessToken: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Subject'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CartUpdate'}
+      responses:
+        '200': {$ref: '#/components/responses/Cart'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '409': {$ref: '#/components/responses/CartConflict'}
+  /customer/shops/{shopId}/cart/imports:
+    servers: [{url: /api}]
+    parameters:
+      - {$ref: '#/components/parameters/ShopId'}
+    post:
+      operationId: customerImportGuest
+      security: [{AccessToken: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Subject'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GuestImport'}
+      responses:
+        '200': {$ref: '#/components/responses/Receipt'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '409': {$ref: '#/components/responses/CartConflict'}
+  /customer/shops/{shopId}/cart/imports/{importId}:
+    servers: [{url: /api}]
+    parameters:
+      - {$ref: '#/components/parameters/ShopId'}
+      - {name: importId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: customerImportReceipt
+      security: [{AccessToken: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Receipt'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '404': {description: No matching receipt in this customer and Shop}
+  /storefront/customer/carts:
+    servers: [{url: /api}]
+    parameters:
+      - {$ref: '#/components/parameters/Page'}
+    get:
+      operationId: browserCarts
+      security: [{Session: []}]
+      responses:
+        '200': {$ref: '#/components/responses/CartIndex'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+  /storefront/customer/shops/{shopId}/cart:
+    servers: [{url: /api}]
+    parameters:
+      - {$ref: '#/components/parameters/ShopId'}
+    get:
+      operationId: browserCart
+      security: [{Session: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Cart'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+    put:
+      operationId: browserReplaceCart
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Subject'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/Csrf'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CartUpdate'}
+      responses:
+        '200': {$ref: '#/components/responses/Cart'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '409': {$ref: '#/components/responses/CartConflict'}
+  /storefront/customer/shops/{shopId}/cart/imports:
+    servers: [{url: /api}]
+    parameters:
+      - {$ref: '#/components/parameters/ShopId'}
+    post:
+      operationId: browserImportGuest
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Subject'}
+        - {$ref: '#/components/parameters/Origin'}
+        - {$ref: '#/components/parameters/Csrf'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GuestImport'}
+      responses:
+        '200': {$ref: '#/components/responses/Receipt'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '409': {$ref: '#/components/responses/CartConflict'}
+  /storefront/customer/shops/{shopId}/cart/imports/{importId}:
+    servers: [{url: /api}]
+    parameters:
+      - {$ref: '#/components/parameters/ShopId'}
+      - {name: importId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: browserImportReceipt
+      security: [{Session: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Receipt'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '404': {description: No matching receipt in this customer and Shop}
 components:
+  securitySchemes:
+    AccessToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Requires storefront-api audience, storefront.api scope and cart:read for GET or cart:write for mutations.
+    Session: {type: apiKey, in: cookie, name: STOREFRONT_SESSION}
+  responses:
+    Cart:
+      description: Current public evaluation. Anonymous quotes have version zero.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/CartView'}
+    CartIndex:
+      description: Nonempty carts in ascending Shop UUID order
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [items, hasNext]
+            properties:
+              hasNext: {type: boolean}
+              items:
+                type: array
+                maxItems: 24
+                items:
+                  type: object
+                  required: [shopId, shopName, lineCount]
+                  properties:
+                    shopId: {type: string, format: uuid}
+                    shopName: {type: [string, 'null']}
+                    lineCount: {type: integer, minimum: 1, maximum: 50}
+    Receipt:
+      description: Original committed result, including on replay after later edits
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [shopId, importId, resultingVersion]
+            properties:
+              shopId: {type: string, format: uuid}
+              importId: {type: string, format: uuid}
+              resultingVersion: {type: integer, format: int64, minimum: 1}
+    CartConflict:
+      description: No mutation. Review current session and cart before editing.
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required: [code]
+            properties:
+              code: {type: string, enum: [CART_SESSION_CHANGED, CART_VERSION_CONFLICT, CART_IMPORT_REUSED, CART_MERGE_LIMIT]}
   parameters:
+    ShopId: {name: shopId, in: path, required: true, schema: {type: string, format: uuid}}
+    Subject:
+      name: X-Storefront-Subject
+      description: Expected authenticated subject for account-switch detection only.
+      in: header
+      required: true
+      schema: {type: string, format: uuid}
+    Origin: {name: Origin, in: header, required: true, schema: {type: string, format: uri}}
+    Csrf: {name: X-CSRF-TOKEN, in: header, required: true, schema: {type: string}}
     Page:
       name: page
       in: query
       description: Zero-based page of 24 items.
       schema: {type: integer, format: int32, minimum: 0, default: 0}
   schemas:
+    CartLines:
+      type: array
+      description: One entry per distinct SKU
+      maxItems: 50
+      items:
+        type: object
+        additionalProperties: false
+        required: [productId, skuId, quantity]
+        properties:
+          productId: {type: string, format: uuid}
+          skuId: {type: string, format: uuid}
+          quantity: {type: integer, minimum: 1, maximum: 999}
+    CartUpdate:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, lines]
+      properties:
+        expectedVersion: {type: integer, format: int64, minimum: 0}
+        lines: {$ref: '#/components/schemas/CartLines'}
+    GuestImport:
+      type: object
+      additionalProperties: false
+      required: [importId, expectedVersion, lines]
+      properties:
+        importId: {type: string, format: uuid}
+        expectedVersion: {type: integer, format: int64, minimum: 0}
+        lines:
+          allOf: [{$ref: '#/components/schemas/CartLines'}]
+          minItems: 1
+    CartView:
+      type: object
+      required: [shopId, shopName, version, lines, subtotal, hasIssues]
+      properties:
+        shopId: {type: string, format: uuid}
+        shopName: {type: [string, 'null']}
+        version: {type: integer, format: int64, minimum: 0}
+        subtotal:
+          type: string
+          pattern: '^[0-9]+$'
+          description: Indicative VND subtotal of currently priceable merchandise. Excludes unavailable lines.
+        hasIssues: {type: boolean, description: 'An unavailable line, insufficient stock or changed price.'}
+        lines:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [productId, skuId, quantity, name, variant, image, unitPrice, observedUnitPrice, priceChanged, status, lineSubtotal]
+            properties:
+              productId: {type: string, format: uuid}
+              skuId: {type: string, format: uuid}
+              quantity: {type: integer, minimum: 1, maximum: 999}
+              name: {type: [string, 'null']}
+              variant: {type: [string, 'null']}
+              image: {type: [string, 'null'], format: uri}
+              unitPrice: {type: [string, 'null'], pattern: '^[0-9]+$'}
+              observedUnitPrice: {type: [string, 'null'], pattern: '^[0-9]+$'}
+              priceChanged: {type: boolean}
+              status: {type: string, enum: [AVAILABLE, INSUFFICIENT_STOCK, UNAVAILABLE]}
+              lineSubtotal: {type: [string, 'null'], pattern: '^[0-9]+$'}
     Shop:
       type: object
       required: [id, name, description]

@@ -46,6 +46,44 @@ class IdentityMigrationIT {
         registry.add("spring.datasource.password", POSTGRES::getPassword);
     }
 
+    @Autowired
+    com.ecommerce.identity.customer.CustomerRegistrationService registration;
+
+    @Test
+    void usernameRaceCreatesExactlyOneCustomerAndMissingRoleRollsBack() throws Exception {
+        var barrier = new java.util.concurrent.CyclicBarrier(2);
+        String username = "U".repeat(190);
+        java.util.concurrent.Callable<Boolean> signup = () -> {
+            barrier.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            try {
+                registration.register(username, null, "a".repeat(72));
+                return true;
+            } catch (com.ecommerce.identity.admin.application.exception.DuplicateAdministratorException duplicate) {
+                return false;
+            }
+        };
+        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(signup);
+            var second = executor.submit(signup);
+            assertThat(first.get()).isNotEqualTo(second.get());
+        }
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT display_name FROM administrators a JOIN administrator_roles ar ON ar.administrator_id=a.id JOIN roles r ON r.id=ar.role_id WHERE r.code='CUSTOMER' AND a.username=?",
+                        String.class,
+                        "u".repeat(190)))
+                .containsExactly("u".repeat(100));
+        jdbcTemplate.update("UPDATE roles SET code='MISSING' WHERE code='CUSTOMER'");
+        try {
+            assertThatThrownBy(() -> registration.register("rollback", "User", "password-123"))
+                    .hasRootCauseInstanceOf(IllegalStateException.class);
+            assertThat(jdbcTemplate.queryForObject(
+                            "SELECT count(*) FROM administrators WHERE username='rollback'", Integer.class))
+                    .isZero();
+        } finally {
+            jdbcTemplate.update("UPDATE roles SET code='CUSTOMER' WHERE code='MISSING'");
+        }
+    }
+
     @Test
     void seedsRequiredPermissionsAndSchema() {
         assertCatalogIsMigrated();
@@ -166,9 +204,9 @@ class IdentityMigrationIT {
                         Boolean.class))
                 .isTrue();
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM roles", Integer.class))
-                .isEqualTo(2);
+                .isEqualTo(3);
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM permissions", Integer.class))
-                .isEqualTo(32);
+                .isEqualTo(34);
         assertThat(jdbcTemplate.queryForList(
                         "SELECT r.code || ':' || p.code FROM role_permissions rp "
                                 + "JOIN roles r ON r.id = rp.role_id JOIN permissions p ON p.id = rp.permission_id "
