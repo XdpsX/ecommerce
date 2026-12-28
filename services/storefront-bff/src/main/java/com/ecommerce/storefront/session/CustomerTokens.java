@@ -50,14 +50,15 @@ public class CustomerTokens {
                 .build());
     }
 
-    private record Tokens(String subject, String access, String refresh, long expires) {
+    private record Tokens(String subject, String access, String refresh, long expires, String logoutHint) {
         @Override
         public String toString() {
             return "Tokens[redacted]";
         }
     }
 
-    private static Tokens checked(String subject, OAuth2AccessToken access, OAuth2RefreshToken refresh) {
+    private static Tokens checked(
+            String subject, OAuth2AccessToken access, OAuth2RefreshToken refresh, String logoutHint) {
         try {
             var claims = JWTParser.parse(access.getTokenValue()).getJWTClaimsSet();
             long expires = Math.min(
@@ -66,14 +67,19 @@ public class CustomerTokens {
             if (!subject.equals(claims.getSubject())
                     || !claims.getAudience().contains("storefront-api")
                     || expires <= Instant.now().getEpochSecond()) throw expired();
-            return new Tokens(subject, access.getTokenValue(), refresh.getTokenValue(), expires);
+            if (logoutHint != null) {
+                var hint = JWTParser.parse(logoutHint).getJWTClaimsSet();
+                if (!subject.equals(hint.getSubject()) || !hint.getAudience().contains("storefront-bff"))
+                    throw expired();
+            }
+            return new Tokens(subject, access.getTokenValue(), refresh.getTokenValue(), expires, logoutHint);
         } catch (java.text.ParseException | NullPointerException error) {
             throw expired();
         }
     }
 
     public Mono<Void> save(WebSession session, OAuth2AuthorizedClient client) {
-        var tokens = checked(client.getPrincipalName(), client.getAccessToken(), client.getRefreshToken());
+        var tokens = checked(client.getPrincipalName(), client.getAccessToken(), client.getRefreshToken(), null);
         String key = "storefront:client:" + UUID.randomUUID();
         return remove(session)
                 .then(redis.opsForValue().set(key, mapper.writeValueAsString(tokens), session.getMaxIdleTime()))
@@ -81,7 +87,19 @@ public class CustomerTokens {
                 .then();
     }
 
-    Mono<Void> remove(WebSession session) {
+    // Identity replaces the original ID token during refresh. Only use its successor for logout.
+    Mono<String> takeLogoutHint(WebSession session, String subject) {
+        String key = session.getAttribute(KEY);
+        if (key == null) return Mono.empty();
+        return redis.opsForValue()
+                .getAndDelete(key)
+                .filter(value -> !value.startsWith("pending:"))
+                .map(value -> mapper.readValue(value, Tokens.class))
+                .filter(tokens -> tokens.subject.equals(subject))
+                .mapNotNull(Tokens::logoutHint);
+    }
+
+    private Mono<Void> remove(WebSession session) {
         String key = session.getAttribute(KEY);
         return key == null ? Mono.empty() : redis.delete(key).then();
     }
@@ -125,7 +143,13 @@ public class CustomerTokens {
                                                 Instant.ofEpochSecond(current.expires)),
                                         new OAuth2RefreshToken(current.refresh, null))))
                                 .timeout(Duration.ofSeconds(4))
-                                .map(result -> checked(subject, result.getAccessToken(), result.getRefreshToken()))
+                                .map(result -> checked(
+                                        subject,
+                                        result.getAccessToken(),
+                                        result.getRefreshToken(),
+                                        result.getAdditionalParameters().get("id_token") instanceof String hint
+                                                ? hint
+                                                : current.logoutHint))
                                 .filter(next -> !current.refresh.equals(next.refresh))
                                 .flatMap(next -> swap(key, marker, mapper.writeValueAsString(next), ttl)
                                         .filter(Boolean::booleanValue)

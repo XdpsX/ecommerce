@@ -4,6 +4,7 @@ import com.ecommerce.api.shared.error.BusinessError;
 import com.ecommerce.api.shared.error.ErrorCategory;
 
 public enum OrderError implements BusinessError {
+    CHECKOUT_ALREADY_PLACED(ErrorCategory.CONFLICT),
     ORDER_NOT_FOUND(ErrorCategory.NOT_FOUND),
     ORDER_COMMAND_NOT_FOUND(ErrorCategory.NOT_FOUND),
     ORDER_SKU_NOT_FOUND(ErrorCategory.NOT_FOUND),

@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.JSONB;
@@ -22,6 +23,8 @@ import org.springframework.stereotype.Repository;
 
 import com.ecommerce.api.generated.jooq.tables.records.OrderCommandsRecord;
 import com.ecommerce.api.order.dto.AfterSalesView.Disposition;
+import com.ecommerce.api.order.dto.CustomerOrderView;
+import com.ecommerce.api.order.dto.CustomerPlacementReceipt;
 import com.ecommerce.api.order.dto.OrderInput.Item;
 import com.ecommerce.api.order.dto.OrderInput.Placement;
 import com.ecommerce.api.order.dto.OrderListQuery;
@@ -108,9 +111,26 @@ public class OrderRepository {
     }
 
     public Detail detail(UUID shopId, UUID id) {
-        var o = dsl.selectFrom(ORDERS)
-                .where(ORDERS.SHOP_ID.eq(shopId), ORDERS.ID.eq(id))
-                .fetchOptional()
+        var order = ORDERS;
+        var o = dsl.select(
+                        order.RECIPIENT_NAME,
+                        order.TOTAL,
+                        order.CURRENCY,
+                        order.STATUS,
+                        order.PAYMENT_STATUS,
+                        order.VERSION,
+                        order.CREATED_AT,
+                        order.UPDATED_AT,
+                        order.UPDATED_BY,
+                        order.PHONE,
+                        order.ADDRESS,
+                        order.NOTE,
+                        order.SOURCE,
+                        order.PRICED_AT,
+                        order.CREATED_BY)
+                .from(order)
+                .where(order.SHOP_ID.eq(shopId), order.ID.eq(id))
+                .fetchOptional(r -> r.into(order))
                 .orElseThrow(() -> new BusinessException(OrderError.ORDER_NOT_FOUND));
         var l = ORDER_LINES;
         var lines = dsl.selectFrom(l)
@@ -182,17 +202,132 @@ public class OrderRepository {
                 c.getReason());
     }
 
+    private static Condition customer(UUID subject) {
+        return ORDERS.SOURCE.eq("STOREFRONT_CART").and(ORDERS.CUSTOMER_SUBJECT.eq(subject));
+    }
+
+    public Optional<UUID> checkoutOrder(UUID subject, UUID shopId, long version) {
+        var o = ORDERS;
+        return dsl.select(o.ID)
+                .from(o)
+                .where(customer(subject), o.SHOP_ID.eq(shopId), o.CHECKOUT_CART_VERSION.eq(version))
+                .fetchOptional(o.ID);
+    }
+
+    public Optional<Placement> customerOriginal(UUID subject, UUID shopId, UUID id) {
+        return original(shopId, id, customer(subject));
+    }
+
+    public boolean claimed(UUID subject, UUID shopId, UUID id) {
+        return dsl.fetchExists(ORDERS, customer(subject), ORDERS.SHOP_ID.eq(shopId), ORDERS.ID.eq(id));
+    }
+
+    public CustomerPlacementReceipt placement(UUID subject, UUID shopId, UUID id) {
+        var o = ORDERS;
+        return dsl.select(o.CREATED_AT, o.TOTAL, o.CURRENCY)
+                .from(o)
+                .where(customer(subject), o.SHOP_ID.eq(shopId), o.ID.eq(id))
+                .fetchOptional(r -> new CustomerPlacementReceipt(
+                        id,
+                        shopId,
+                        r.value1().toInstant(),
+                        r.value2().toString(),
+                        r.value3(),
+                        Status.PLACED,
+                        Payment.UNCOLLECTED))
+                .orElseThrow(() -> new BusinessException(OrderError.ORDER_NOT_FOUND));
+    }
+
+    public CustomerOrderView.Index customerIndex(UUID subject, int page) {
+        var o = ORDERS;
+        var items = dsl.select(o.ID, o.SHOP_ID, o.CREATED_AT, o.TOTAL, o.CURRENCY, o.STATUS, o.PAYMENT_STATUS)
+                .from(o)
+                .where(customer(subject))
+                .orderBy(o.CREATED_AT.desc(), o.SHOP_ID, o.ID)
+                .limit(25)
+                .offset(24L * page)
+                .fetch(r -> new CustomerOrderView.Summary(
+                        r.get(o.ID),
+                        r.get(o.SHOP_ID),
+                        r.get(o.CREATED_AT).toInstant(),
+                        r.get(o.TOTAL).toString(),
+                        r.get(o.CURRENCY),
+                        Status.valueOf(r.get(o.STATUS)),
+                        Payment.valueOf(r.get(o.PAYMENT_STATUS))));
+        return new CustomerOrderView.Index(items.subList(0, Math.min(items.size(), 24)), items.size() > 24);
+    }
+
+    public CustomerOrderView.Detail customerDetail(UUID subject, UUID shopId, UUID id) {
+        var o = ORDERS;
+        var scope = customer(subject).and(o.SHOP_ID.eq(shopId)).and(o.ID.eq(id));
+        var order = dsl.select(
+                        o.CREATED_AT,
+                        o.TOTAL,
+                        o.CURRENCY,
+                        o.STATUS,
+                        o.PAYMENT_STATUS,
+                        o.RECIPIENT_NAME,
+                        o.PHONE,
+                        o.ADDRESS,
+                        o.NOTE)
+                .from(o)
+                .where(scope)
+                .fetchOptional()
+                .orElseThrow(() -> new BusinessException(OrderError.ORDER_NOT_FOUND));
+        var l = ORDER_LINES;
+        var lines = dsl.select(l.fields())
+                .from(l)
+                .join(o)
+                .on(o.SHOP_ID.eq(l.SHOP_ID), o.ID.eq(l.ORDER_ID))
+                .where(scope)
+                .orderBy(l.POSITION)
+                .fetch(r -> new CustomerOrderView.Line(
+                        r.get(l.SKU_ID),
+                        r.get(l.PRODUCT_ID),
+                        r.get(l.PRODUCT_NAME),
+                        r.get(l.SKU_CODE),
+                        customerSelections(r.get(l.SELECTIONS)),
+                        r.get(l.UNIT_PRICE).toString(),
+                        r.get(l.QUANTITY),
+                        r.get(l.LINE_TOTAL).toString()));
+        return new CustomerOrderView.Detail(
+                id,
+                shopId,
+                order.get(o.CREATED_AT).toInstant(),
+                order.get(o.TOTAL).toString(),
+                order.get(o.CURRENCY),
+                Status.valueOf(order.get(o.STATUS)),
+                Payment.valueOf(order.get(o.PAYMENT_STATUS)),
+                order.get(o.RECIPIENT_NAME),
+                order.get(o.PHONE),
+                order.get(o.ADDRESS),
+                order.get(o.NOTE),
+                lines);
+    }
+
+    private List<CustomerOrderView.Selection> customerSelections(JSONB selections) {
+        return java.util.Arrays.stream(json.readValue(selections.data(), Selection[].class))
+                .map(s -> new CustomerOrderView.Selection(s.optionName(), s.valueName()))
+                .toList();
+    }
+
     public Optional<Placement> original(UUID shopId, UUID id) {
+        return original(shopId, id, ORDERS.SOURCE.eq("BACKOFFICE_API"));
+    }
+
+    private Optional<Placement> original(UUID shopId, UUID id, Condition scope) {
         var o = ORDERS;
         var l = ORDER_LINES;
         return dsl.select(o.RECIPIENT_NAME, o.PHONE, o.ADDRESS, o.NOTE)
                 .from(o)
-                .where(o.SHOP_ID.eq(shopId), o.ID.eq(id))
+                .where(o.SHOP_ID.eq(shopId), o.ID.eq(id), scope)
                 .fetchOptional()
                 .map(r -> {
                     var lines = dsl.select(l.SKU_ID, l.QUANTITY, l.UNIT_PRICE)
                             .from(l)
-                            .where(l.SHOP_ID.eq(shopId), l.ORDER_ID.eq(id))
+                            .join(o)
+                            .on(o.SHOP_ID.eq(l.SHOP_ID), o.ID.eq(l.ORDER_ID))
+                            .where(l.SHOP_ID.eq(shopId), l.ORDER_ID.eq(id), scope)
                             .orderBy(l.POSITION)
                             .fetch(line -> new Item(
                                     line.value1(), line.value2(), line.value3().toString()));
@@ -200,12 +335,13 @@ public class OrderRepository {
                 });
     }
 
-    public void place(UUID shopId, Placement input, String currency, List<Line> lines, Receipt event) {
+    public void place(
+            UUID shopId, Placement input, String currency, List<Line> lines, Receipt event, Long cartVersion) {
         var o = ORDERS;
         var at = event.createdAt().atOffset(UTC);
         var total =
                 lines.stream().map(line -> new BigInteger(line.lineTotal())).reduce(BigInteger.ZERO, BigInteger::add);
-        dsl.insertInto(o)
+        var order = dsl.insertInto(o)
                 .set(o.SHOP_ID, shopId)
                 .set(o.ID, input.orderId())
                 .set(o.CURRENCY, currency)
@@ -218,8 +354,13 @@ public class OrderRepository {
                 .set(o.CREATED_AT, at)
                 .set(o.CREATED_BY, event.actorId())
                 .set(o.UPDATED_AT, at)
-                .set(o.UPDATED_BY, event.actorId())
-                .execute();
+                .set(o.UPDATED_BY, event.actorId());
+        if (cartVersion != null) {
+            order.set(o.SOURCE, "STOREFRONT_CART")
+                    .set(o.CUSTOMER_SUBJECT, event.actorId())
+                    .set(o.CHECKOUT_CART_VERSION, cartVersion);
+        }
+        order.execute();
         var l = ORDER_LINES;
         var insert = dsl.insertInto(
                 l,
@@ -309,7 +450,8 @@ public class OrderRepository {
             if (cause instanceof SQLException sql
                     && "23505".equals(sql.getSQLState())
                     && sql.getMessage() != null
-                    && sql.getMessage().contains("\"orders_pk\"")) return true;
+                    && (sql.getMessage().contains("\"orders_pk\"")
+                            || sql.getMessage().contains("\"orders_checkout_unique\""))) return true;
         }
         return false;
     }

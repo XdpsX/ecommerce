@@ -34,19 +34,24 @@ class CustomerSecurityConfiguration {
         AccessDeniedHandler forbidden =
                 (request, response, ex) -> problems.writeSecurity(request, response, HttpStatus.FORBIDDEN);
         String cart = "/api/customer/shops/*/cart";
+        String orders = "/api/customer/shops/*/orders";
         var write = scopedPermission("storefront.api", "cart:write");
         return http.securityMatcher("/api/customer/**")
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(
-                        auth -> auth.requestMatchers(HttpMethod.GET, "/api/customer/carts", cart, cart + "/imports/*")
-                                .access(scopedPermission("storefront.api", "cart:read"))
-                                .requestMatchers(HttpMethod.PUT, cart)
-                                .access(write)
-                                .requestMatchers(HttpMethod.POST, cart + "/imports")
-                                .access(write)
-                                .anyRequest()
-                                .denyAll())
+                .authorizeHttpRequests(auth -> auth.requestMatchers(
+                                HttpMethod.GET, "/api/customer/carts", cart, cart + "/imports/*")
+                        .access(scopedPermission("storefront.api", "cart:read"))
+                        .requestMatchers(HttpMethod.PUT, cart)
+                        .access(write)
+                        .requestMatchers(HttpMethod.POST, cart + "/imports")
+                        .access(write)
+                        .requestMatchers(HttpMethod.POST, orders)
+                        .access(scopedPermission("storefront.api", "customer-order:create"))
+                        .requestMatchers(HttpMethod.GET, "/api/customer/orders", orders + "/*", orders + "/*/placement")
+                        .access(scopedPermission("storefront.api", "customer-order:read"))
+                        .anyRequest()
+                        .denyAll())
                 .exceptionHandling(
                         errors -> errors.authenticationEntryPoint(unauthorized).accessDeniedHandler(forbidden))
                 .oauth2ResourceServer(server -> server.authenticationEntryPoint(unauthorized)

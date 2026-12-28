@@ -18,4 +18,4 @@ On opening a Shop while authenticated, persist the guest generation, original qu
 
 Duplicate quantities add. Limits reject the whole import. Review the two inputs and adjust guest quantities before a new attempt. Another subject cannot resume the frozen import. Guest intent for other Shops waits until opened.
 
-Neither quotes nor mutations reserve stock or place Orders. M2.4 must independently authorize placement, recheck price and availability and supply confirmation and recovery.
+Cart quotes and edits never reserve stock. [Customer checkout](ecommerce-order.md#customer-checkout) independently rechecks the whole cart, current prices and stock and consumes only the placed version.

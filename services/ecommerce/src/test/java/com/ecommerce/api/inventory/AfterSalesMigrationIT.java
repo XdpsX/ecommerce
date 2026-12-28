@@ -33,7 +33,7 @@ SELECT shop_id,id,gen_random_uuid(),'DELIVER',2,3,'SHIPPED','UNCOLLECTED',status
                 "stock",
                 action(1, ",\"reason\":\"CORRECTION\",\"delta\":-1").replace("commandId", "adjustmentId")));
         var before = history();
-        Flyway.configure().dataSource(jdbc.getDataSource()).load().migrate();
+        Flyway.configure().target("13").dataSource(jdbc.getDataSource()).load().migrate();
         assertThat(history()).isEqualTo(before);
         assertThat(jdbc.queryForObject("select count(*) from after_sales_cases", Integer.class))
                 .isZero();

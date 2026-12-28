@@ -97,3 +97,7 @@ Identity V13 and Ecommerce V10 precede Backoffice. Regenerate jOOQ after migrati
 [COD order processing](../../docs/03-architecture/ecommerce-order.md) requires Identity V14 and Ecommerce V11–V12. Drain P4 writers and verify opening counts before accepting reservations.
 
 [After-sales](../../docs/03-architecture/ecommerce-after-sales.md) — Drain legacy Order writers before enabling V13 case commands. Renew Identity V15 grants.
+
+## Customer COD rollout
+
+Deploy Identity V17 and renew customer tokens, then migrate Ecommerce through V15 and verify the [customer Order API](../../docs/03-architecture/ecommerce-order.md#customer-checkout) before enabling the Storefront BFF and UI. Verify counted opening stock and reservation-aware writers. After the first customer placement, pause writes and fix forward if necessary. Older writers cannot preserve the new ownership and source contract.

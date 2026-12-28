@@ -38,25 +38,28 @@ class StorefrontLogoutController {
     @PostMapping(value = "/api/storefront/logout", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
     Mono<ResponseEntity<Void>> logout(
             @AuthenticationPrincipal OidcUser user, ServerWebExchange exchange, WebSession session) {
-        return tokens.remove(session)
-                .then(session.invalidate())
-                .then(exchange.getFormData())
-                .flatMap(form -> {
-                    if (user == null) return Mono.just(unconfirmed());
-                    String state = UUID.randomUUID().toString();
-                    String locale = "en".equals(form.getFirst("lang")) ? "en" : "vi";
-                    var location = UriComponentsBuilder.fromUriString(issuer + "/connect/logout")
-                            .queryParam("id_token_hint", user.getIdToken().getTokenValue())
-                            .queryParam("post_logout_redirect_uri", origin + CALLBACK)
-                            .queryParam("state", state)
-                            .build()
-                            .encode()
-                            .toUri();
-                    return redis.opsForValue()
-                            .setIfAbsent(PREFIX + state, locale, Duration.ofMinutes(5))
-                            .map(saved -> saved ? redirect(location) : unconfirmed())
-                            .onErrorReturn(unconfirmed());
-                });
+        if (user == null) return session.invalidate().thenReturn(unconfirmed());
+        return tokens.takeLogoutHint(session, user.getSubject())
+                .defaultIfEmpty(user.getIdToken().getTokenValue())
+                .flatMap(hint -> session.invalidate()
+                        .then(exchange.getFormData())
+                        .flatMap(form -> logoutRedirect(hint, form.getFirst("lang"))));
+    }
+
+    private Mono<ResponseEntity<Void>> logoutRedirect(String hint, String lang) {
+        String state = UUID.randomUUID().toString();
+        String locale = "en".equals(lang) ? "en" : "vi";
+        var location = UriComponentsBuilder.fromUriString(issuer + "/connect/logout")
+                .queryParam("id_token_hint", hint)
+                .queryParam("post_logout_redirect_uri", origin + CALLBACK)
+                .queryParam("state", state)
+                .build()
+                .encode()
+                .toUri();
+        return redis.opsForValue()
+                .setIfAbsent(PREFIX + state, locale, Duration.ofMinutes(5))
+                .map(saved -> saved ? redirect(location) : unconfirmed())
+                .onErrorReturn(unconfirmed());
     }
 
     @GetMapping(CALLBACK)

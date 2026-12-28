@@ -11,6 +11,7 @@ export type Session = {
   subject: string | null;
   displayName: string | null;
   csrfToken: string;
+  capabilities?: string[];
 };
 export type Fact = {
   productId: string;
@@ -60,7 +61,10 @@ export async function api<T>(
   });
   if (!r.ok) {
     const data = await r.json().catch(() => null);
-    throw Error(data?.code ?? String(r.status));
+    throw Object.assign(Error(data?.code ?? String(r.status)), {
+      status: r.status,
+      orderId: data?.orderId,
+    });
   }
   return r.json();
 }

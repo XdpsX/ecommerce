@@ -11,6 +11,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,7 +38,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Testcontainers
-abstract class OrderFixture {
+public abstract class OrderFixture {
     @Container
     static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18.6");
 
@@ -46,20 +50,20 @@ abstract class OrderFixture {
     }
 
     @Autowired
-    JdbcTemplate jdbc;
+    protected JdbcTemplate jdbc;
 
     @Autowired
-    MockMvc mvc;
+    protected MockMvc mvc;
 
     @MockitoBean
     JwtDecoder decoder;
 
-    final UUID owner = UUID.randomUUID();
-    final UUID command = UUID.randomUUID();
-    UUID shop;
-    UUID sku;
+    protected final UUID owner = UUID.randomUUID();
+    protected final UUID command = UUID.randomUUID();
+    protected UUID shop;
+    protected UUID sku;
 
-    String root;
+    protected String root;
 
     void token(String name, UUID actor, String... permissions) {
         when(decoder.decode(name))
@@ -86,13 +90,17 @@ abstract class OrderFixture {
         jdbc.update("UPDATE shops SET status='ACTIVE',visibility='PUBLIC' WHERE id=?", shop);
     }
 
-    UUID stock(String code, int count) throws Exception {
-        UUID id = sku(jdbc, shop, owner, code, "Product " + code);
+    protected UUID stock(String code, int count) throws Exception {
+        return stock(shop, code, count);
+    }
+
+    protected UUID stock(UUID shopId, String code, int count) throws Exception {
+        UUID id = sku(jdbc, shopId, owner, code, "Product " + code);
         jdbc.update(
                 "UPDATE products SET publication_status='PUBLISHED' WHERE id=(SELECT product_id FROM skus WHERE id=?)",
                 id);
         if (count > 0)
-            send("/api/shops/" + shop + "/inventory/" + id + "/adjustments", "stock", """
+            send("/api/shops/" + shopId + "/inventory/" + id + "/adjustments", "stock", """
             {"adjustmentId":"%s","reason":"CORRECTION","delta":%d,"expectedVersion":0}
             """.formatted(
                                     UUID.randomUUID(), count))
@@ -106,17 +114,17 @@ abstract class OrderFixture {
         jdbc.execute("TRUNCATE shops,categories CASCADE");
     }
 
-    String cases() {
+    protected String cases() {
         return root.replace("/orders", "/after-sales");
     }
 
-    String open(UUID id, UUID order, boolean failed) {
+    protected String open(UUID id, UUID order, boolean failed) {
         return """
 {"caseId":"%s","orderId":"%s","expectedOrderVersion":%d,"reason":"return"%s}
 """.formatted(id, order, failed ? 2 : 3, failed ? ",\"noCodCollectedConfirmed\":true" : "");
     }
 
-    UUID shipped(String... lines) throws Exception {
+    protected UUID shipped(String... lines) throws Exception {
         UUID order = UUID.randomUUID();
         ok(write("", place(order, lines)));
         ok(write("/" + order + "/confirm", action(0, "")));
@@ -124,48 +132,48 @@ abstract class OrderFixture {
         return order;
     }
 
-    String delivery() {
+    protected String delivery() {
         return action(2, ",\"deliveryAndCollectionConfirmed\":true");
     }
 
-    String line(UUID id, int qty) {
+    protected String line(UUID id, int qty) {
         return """
                 {"skuId":"%s","quantity":%d,"expectedUnitPrice":"123"}
                 """.formatted(id, qty).trim();
     }
 
-    String place(UUID id, String... lines) {
+    protected String place(UUID id, String... lines) {
         return """
                 {"orderId":"%s","recipientName":"  Sample %%  ","phone":"0123","address":"Test street","lines":[%s]}
                 """.formatted(id, String.join(",", lines));
     }
 
-    String action(int version, String fields) {
+    protected String action(int version, String fields) {
         return """
                 {"commandId":"%s","expectedVersion":%d%s}
                 """.formatted(UUID.randomUUID(), version, fields);
     }
 
-    ResultActions send(String path, String permission, String body) throws Exception {
+    protected ResultActions send(String path, String permission, String body) throws Exception {
         return mvc.perform(post(path)
                 .header("Authorization", "Bearer " + permission)
                 .contentType("application/json")
                 .content(body));
     }
 
-    ResultActions read(String path) throws Exception {
+    protected ResultActions read(String path) throws Exception {
         return mvc.perform(get(path).header("Authorization", "Bearer read"));
     }
 
-    ResultActions write(String path, String body) throws Exception {
+    protected ResultActions write(String path, String body) throws Exception {
         return send(root + path, path.isEmpty() ? "create" : "write", body);
     }
 
-    String ok(ResultActions response) throws Exception {
+    protected String ok(ResultActions response) throws Exception {
         return response.andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
     }
 
-    void error(ResultActions response, int statusCode, String code) throws Exception {
+    protected void error(ResultActions response, int statusCode, String code) throws Exception {
         response.andExpect(status().is(statusCode)).andExpect(jsonPath("$.code").value(code));
     }
 
@@ -188,5 +196,70 @@ abstract class OrderFixture {
         return """
 {"commandId":"%s","expectedVersion":1,"refundCompleted":true,"externalReference":" REF "}
 """.formatted(command);
+    }
+
+    protected List<String> shopHistory() {
+        return Stream.of(
+                        "shops",
+                        "categories",
+                        "products",
+                        "skus",
+                        "orders",
+                        "order_lines",
+                        "order_commands",
+                        "inventory_order_allocations",
+                        "inventory_balances",
+                        "inventory_order_events",
+                        "inventory_adjustments",
+                        "after_sales_cases",
+                        "after_sales_commands",
+                        "after_sales_inspections",
+                        "inventory_return_events")
+                .map(table -> jdbc.queryForObject(
+                        "select jsonb_agg(row_data order by row_data)::text from (select to_jsonb(t) - 'customer_subject' - 'checkout_cart_version' row_data from "
+                                + table + " t) rows",
+                        String.class))
+                .toList();
+    }
+
+    protected List<ResultActions> race(Callable<ResultActions> firstWrite, Callable<ResultActions> secondWrite)
+            throws Exception {
+        jdbc.execute("""
+            CREATE OR REPLACE FUNCTION pause_order_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN PERFORM pg_advisory_xact_lock(526); RETURN NULL; END $$;
+            DROP TRIGGER IF EXISTS pause_commit ON order_commands;
+            CREATE CONSTRAINT TRIGGER pause_commit AFTER INSERT ON order_commands
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION pause_order_commit()
+            """);
+        try (var workers = Executors.newFixedThreadPool(2);
+                var gate = jdbc.getDataSource().getConnection();
+                var statement = gate.createStatement()) {
+            gate.setAutoCommit(false);
+            try (var lock = statement.executeQuery("SELECT pg_backend_pid(), pg_advisory_xact_lock(526)")) {
+                lock.next();
+                int blocker = lock.getInt(1);
+                var first = workers.submit(firstWrite);
+                int writer = awaitBlockedBy(blocker);
+                var second = workers.submit(secondWrite);
+                awaitBlockedBy(writer);
+                gate.commit();
+                return List.of(first.get(5, TimeUnit.SECONDS), second.get(5, TimeUnit.SECONDS));
+            } finally {
+                gate.rollback();
+            }
+        }
+    }
+
+    private int awaitBlockedBy(int blocker) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1700);
+        while (System.nanoTime() < deadline) {
+            var waiting = jdbc.queryForList("""
+                    SELECT pid FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))
+
+                    """, Integer.class, blocker);
+            if (!waiting.isEmpty()) return waiting.getFirst();
+            Thread.sleep(10);
+        }
+        throw new AssertionError("No Order writer reached blocker " + blocker);
     }
 }

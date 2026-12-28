@@ -9,6 +9,8 @@ import java.util.UUID;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 
+import com.ecommerce.api.shared.error.BusinessException;
+
 import lombok.RequiredArgsConstructor;
 
 @Repository
@@ -58,13 +60,18 @@ class CartRepository {
         return saved;
     }
 
-    void save(UUID subject, CartView cart) {
-        dsl.execute(
-                "UPDATE customer_carts SET version=? WHERE subject=? AND shop_id=?",
-                cart.version(),
+    void clearAndAdvance(UUID subject, UUID shopId, long expectedVersion) {
+        int count = dsl.execute(
+                "UPDATE customer_carts SET version=version+1 WHERE subject=? AND shop_id=? AND version=?",
                 subject,
-                cart.shopId());
-        dsl.execute("DELETE FROM customer_cart_lines WHERE subject=? AND shop_id=?", subject, cart.shopId());
+                shopId,
+                expectedVersion);
+        if (count != 1) throw new BusinessException(CartError.CART_VERSION_CONFLICT);
+        dsl.execute("DELETE FROM customer_cart_lines WHERE subject=? AND shop_id=?", subject, shopId);
+    }
+
+    void save(UUID subject, CartView cart) {
+        clearAndAdvance(subject, cart.shopId(), cart.version() - 1);
         if (cart.lines().isEmpty()) return;
         var l = CUSTOMER_CART_LINES;
         var insert = dsl.insertInto(l, l.SUBJECT, l.SHOP_ID, l.SKU_ID, l.QUANTITY, l.OBSERVED_UNIT_PRICE);

@@ -918,7 +918,8 @@ class AuthorizationCodeFlowIT {
         assertThat(claims.getSubject()).isEqualTo(customer.toString());
         assertThat(claims.getAudience()).containsExactly("storefront-api");
         assertThat(claims.getStringClaim("scope")).isEqualTo("openid profile storefront.api");
-        assertThat(claims.getStringListClaim("permissions")).containsExactly("cart:read", "cart:write");
+        assertThat(claims.getStringListClaim("permissions"))
+                .containsExactly("cart:read", "cart:write", "customer-order:create", "customer-order:read");
         assertThat(claims.getStringListClaim("roles")).containsExactly("CUSTOMER");
     }
 

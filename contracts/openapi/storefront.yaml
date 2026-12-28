@@ -118,12 +118,16 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [authenticated, subject, displayName, csrfToken]
+                required: [authenticated, subject, displayName, csrfToken, capabilities]
                 properties:
                   authenticated: {type: boolean}
                   subject: {type: [string, 'null'], format: uuid}
                   displayName: {type: [string, 'null']}
                   csrfToken: {type: string}
+                  capabilities:
+                    type: array
+                    uniqueItems: true
+                    items: {type: string, enum: ['cart:read', 'customer-order:read', 'customer-order:create']}
         '401': {description: Expired session}
   /logout:
     servers: [{url: /api/storefront}]
@@ -297,15 +301,211 @@ paths:
         '401': {description: Authentication required}
         '403': {description: Access denied}
         '404': {description: No matching receipt in this customer and Shop}
+  /customer/orders:
+    servers: [{url: /api}]
+    get:
+      operationId: customerOrders
+      description: Requires customer-order:read and storefront.api for the authenticated customer.
+      security: [{AccessToken: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Subject'}
+      responses:
+        '200':
+          description: Private customer projection
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerOrders'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '404': {description: No visible order}
+        '409': {$ref: '#/components/responses/CheckoutConflict'}
+  /customer/shops/{shopId}/orders:
+    servers: [{url: /api}]
+    post:
+      operationId: customerPlaceOrder
+      description: Requires customer-order:create and storefront.api for the authenticated customer.
+      security: [{AccessToken: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ShopId'}
+        - {$ref: '#/components/parameters/Subject'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CustomerPlacement'}
+      responses:
+        '201':
+          description: New placement
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlacementReceipt'}
+        '200':
+          description: Exact replay of original placement
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlacementReceipt'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '404': {description: No visible order}
+        '409': {$ref: '#/components/responses/CheckoutConflict'}
+  /customer/shops/{shopId}/orders/{orderId}:
+    servers: [{url: /api}]
+    get:
+      operationId: customerOrder
+      description: Requires customer-order:read and storefront.api for the authenticated customer.
+      security: [{AccessToken: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ShopId'}
+        - {$ref: '#/components/parameters/OrderId'}
+        - {$ref: '#/components/parameters/Subject'}
+      responses:
+        '200':
+          description: Private customer projection
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerOrder'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '404': {description: No visible order}
+        '409': {$ref: '#/components/responses/CheckoutConflict'}
+  /customer/shops/{shopId}/orders/{orderId}/placement:
+    servers: [{url: /api}]
+    get:
+      operationId: customerPlacementReceipt
+      description: Requires customer-order:read and storefront.api for the authenticated customer.
+      security: [{AccessToken: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ShopId'}
+        - {$ref: '#/components/parameters/OrderId'}
+        - {$ref: '#/components/parameters/Subject'}
+      responses:
+        '200':
+          description: Private customer projection
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlacementReceipt'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '404': {description: No visible order}
+        '409': {$ref: '#/components/responses/CheckoutConflict'}
+  /storefront/customer/orders:
+    servers: [{url: /api}]
+    get:
+      operationId: browserOrders
+      description: Requires customer-order:read and storefront.api for the authenticated customer.
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Subject'}
+      responses:
+        '200':
+          description: Private customer projection
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerOrders'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '404': {description: No visible order}
+        '409': {$ref: '#/components/responses/CheckoutConflict'}
+  /storefront/customer/shops/{shopId}/orders:
+    servers: [{url: /api}]
+    post:
+      operationId: browserPlaceOrder
+      description: Requires customer-order:create and storefront.api for the authenticated customer.
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ShopId'}
+        - {$ref: '#/components/parameters/Subject'}
+        - {$ref: '#/components/parameters/Csrf'}
+        - {$ref: '#/components/parameters/Origin'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CustomerPlacement'}
+      responses:
+        '201':
+          description: New placement
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlacementReceipt'}
+        '200':
+          description: Exact replay of original placement
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlacementReceipt'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '404': {description: No visible order}
+        '409': {$ref: '#/components/responses/CheckoutConflict'}
+  /storefront/customer/shops/{shopId}/orders/{orderId}:
+    servers: [{url: /api}]
+    get:
+      operationId: browserOrder
+      description: Requires customer-order:read and storefront.api for the authenticated customer.
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ShopId'}
+        - {$ref: '#/components/parameters/OrderId'}
+        - {$ref: '#/components/parameters/Subject'}
+      responses:
+        '200':
+          description: Private customer projection
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerOrder'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '404': {description: No visible order}
+        '409': {$ref: '#/components/responses/CheckoutConflict'}
+  /storefront/customer/shops/{shopId}/orders/{orderId}/placement:
+    servers: [{url: /api}]
+    get:
+      operationId: browserPlacementReceipt
+      description: Requires customer-order:read and storefront.api for the authenticated customer.
+      security: [{Session: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ShopId'}
+        - {$ref: '#/components/parameters/OrderId'}
+        - {$ref: '#/components/parameters/Subject'}
+      responses:
+        '200':
+          description: Private customer projection
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlacementReceipt'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Access denied}
+        '404': {description: No visible order}
+        '409': {$ref: '#/components/responses/CheckoutConflict'}
 components:
   securitySchemes:
     AccessToken:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Requires storefront-api audience, storefront.api scope and cart:read for GET or cart:write for mutations.
+      description: Requires storefront-api audience, storefront.api scope and operation-specific permissions. Cart reads require cart:read and edits require cart:write.
     Session: {type: apiKey, in: cookie, name: STOREFRONT_SESSION}
   responses:
+    CheckoutConflict:
+      description: Check the current session or review the cart. CHECKOUT_ALREADY_PLACED identifies this customer's original order.
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required: [code]
+            properties:
+              code: {type: string}
+              orderId: {type: string, format: uuid}
     Cart:
       description: Current public evaluation. Anonymous quotes have version zero.
       content:
@@ -351,6 +551,7 @@ components:
             properties:
               code: {type: string, enum: [CART_SESSION_CHANGED, CART_VERSION_CONFLICT, CART_IMPORT_REUSED, CART_MERGE_LIMIT]}
   parameters:
+    OrderId: {name: orderId, in: path, required: true, schema: {type: string, format: uuid}}
     ShopId: {name: shopId, in: path, required: true, schema: {type: string, format: uuid}}
     Subject:
       name: X-Storefront-Subject
@@ -366,6 +567,87 @@ components:
       description: Zero-based page of 24 items.
       schema: {type: integer, format: int32, minimum: 0, default: 0}
   schemas:
+    CustomerPlacement:
+      type: object
+      additionalProperties: false
+      required: [orderId, expectedCartVersion, recipientName, phone, address, lines]
+      properties:
+        orderId: {type: string, format: uuid}
+        expectedCartVersion: {type: integer, format: int64, minimum: 0}
+        recipientName: {type: string, maxLength: 100}
+        phone: {type: string, maxLength: 32}
+        address: {type: string, maxLength: 500}
+        note: {type: [string, 'null'], maxLength: 500}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [skuId, quantity, expectedUnitPrice]
+            properties:
+              skuId: {type: string, format: uuid}
+              quantity: {type: integer, minimum: 1, maximum: 999}
+              expectedUnitPrice: {type: string, pattern: '^(0|[1-9][0-9]{0,11})$'}
+    CustomerOrderSummary:
+      type: object
+      required: [orderId, shopId, placedAt, total, currency, status, paymentStatus]
+      properties:
+        orderId: {type: string, format: uuid}
+        shopId: {type: string, format: uuid}
+        placedAt: {type: string, format: date-time}
+        total: {type: string, pattern: '^[0-9]+$'}
+        currency: {type: string, enum: [VND]}
+        status: {type: string, enum: [PLACED, CONFIRMED, SHIPPED, DELIVERED, CANCELLED]}
+        paymentStatus: {type: string, enum: [UNCOLLECTED, COLLECTED, VOIDED]}
+    PlacementReceipt:
+      allOf:
+        - {$ref: '#/components/schemas/CustomerOrderSummary'}
+        - type: object
+          properties:
+            status: {type: string, enum: [PLACED]}
+            paymentStatus: {type: string, enum: [UNCOLLECTED]}
+    CustomerOrders:
+      type: object
+      required: [items, hasNext]
+      properties:
+        hasNext: {type: boolean}
+        items:
+          type: array
+          maxItems: 24
+          items: {$ref: '#/components/schemas/CustomerOrderSummary'}
+    CustomerOrder:
+      allOf:
+        - {$ref: '#/components/schemas/CustomerOrderSummary'}
+        - type: object
+          required: [recipientName, phone, address, note, lines]
+          properties:
+            recipientName: {type: string}
+            phone: {type: string}
+            address: {type: string}
+            note: {type: [string, 'null']}
+            lines:
+              type: array
+              items:
+                type: object
+                required: [skuId, productId, productName, skuCode, selections, unitPrice, quantity, lineTotal]
+                properties:
+                  skuId: {type: string, format: uuid}
+                  productId: {type: string, format: uuid}
+                  productName: {type: string}
+                  skuCode: {type: string}
+                  selections:
+                    type: array
+                    items:
+                      type: object
+                      required: [optionName, valueName]
+                      properties:
+                        optionName: {type: string}
+                        valueName: {type: string}
+                  quantity: {type: integer}
+                  unitPrice: {type: string, pattern: '^[0-9]+$'}
+                  lineTotal: {type: string, pattern: '^[0-9]+$'}
     CartLines:
       type: array
       description: One entry per distinct SKU

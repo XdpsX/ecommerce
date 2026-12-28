@@ -10,8 +10,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -264,42 +262,6 @@ class OrderManagementIT extends OrderFixture {
 
     private List<ResultActions> race(String firstPath, String firstBody, String secondPath, String secondBody)
             throws Exception {
-        jdbc.execute("""
-            CREATE OR REPLACE FUNCTION pause_order_commit() RETURNS trigger LANGUAGE plpgsql AS $$
-            BEGIN PERFORM pg_advisory_xact_lock(526); RETURN NULL; END $$;
-            DROP TRIGGER IF EXISTS pause_commit ON order_commands;
-            CREATE CONSTRAINT TRIGGER pause_commit AFTER INSERT ON order_commands
-                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION pause_order_commit()
-            """);
-        try (var workers = Executors.newFixedThreadPool(2);
-                var gate = jdbc.getDataSource().getConnection();
-                var statement = gate.createStatement()) {
-            gate.setAutoCommit(false);
-            try (var lock = statement.executeQuery("SELECT pg_backend_pid(), pg_advisory_xact_lock(526)")) {
-                lock.next();
-                int blocker = lock.getInt(1);
-                var first = workers.submit(() -> write(firstPath, firstBody));
-                int writer = awaitBlockedBy(blocker);
-                var second = workers.submit(() -> write(secondPath, secondBody));
-                awaitBlockedBy(writer);
-                gate.commit();
-                return List.of(first.get(5, TimeUnit.SECONDS), second.get(5, TimeUnit.SECONDS));
-            } finally {
-                gate.rollback();
-            }
-        }
-    }
-
-    private int awaitBlockedBy(int blocker) throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1700);
-        while (System.nanoTime() < deadline) {
-            var waiting = jdbc.queryForList("""
-                    SELECT pid FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))
-
-                    """, Integer.class, blocker);
-            if (!waiting.isEmpty()) return waiting.getFirst();
-            Thread.sleep(10);
-        }
-        throw new AssertionError("No Order writer reached blocker " + blocker);
+        return race(() -> write(firstPath, firstBody), () -> write(secondPath, secondBody));
     }
 }

@@ -1,12 +1,14 @@
 package com.ecommerce.api.cart;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ecommerce.api.shared.error.BusinessException;
@@ -18,6 +20,20 @@ import lombok.RequiredArgsConstructor;
 public class CartService {
     private final CartRepository carts;
     private final CartQuote pricing;
+
+    public record CheckoutSnapshot(long version, List<CartInput.Line> lines) {}
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public CheckoutSnapshot lockForCheckout(UUID subject, UUID shopId) {
+        long version = carts.lock(subject, shopId);
+        return new CheckoutSnapshot(
+                version, List.copyOf(requests(carts.lines(subject, shopId)).values()));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void consumeForCheckout(UUID subject, UUID shopId, long expectedVersion) {
+        carts.clearAndAdvance(subject, shopId, expectedVersion);
+    }
 
     public CartView.Index index(UUID subject, int page) {
         if (page < 0) throw CartInput.invalid();

@@ -16,4 +16,8 @@ Use the gallery on the left and selection on the right, stacked on mobile. Label
 
 ## Shop cart
 
-Keep Cart and sign-in visible alongside discovery. Show each Shop separately. Pair the item photo and variant with a labelled quantity, explicit update and removal. Show merchandise subtotal beside the lines on large screens and below them on phones. Label price changes, insufficient stock and unavailable items in text. Announce updates and keep focus near a removed item. During merge review distinguish the two carts. Explain that stock is not reserved and checkout is pending.
+Keep Cart and sign-in visible alongside discovery. Show each Shop separately. Pair the item photo and variant with a labelled quantity, explicit update and removal. Show merchandise subtotal beside the lines on large screens and below them on phones. Label price changes, insufficient stock and unavailable items in text. Announce updates and keep focus near a removed item. During merge review distinguish the two carts. Explain that stock is reserved at placement. Link eligible account carts to checkout.
+
+## Checkout
+
+Keep the Shop and recipient form beside the itemized COD review on wide screens and above it on phones. Show exact totals, changed prices and the absence of extra charges. Focus the first invalid field. Announce pending placement and distinguish an unknown result from a rejection. Offer receipt checks and explicit exact retry before returning to current Order details.

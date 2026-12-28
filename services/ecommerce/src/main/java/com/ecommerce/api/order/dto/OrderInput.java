@@ -40,7 +40,13 @@ public final class OrderInput {
 
         @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
         static Placement parse(JsonNode body) {
-            fields(body, Set.of("orderId", "recipientName", "phone", "address", "note", "lines"));
+            return parse(body, false);
+        }
+
+        static Placement parse(JsonNode body, boolean checkout) {
+            var allowed = new HashSet<>(Set.of("orderId", "recipientName", "phone", "address", "note", "lines"));
+            if (checkout) allowed.add("expectedCartVersion");
+            fields(body, allowed);
             var input = body.path("lines");
             require(input.isArray() && input.size() <= 50);
             var lines = new ArrayList<Item>();

@@ -172,6 +172,8 @@ class StorefrontSecurityConfiguration {
                 .wrap(("{\"code\":\"" + code + "\"}").getBytes(java.nio.charset.StandardCharsets.UTF_8))));
     }
 
+    private static final String UUID_PATH = "[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}";
+
     private static final class CartLogin implements ServerOAuth2AuthorizationRequestResolver {
         final DefaultServerOAuth2AuthorizationRequestResolver delegate;
 
@@ -190,7 +192,8 @@ class StorefrontSecurityConfiguration {
             if (!exchange.getRequest().getPath().value().equals(LOGIN)) return Mono.empty();
             String path = exchange.getRequest().getQueryParams().getFirst("returnTo");
             String target = path != null
-                            && path.matches("/(vi|en)(/shops/[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12})?/cart")
+                            && path.matches("/(vi|en)/(cart|orders|shops/" + UUID_PATH + "/(cart|checkout|orders/"
+                                    + UUID_PATH + "))")
                     ? path
                     : "/vi/cart";
             return delegate.resolve(exchange)

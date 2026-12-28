@@ -4,10 +4,16 @@ const login = "/oauth2/authorization/storefront";
 const callback = "/login/oauth2/code/storefront";
 const logout = "/api/storefront/logout";
 const loggedOut = "/bff/storefront/logout/callback";
-const cart = new RegExp("^/(vi|en)(/shops/" + id + ")?/cart$");
+const destination = new RegExp(
+  "^/(vi|en)/(cart|orders|shops/" + id + "/(cart|checkout|orders/" + id + "))$",
+);
+const orders = "/api/storefront/customer/shops/" + id + "/orders";
 const routes: [string, RegExp, string[]][] = [
   ["GET", /^\/api\/storefront\/session$/, []],
   ["GET", /^\/api\/storefront\/customer\/carts$/, ["page"]],
+  ["GET", /^\/api\/storefront\/customer\/orders$/, ["page"]],
+  ["POST", new RegExp("^" + orders + "$"), []],
+  ["GET", new RegExp("^" + orders + "/" + id + "(/placement)?$"), []],
   ["GET", new RegExp("^" + customer + "(/imports/" + id + ")?$"), []],
   ["PUT", new RegExp("^" + customer + "$"), []],
   ["POST", new RegExp("^" + customer + "/imports$"), []],
@@ -63,7 +69,7 @@ export async function proxy(request: Request) {
     if (!route[2].includes(key) || query.getAll(key).length !== 1)
       return fail(400);
   }
-  if (query.has("returnTo") && !cart.test(query.get("returnTo")!))
+  if (query.has("returnTo") && !destination.test(query.get("returnTo")!))
     return fail(400);
   const origin = new URL(
     process.env.STOREFRONT_PUBLIC_ORIGIN ?? "http://localhost:3100",
@@ -117,7 +123,8 @@ export async function proxy(request: Request) {
     const redirect = result.headers.get("location");
     if (redirect) {
       const target = new URL(redirect, origin);
-      const local = target.origin === origin && cart.test(target.pathname);
+      const local =
+        target.origin === origin && destination.test(target.pathname);
       const approved =
         target.origin === issuer &&
         ((path === login && target.pathname === "/oauth2/authorize") ||

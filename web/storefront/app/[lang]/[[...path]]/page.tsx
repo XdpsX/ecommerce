@@ -1,3 +1,4 @@
+import { Checkout, CustomerOrders, CustomerOrder } from "../../../checkout";
 import { CartNavigation, CartOverview, ShopCart } from "../../../cart";
 import { pageNumber } from "../../../catalog";
 import { notFound } from "next/navigation";
@@ -14,6 +15,9 @@ export async function generateMetadata({ params }: Props) {
   const { lang, path = [] } = await params;
   const titles: Record<string, string[]> = {
     cart: ["Giỏ hàng", "Cart"],
+    checkout: ["Đặt hàng", "Checkout"],
+    orders: ["Đơn hàng của tôi", "My orders"],
+    order: ["Chi tiết đơn hàng", "Order details"],
     products: ["Sản phẩm", "Products"],
     shops: ["Cửa hàng", "Shops"],
     rooms: ["Không gian", "Rooms"],
@@ -21,12 +25,7 @@ export async function generateMetadata({ params }: Props) {
     search: ["Tìm kiếm", "Search"],
     "": ["Cảm hứng cho tổ ấm", "Home inspiration"],
   };
-  const section =
-    path[2] === "cart"
-      ? "cart"
-      : path.length === 4
-        ? "products"
-        : (path[0] ?? "");
+  const section = path[2] === "orders" ? "order" : (path[2] ?? path[0] ?? "");
   return { title: titles[section]?.[Number(lang === "en")] ?? "Nếp" };
 }
 
@@ -44,6 +43,7 @@ export default async function Page({ params, searchParams }: Props) {
   if (
     route &&
     route !== "cart" &&
+    route !== "orders" &&
     route !== "search" &&
     !Object.hasOwn(nav, route)
   )
@@ -52,13 +52,19 @@ export default async function Page({ params, searchParams }: Props) {
     if (
       (id && !uuid.test(id)) ||
       (path.length > 2 &&
-        !(path.length === 3 && kind === "cart") &&
-        (path.length !== 4 || kind !== "products" || !uuid.test(product)))
+        !(path.length === 3 && (kind === "cart" || kind === "checkout")) &&
+        (path.length !== 4 ||
+          (kind !== "products" && kind !== "orders") ||
+          !uuid.test(product)))
     )
       notFound();
   } else if (
     path.length > 2 ||
-    (id && (route === "cart" || route === "products" || route === "search"))
+    (id &&
+      (route === "orders" ||
+        route === "cart" ||
+        route === "products" ||
+        route === "search"))
   )
     notFound();
   const query = new URLSearchParams();
@@ -129,6 +135,11 @@ export default async function Page({ params, searchParams }: Props) {
           </button>
         </form>
         <CartNavigation
+          returnTo={
+            route === "orders" || kind === "checkout" || kind === "orders"
+              ? root + "/" + path.join("/").toLowerCase()
+              : undefined
+          }
           shop={route === "shops" ? id?.toLowerCase() : undefined}
         />
         <a
@@ -141,7 +152,16 @@ export default async function Page({ params, searchParams }: Props) {
         </a>
       </header>
       <main id="main">
-        {route === "cart" ? (
+        {route === "orders" ? (
+          <CustomerOrders page={pageNumber(query.get("page") ?? "")} />
+        ) : kind === "orders" ? (
+          <CustomerOrder
+            shop={id.toLowerCase()}
+            order={product.toLowerCase()}
+          />
+        ) : kind === "checkout" ? (
+          <Checkout shop={id.toLowerCase()} />
+        ) : route === "cart" ? (
           <CartOverview
             page={pageNumber(query.get("page") ?? "")}
             logout={query.get("logout")}

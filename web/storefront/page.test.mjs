@@ -27,7 +27,10 @@ const api = createServer((req, res) => {
   }
   if (url.pathname === "/oauth2/authorization/storefront")
     return res.writeHead(302, { location: "https://example.org/" }).end();
-  if (url.pathname.endsWith("/cart") && req.method === "PUT") {
+  if (
+    (url.pathname.endsWith("/cart") && req.method === "PUT") ||
+    url.pathname.startsWith("/api/storefront/customer/shops/" + id + "/orders")
+  ) {
     res.setHeader("content-type", "application/problem+json");
     return res.writeHead(409).end(
       JSON.stringify({
@@ -199,4 +202,39 @@ test("only trusted navigation and session data can cross the proxy", async () =>
   const conflict = await put(trusted, "{}");
   assert.equal(conflict.status, 409);
   assert.deepEqual(await conflict.json(), { subject: id, csrf: "secret" });
+});
+
+test("private checkout and order routes preserve locale and restrict relay operations", async () => {
+  const shop = "/shops/" + id;
+  for (const lang of ["/en", "/vi"]) {
+    for (const route of [
+      shop + "/checkout",
+      "/orders",
+      shop + "/orders/" + product,
+    ]) {
+      const html = await page(lang + route);
+      assert.match(html, /noindex/);
+      assert.ok(html.includes((lang === "/vi" ? "/en" : "/vi") + route));
+    }
+    await page(lang + shop + "/orders/bad", 404);
+    await page(lang + "/shops/bad/checkout", 404);
+  }
+  const base = origin + "/api/storefront/customer" + shop + "/orders";
+  const headers = {
+    origin: process.env.STOREFRONT_PUBLIC_ORIGIN ?? "http://localhost:3100",
+    "content-type": "application/json",
+    "x-storefront-subject": id,
+    "x-csrf-token": "secret",
+  };
+  const r = await fetch(base, { method: "POST", headers, body: "{}" });
+  assert.equal(r.status, 409);
+  assert.deepEqual(await r.json(), { subject: id, csrf: "secret" });
+  for (const suffix of ["", "/placement"]) {
+    const detail = base + "/" + product + suffix;
+    assert.equal((await fetch(detail, { headers })).status, 409);
+    assert.equal(
+      (await fetch(detail, { headers, method: "POST", body: "{}" })).status,
+      404,
+    );
+  }
 });

@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { clearAttempt, restore, canCheckout, ready } from "./checkout-model";
 import {
   createContext,
   useContext,
@@ -45,7 +46,7 @@ type State = {
   warn: () => void;
 };
 const Context = createContext<State>(null!);
-function useCart() {
+export function useCart() {
   const ctx = useContext(Context);
   return {
     ...ctx,
@@ -75,11 +76,19 @@ export function CartProvider({
     let generation = 0;
     const load = async () => {
       const current = ++generation;
-      const s = await api<Session>("session").catch(() => null);
+      const s = await api<Session>("session").catch((e) => {
+        if (current === generation && e.status === 401) clearAttempt();
+        return null;
+      });
       if (current !== generation) return;
+      if (s) restore(s.subject);
       subject.current = s?.subject ?? null;
       set((old) =>
-        old && s && old.subject === s.subject && old.csrfToken === s.csrfToken
+        old &&
+        s &&
+        old.subject === s.subject &&
+        old.csrfToken === s.csrfToken &&
+        old.capabilities?.join() === s.capabilities?.join()
           ? old
           : s,
       );
@@ -101,7 +110,14 @@ export function CartProvider({
     if (channel)
       channel.onmessage = (event) => {
         if (event.data.subject === subject.current) return;
+        clearAttempt();
         invalidate();
+        // The initiating tab broadcasts before its logout POST invalidates the cookie.
+        if (event.data.subject === undefined) {
+          subject.current = null;
+          set(null);
+          return;
+        }
         void load();
       };
     warn(storageMode());
@@ -143,19 +159,31 @@ export function CartProvider({
     </Context.Provider>
   );
 }
-export function CartNavigation({ shop }: { shop?: string }) {
+export function CartNavigation({
+  shop,
+  returnTo,
+}: {
+  shop?: string;
+  returnTo?: string;
+}) {
   const { root, t, session, refresh } = useCart();
-  const path = root + (shop ? "/shops/" + shop : "") + "/cart";
+  const path = returnTo ?? root + (shop ? "/shops/" + shop : "") + "/cart";
   return (
     <div className="account">
       <Link href={root + "/cart"}>{t("Giỏ hàng", "Cart")}</Link>
+      {session?.capabilities?.includes("customer-order:read") && (
+        <Link href={root + "/orders"}>{t("Đơn hàng", "My orders")}</Link>
+      )}
       {session === null ? (
         <button onClick={refresh}>{t("Thử lại", "Retry")}</button>
       ) : session?.authenticated ? (
         <form
           method="post"
           action="/api/storefront/logout"
-          onSubmit={() => notify()}
+          onSubmit={() => {
+            clearAttempt();
+            notify();
+          }}
         >
           <input type="hidden" name="_csrf" value={session.csrfToken} />
           <input type="hidden" name="lang" value={root.slice(1)} />
@@ -876,12 +904,33 @@ function ShopEditor({ shop, s }: { shop: string; s: Session }) {
                 "Items are not reserved. Prices and stock will be checked again.",
               )}
             </p>
-            <p>
-              {t(
-                "Chưa hỗ trợ đặt hàng. Bạn cần đăng nhập để đặt hàng khi tính năng này mở.",
-                "Checkout is not available yet. Sign-in will be required to place an order.",
-              )}
-            </p>
+            {!s.subject ? (
+              <a
+                className="button"
+                href={
+                  "/oauth2/authorization/storefront?returnTo=" +
+                  encodeURIComponent(root + "/shops/" + shop + "/cart")
+                }
+              >
+                {t("Đăng nhập để đặt hàng", "Sign in to order")}
+              </a>
+            ) : !review &&
+              canCheckout(s) &&
+              ready(active) &&
+              !busy &&
+              !stale &&
+              !active.lines.some(
+                (l) =>
+                  draft[l.skuId] !== undefined &&
+                  Number(draft[l.skuId]) !== l.quantity,
+              ) ? (
+              <Link
+                className="button"
+                href={root + "/shops/" + shop + "/checkout"}
+              >
+                {t("Đặt hàng", "Checkout")} →
+              </Link>
+            ) : null}
           </aside>
         </div>
       )}

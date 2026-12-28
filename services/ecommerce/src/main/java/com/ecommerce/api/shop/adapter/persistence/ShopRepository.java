@@ -92,8 +92,16 @@ public class ShopRepository {
     }
 
     public ShopView lockOwnedForSale(UUID id, UUID ownerId) {
+        return lockForSale(SHOPS.ID.eq(id).and(SHOPS.OWNER_ID.eq(ownerId)));
+    }
+
+    public ShopView lockForSale(UUID id) {
+        return lockForSale(SHOPS.ID.eq(id));
+    }
+
+    private ShopView lockForSale(Condition scope) {
         return dsl.selectFrom(SHOPS)
-                .where(SHOPS.ID.eq(id).and(SHOPS.OWNER_ID.eq(ownerId)))
+                .where(scope)
                 .forShare()
                 .fetchOptional()
                 .map(ShopRepository::view)

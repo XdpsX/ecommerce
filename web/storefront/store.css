@@ -694,3 +694,74 @@ header form[role="search"] {
     gap: 8px;
   }
 }
+
+.checkout-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 42%);
+  align-items: start;
+  gap: var(--gap);
+  background: transparent;
+  width: 100%;
+  border-radius: 0;
+  padding: 0;
+  margin-top: 28px;
+}
+.checkout h2,
+.checkout-shop {
+  font:
+    normal 30px/1.2 "Times New Roman",
+    serif;
+}
+.checkout-layout h2 {
+  margin: 0 0 22px;
+}
+.checkout-layout aside {
+  background: #efefe7;
+  padding: clamp(18px, 3vw, 38px);
+}
+.checkout-layout label {
+  font-size: 16px;
+  margin-block: 18px;
+  gap: 7px;
+}
+.checkout-layout input,
+.checkout-layout textarea {
+  width: 100%;
+  background: #fff;
+  border: 1px solid #637671;
+  border-radius: 4px;
+  resize: vertical;
+  padding: 10px;
+  color: inherit;
+  font: inherit;
+}
+.checkout-layout [aria-invalid="true"] {
+  border-color: #8b391a;
+}
+.checkout-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-top: 1px solid #c4c8bd;
+  padding-block: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.checkout-line strong {
+  font-size: 22px;
+}
+.checkout-layout .button {
+  width: 100%;
+}
+.checkout-layout aside h2:not(:first-child) {
+  margin: 28px 0 10px;
+}
+.order-note {
+  white-space: pre-wrap;
+}
+@media (max-width: 780px) {
+  .checkout-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

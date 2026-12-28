@@ -54,6 +54,7 @@ class CustomerSessionIT {
     static volatile String nonce;
     static volatile String account;
     static volatile boolean failRefresh;
+    static volatile boolean drop;
     static final AtomicInteger refreshes = new AtomicInteger();
     static final AtomicInteger writes = new AtomicInteger();
 
@@ -97,6 +98,10 @@ class CustomerSessionIT {
                         } catch (JOSEException error) {
                             throw new IOException(error);
                         }
+                } else if (path.equals("/api/customer/shops/" + SHOP + "/orders")) {
+                    writes.incrementAndGet();
+                    if (drop) return;
+                    status = 201;
                 } else if (path.equals("/api/customer/shops/" + SHOP + "/cart")) {
                     writes.incrementAndGet();
                     var headers = exchange.getRequestHeaders();
@@ -129,6 +134,7 @@ class CustomerSessionIT {
         refreshes.set(0);
         writes.set(0);
         failRefresh = false;
+        drop = false;
     }
 
     static String jwt(String audience, int lifetime) throws JOSEException {
@@ -139,6 +145,11 @@ class CustomerSessionIT {
                 .subject(account)
                 .issueTime(Date.from(now))
                 .expirationTime(Date.from(now.plusSeconds(lifetime)))
+                .claim("scope", "openid profile storefront.api")
+                .claim(
+                        "permissions",
+                        java.util.List.of("customer-order:create", "customer-order:read", "cart:read", "order:create"))
+                .claim("rotation", refreshes.get())
                 .claim("nonce", nonce)
                 .claim("name", "Shopper")
                 .build();
@@ -168,7 +179,10 @@ class CustomerSessionIT {
     }
 
     void login() throws Exception {
-        String target = "/en/shops/" + SHOP + "/cart";
+        login("/en/shops/" + SHOP + "/cart");
+    }
+
+    void login(String target) throws Exception {
         String authorize = redirect(LOGIN + target);
         assertThat(authorize).contains("code_challenge_method=S256", "ui_locales=en");
         nonce = parameter(authorize, "nonce");
@@ -241,6 +255,10 @@ class CustomerSessionIT {
         assertThat(logout.statusCode()).isEqualTo(303);
         String location = logout.headers().firstValue("Location").orElseThrow();
         assertThat(location).startsWith(issuer + "/connect/logout?");
+        assertThat(SignedJWT.parse(parameter(location, "id_token_hint"))
+                        .getJWTClaimsSet()
+                        .getIntegerClaim("rotation"))
+                .isEqualTo(1);
         String callback = "/bff/storefront/logout/callback?state=" + parameter(location, "state");
         assertThat(redirect(callback)).isEqualTo(ORIGIN + "/en/cart?logout=complete");
         assertThat(redirect(callback)).isEqualTo(ORIGIN + "/vi/cart?logout=unconfirmed");
@@ -282,5 +300,27 @@ class CustomerSessionIT {
         assertThat(send(request(CART)).statusCode()).isEqualTo(401);
         assertThat(refreshes).hasValue(1);
         assertThat(writes).hasValue(0);
+    }
+
+    @Test
+    void checkoutPreservesCapabilitiesAndDoesNotRetryLostPlacement() throws Exception {
+        String orders = "/api/storefront/customer/shops/" + SHOP + "/orders";
+        assertThat(send(request(orders + "/" + SHOP)).statusCode()).isEqualTo(401);
+        login("/en/shops/" + SHOP + "/checkout");
+        var session = send(request(SESSION));
+        assertThat(session.body())
+                .contains("customer-order:create", "customer-order:read", "cart:read")
+                .doesNotContain("\"order:create\"");
+        String csrf = JSON.readTree(session.body()).get("csrfToken").asString();
+        assertThat(send(write(orders, "POST", SUBJECT, "invalid")).statusCode()).isEqualTo(403);
+        assertThat(send(write(orders, "POST", SUBJECT, csrf).setHeader("Origin", "https://evil.example"))
+                        .statusCode())
+                .isEqualTo(403);
+        assertThat(send(write(orders, "POST", SHOP, csrf)).statusCode()).isEqualTo(409);
+        assertThat(writes).hasValue(0);
+        assertThat(send(write(orders, "POST", SUBJECT, csrf)).statusCode()).isEqualTo(201);
+        drop = true;
+        assertThat(send(write(orders, "POST", SUBJECT, csrf)).statusCode()).isEqualTo(502);
+        assertThat(writes).hasValue(2);
     }
 }

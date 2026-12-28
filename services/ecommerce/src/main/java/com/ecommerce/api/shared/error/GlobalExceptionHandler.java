@@ -348,7 +348,7 @@ public class GlobalExceptionHandler {
                                         "location",
                                         body ? "body" : "query",
                                         body ? "pointer" : "name",
-                                        body ? pointer(error.getField()) : error.getField(),
+                                        body ? pointer(path(request), error.getField()) : error.getField(),
                                         "code",
                                         constraintCode(error.getCode()),
                                         "message",
@@ -418,7 +418,8 @@ public class GlobalExceptionHandler {
     }
 
     private static boolean isInventoryOrOrderPath(String path) {
-        return path.matches("/api/shops/[^/]+/(?:inventory|orders|after-sales)(?:/.*)?");
+        return path.matches("/api/shops/[^/]+/(?:inventory|orders|after-sales)(?:/.*)?")
+                || path.matches("/api/customer/(?:shops/[^/]+/)?orders(?:/.*)?");
     }
 
     private static boolean isCategoryUpdateEnumValidationError(Throwable exception, WebRequest request) {
@@ -497,7 +498,10 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(problem, headers, problem.getStatus());
     }
 
-    private static String pointer(String field) {
+    private static String pointer(String path, String field) {
+        if (path.matches("/api/customer/shops/[^/]+/orders") && field.startsWith("placement.")) {
+            field = field.substring("placement.".length());
+        }
         return "/"
                 + field.replace("[]", "")
                         .replace("~", "~0")

@@ -206,7 +206,17 @@ class IdentityMigrationIT {
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM roles", Integer.class))
                 .isEqualTo(3);
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM permissions", Integer.class))
-                .isEqualTo(34);
+                .isEqualTo(36);
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT r.code || ':' || p.code FROM role_permissions rp "
+                                + "JOIN roles r ON r.id = rp.role_id JOIN permissions p ON p.id = rp.permission_id "
+                                + "WHERE p.audience = 'storefront-api' OR r.code = 'CUSTOMER' ORDER BY 1",
+                        String.class))
+                .containsExactly(
+                        "CUSTOMER:cart:read",
+                        "CUSTOMER:cart:write",
+                        "CUSTOMER:customer-order:create",
+                        "CUSTOMER:customer-order:read");
         assertThat(jdbcTemplate.queryForList(
                         "SELECT r.code || ':' || p.code FROM role_permissions rp "
                                 + "JOIN roles r ON r.id = rp.role_id JOIN permissions p ON p.id = rp.permission_id "

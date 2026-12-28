@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -25,7 +26,13 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.ecommerce.api.cart.CartError;
+import com.ecommerce.api.cart.CartInput;
+import com.ecommerce.api.cart.CartService;
 import com.ecommerce.api.inventory.service.InventoryReservations;
+import com.ecommerce.api.order.dto.CustomerOrderView;
+import com.ecommerce.api.order.dto.CustomerPlacement;
+import com.ecommerce.api.order.dto.CustomerPlacementReceipt;
 import com.ecommerce.api.order.dto.OrderInput.Command;
 import com.ecommerce.api.order.dto.OrderInput.Item;
 import com.ecommerce.api.order.dto.OrderInput.Placement;
@@ -37,6 +44,7 @@ import com.ecommerce.api.order.dto.OrderView.Payment;
 import com.ecommerce.api.order.dto.OrderView.Receipt;
 import com.ecommerce.api.order.dto.OrderView.Status;
 import com.ecommerce.api.order.dto.OrderView.Summary;
+import com.ecommerce.api.order.exception.CheckoutAlreadyPlaced;
 import com.ecommerce.api.order.repository.AfterSalesRepository;
 import com.ecommerce.api.order.repository.OrderRepository;
 import com.ecommerce.api.product.dto.SaleSnapshot;
@@ -44,6 +52,7 @@ import com.ecommerce.api.product.repository.SaleCatalog;
 import com.ecommerce.api.shared.error.BusinessException;
 import com.ecommerce.api.shared.error.CommonError;
 import com.ecommerce.api.shop.adapter.persistence.ShopRepository;
+import com.ecommerce.api.shop.application.model.ShopView;
 
 import lombok.RequiredArgsConstructor;
 
@@ -51,6 +60,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class OrderService {
     private final OrderRepository orders;
+    private final CartService carts;
     private final AfterSalesRepository cases;
     private final ShopRepository shops;
     private final SaleCatalog catalog;
@@ -92,7 +102,7 @@ public class OrderService {
             return write().execute(tx -> {
                 orders.setLocalWriteTimeouts();
                 shops.findOwned(shopId, actor);
-                return replay(shopId, input).orElseThrow(() -> failure);
+                return replay(shopId, input).orElseThrow(() -> new BusinessException(ORDER_COMMAND_CONFLICT));
             });
         }
     }
@@ -109,6 +119,76 @@ public class OrderService {
         var committed = replay(shopId, input);
         if (committed.isPresent()) return committed.get();
         if (!found) throw new BusinessException(ORDER_SKU_NOT_FOUND);
+        return reserve(shopId, shop, input, ids, actor, null);
+    }
+
+    public CustomerOrderView.Index customerIndex(UUID subject, int page) {
+        if (page < 0) throw new BusinessException(CommonError.BAD_REQUEST);
+        return orders.customerIndex(subject, page);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public CustomerOrderView.Detail customerDetail(UUID subject, UUID shopId, UUID id) {
+        return orders.customerDetail(subject, shopId, id);
+    }
+
+    public CustomerPlacementReceipt placement(UUID subject, UUID shopId, UUID id) {
+        return orders.placement(subject, shopId, id);
+    }
+
+    public record PlacementResult(CustomerPlacementReceipt receipt, boolean replayed) {}
+
+    public PlacementResult placeCustomer(UUID shopId, CustomerPlacement input, UUID subject) {
+        try {
+            return write().execute(tx -> checkout(shopId, input, subject));
+        } catch (RuntimeException failure) {
+            if (!OrderRepository.duplicatePlacement(failure)) throw failure;
+            return write().execute(tx -> {
+                orders.setLocalWriteTimeouts();
+                return customerReplay(shopId, input, subject)
+                        .orElseThrow(() -> new BusinessException(ORDER_COMMAND_CONFLICT));
+            });
+        }
+    }
+
+    private PlacementResult checkout(UUID shopId, CustomerPlacement input, UUID subject) {
+        orders.setLocalWriteTimeouts();
+        var existing = customerReplay(shopId, input, subject);
+        if (existing.isPresent()) return existing.get();
+
+        var shop = shops.lockForSale(shopId);
+        var placement = input.placement();
+        var ids = placement.lines().stream().map(Item::skuId).toList();
+        boolean found = catalog.lockProducts(shopId, ids);
+        var cart = carts.lockForCheckout(subject, shopId);
+        var committed = customerReplay(shopId, input, subject);
+        if (committed.isPresent()) return committed.get();
+        if (orders.claimed(subject, shopId, placement.orderId())) throw new BusinessException(ORDER_COMMAND_CONFLICT);
+
+        var quantities =
+                cart.lines().stream().collect(Collectors.toMap(CartInput.Line::skuId, CartInput.Line::quantity));
+        if (cart.version() != input.expectedCartVersion()
+                || quantities.size() != ids.size()
+                || placement.lines().stream()
+                        .anyMatch(item -> quantities.getOrDefault(item.skuId(), 0) != item.quantity()))
+            throw new BusinessException(CartError.CART_VERSION_CONFLICT);
+        if (!found) throw new BusinessException(ORDER_NOT_SELLABLE);
+        reserve(shopId, shop, placement, ids, subject, cart.version());
+        carts.consumeForCheckout(subject, shopId, cart.version());
+        return new PlacementResult(orders.placement(subject, shopId, placement.orderId()), false);
+    }
+
+    private Optional<PlacementResult> customerReplay(UUID shopId, CustomerPlacement input, UUID subject) {
+        return orders.checkoutOrder(subject, shopId, input.expectedCartVersion())
+                .map(id -> {
+                    if (!id.equals(input.placement().orderId())) throw new CheckoutAlreadyPlaced(id);
+                    var original = orders.customerOriginal(subject, shopId, id).orElseThrow();
+                    if (!original.equals(input.placement())) throw new BusinessException(ORDER_COMMAND_CONFLICT);
+                    return new PlacementResult(orders.placement(subject, shopId, id), true);
+                });
+    }
+
+    private Receipt reserve(UUID shopId, ShopView shop, Placement input, List<UUID> ids, UUID actor, Long cartVersion) {
         if (!"ACTIVE".equals(shop.status()) || !"PUBLIC".equals(shop.visibility()))
             throw new BusinessException(ORDER_NOT_SELLABLE);
         Instant at = clock.instant().truncatedTo(ChronoUnit.MICROS);
@@ -131,7 +211,7 @@ public class OrderService {
                 null,
                 null,
                 null);
-        orders.place(shopId, input, shop.currency(), lines, event);
+        orders.place(shopId, input, shop.currency(), lines, event, cartVersion);
         var quantities = input.lines().stream().collect(Collectors.toMap(Item::skuId, Item::quantity));
         inventory.reserve(shopId, input.orderId(), quantities, actor, at);
         return event;

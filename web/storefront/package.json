@@ -5,7 +5,7 @@
     "dev": "next dev -H 127.0.0.1 -p 3100",
     "build": "next build",
     "start": "next start -H 127.0.0.1 -p 3100",
-    "test": "node --test page.test.mjs cart.test.ts",
+    "test": "node --test page.test.mjs cart.test.ts checkout.test.ts",
     "format:check": "prettier --check app *.ts *.tsx *.mjs store.css package.json tsconfig.json"
   },
   "dependencies": {

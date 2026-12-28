@@ -48,9 +48,28 @@ class EcommerceOpenApiContractTest {
         assertThat(api.getPaths().get("/shops/{shopId}/cart/quote").getPost().getSecurity())
                 .isNullOrEmpty();
         String cart = "/shops/{shopId}/cart";
+        String orders = "/shops/{shopId}/orders";
+        String order = orders + "/{orderId}";
         for (var base : Map.of("/customer", "AccessToken", "/storefront/customer", "Session")
                 .entrySet()) {
-            for (String suffix : List.of("/carts", cart, cart + "/imports", cart + "/imports/{importId}")) {
+            var placement = api.getPaths().get(base.getKey() + orders).getPost();
+            assertThat(placement.getResponses()).containsKeys("200", "201", "409");
+            assertThat(placement
+                            .getRequestBody()
+                            .getContent()
+                            .get("application/json")
+                            .getSchema()
+                            .get$ref())
+                    .isEqualTo("#/components/schemas/CustomerPlacement");
+            for (String suffix : List.of(
+                    "/carts",
+                    cart,
+                    cart + "/imports",
+                    cart + "/imports/{importId}",
+                    "/orders",
+                    orders,
+                    order,
+                    order + "/placement")) {
                 var path = api.getPaths().get(base.getKey() + suffix);
                 assertThat(path.getServers()).extracting("url").containsExactly("/api");
                 for (var op : path.readOperations()) {

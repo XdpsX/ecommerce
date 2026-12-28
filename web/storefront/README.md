@@ -17,9 +17,15 @@ The [public contract](../../contracts/openapi/storefront.yaml) is shared by the 
 
 The home, room and category features are editorial samples in content.ts. Category links submit text searches and do not assert master-data membership. See [product decisions](PRODUCT.md) and [design](DESIGN.md).
 
+## COD checkout and recovery
+
+Open `/{lang}/shops/{shopId}/checkout` from a reviewed account cart. A failed price or stock check requires review. After a timeout, check the placement receipt before explicitly retrying the exact same request. A missing receipt can mean the write is still running. Recover from `/{lang}/orders` if the tab or its key was lost. Current Order state can differ from the original receipt.
+
+The one unresolved request, including recipient details, may occupy up to 32 KiB in tab sessionStorage. Without storage, recovery by command lasts only in memory. Success, rejection, sign-out and account changes clear the attempt. Cleanup on expiry is best effort. Browser restoration and XSS can expose tab data. Review shared-device privacy before deployment. Keep request bodies and credentials out of logs.
+
 ## Cart and sign-in
 
-Visit /vi/cart or /en/shops/{shopId}/cart. Use localhost consistently in development. Set STOREFRONT_PUBLIC_ORIGIN and IDENTITY_ISSUER to match the [BFF](../../services/storefront-bff/README.md) at build and runtime. Next.js proxies the explicit Cart, session and OAuth routes, validates redirects and forwards only the Storefront session cookie. Keep Redis credentials and the client secret out of Next.js.
+Visit /vi/cart or /en/shops/{shopId}/cart. Use localhost consistently in development. Set STOREFRONT_PUBLIC_ORIGIN and IDENTITY_ISSUER to match the [BFF](../../services/storefront-bff/README.md) at build and runtime. Next.js proxies the explicit Cart, Order, session and OAuth routes, validates redirects and forwards only the Storefront session cookie. Keep Redis credentials and the client secret out of Next.js.
 
 [Cart ownership and recovery](../../docs/03-architecture/ecommerce-cart.md) describe what survives a reload. Browser storage and Web Locks are required for persistent guest intent. Memory-only mode cannot recover after full navigation. Test with two tabs, refresh after a dropped import response, then sign out before switching accounts.
 

@@ -2,9 +2,17 @@
 
 [Shop ownership](ecommerce-shop.md) and the operation permission apply on every request, including replay. Identity V14 grants SHOP_OWNER three independent permissions under ecommerce-api. Use [Ecommerce](../../contracts/openapi/ecommerce.yaml) under `/api/shops/{shopId}/orders` or the [BFF relay](../../contracts/openapi/backoffice-bff.yaml) with its session and CSRF checks.
 
-- `order:create` places a COD order through the protected API. There is no checkout or create screen.
+- `order:create` places a COD order through the protected API. Owner placement remains API-only.
 - `order:read` lists orders, opens details and reads historical command receipts. Lists omit phone, address and note. Treat recipient filters as sensitive and exclude query strings from access logs.
 - `order:write` processes a known order and version. Neither write permission implies read access. Discovery requires Shop read. Platform roles do not override ownership.
+
+## Customer checkout
+
+The [Storefront contract](../../contracts/openapi/storefront.yaml) exposes a separate customer surface. Ecommerce checks the Storefront audience, scope, operation grant and signed subject against the captured subject header. The usual checkout UI needs `cart:read`, `customer-order:create` and `customer-order:read`. Only create authorizes placement and exact replay. Only read authorizes the subject’s own receipt, current detail and paged index.
+
+Checkout places the entire reviewed [account cart](ecommerce-cart.md) for one Shop. COD equals the merchandise total with no extra charges. After locking the Shop and Products, lock the customer cart and recheck the complete SKU set, quantities and version. Claim the Order and reserve stock as below. Clear the cart and advance its version once in that transaction. A failure rolls back all three effects.
+
+V15 leaves existing Orders as `BACKOFFICE_API`. A `STOREFRONT_CART` Order binds one immutable subject, Shop and consumed cart version. A second UUID for that version returns `CHECKOUT_ALREADY_PLACED` with the scoped original ID. An exact replay returns the original placement receipt even after fulfillment. Read current state separately. Private reads use frozen snapshots regardless of later catalog visibility and exclude Owner command data.
 
 ## Placement and processing
 
